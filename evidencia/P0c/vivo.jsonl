@@ -1,0 +1,44 @@
+{"t": 1797541075.277, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797541075.471, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "evento 0 monitor:eDP-1; captura sin portal de 193 ms"}
+{"t": 1797541078.513, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797541078.525, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "evento 0 monitor:eDP-1; captura sin portal de 12 ms"}
+{"t": 1797541081.553, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797541081.744, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "evento 0 monitor:eDP-1; captura sin portal de 190 ms"}
+{"t": 1797541081.772, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797541081.966, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "evento 0 monitor:eDP-1; captura sin portal de 194 ms"}
+{"t": 1797541081.987, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797541082.176, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "evento 0 monitor:eDP-1; captura sin portal de 189 ms"}
+{"t": 1797541082.203, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797541082.417, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "evento 0 monitor:eDP-1; captura sin portal de 213 ms"}
+{"t": 1797541082.419, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797541082.573, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "evento 0 monitor:eDP-1; captura sin portal de 153 ms"}
+{"t": 1797541085.6, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797541085.612, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "evento 0 monitor:eDP-1; captura sin portal de 12 ms"}
+{"t": 1797544680.812, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797544681.007, "estado": "transmitiendo", "tipo": "monitor", "compatibilidad": "Ghost aparecería como recuadro negro (P0a: 0.56.2; código de 0.57.2)", "detalle": "nodos del portal [] -> [99] consumidos por firefox"}
+{"t": 1797544696.274, "estado": "terminada", "tipo": "monitor", "compatibilidad": null, "detalle": "nodos del portal [99] -> []"}
+{"t": 1797544696.274, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "reposo tras terminar"}
+{"t": 1797544714.709, "estado": "pendiente", "tipo": "window", "compatibilidad": null, "detalle": "evento 1 window:bad57ef7"}
+{"t": 1797544714.793, "estado": "transmitiendo", "tipo": "window", "compatibilidad": "Ghost oculto sin recuadro (P0a: 0.56.2, Meet/Firefox)", "detalle": "nodos del portal [] -> [100] consumidos por firefox"}
+{"t": 1797544740.862, "estado": "transmitiendo", "tipo": "monitor,window", "compatibilidad": "Ghost aparecería como recuadro negro (P0a: 0.56.2; código de 0.57.2) | Ghost oculto sin recuadro (P0a: 0.56.2, Meet/Firefox)", "detalle": "cambio de tipo: evento 1 monitor:eDP-1"}
+{"t": 1797544740.882, "estado": "transmitiendo", "tipo": "window", "compatibilidad": "Ghost oculto sin recuadro (P0a: 0.56.2, Meet/Firefox)", "detalle": "cambio de tipo: evento 0 monitor:eDP-1"}
+{"t": 1797544786.126, "estado": "terminada", "tipo": "window", "compatibilidad": null, "detalle": "nodos del portal [100] -> []"}
+{"t": 1797544786.126, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "reposo tras terminar"}
+{"t": 1797544837.933, "estado": "portal_sin_actividad", "tipo": null, "compatibilidad": null, "detalle": "nodos del portal [] -> [99]"}
+{"t": 1797544837.971, "estado": "transmitiendo", "tipo": "monitor", "compatibilidad": "Ghost aparecería como recuadro negro (P0a: 0.56.2; código de 0.57.2)", "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797544868.466, "estado": "terminada", "tipo": "monitor", "compatibilidad": null, "detalle": "nodos del portal [99] -> []"}
+{"t": 1797544868.466, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "reposo tras terminar"}
+{"t": 1797544877.859, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797544877.976, "estado": "transmitiendo", "tipo": "monitor", "compatibilidad": "Ghost aparecería como recuadro negro (P0a: 0.56.2; código de 0.57.2)", "detalle": "nodos del portal [] -> [100] consumidos por firefox"}
+{"t": 1797544890.74, "estado": "terminada", "tipo": "monitor", "compatibilidad": null, "detalle": "nodos del portal [100] -> []"}
+{"t": 1797544890.74, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "reposo tras terminar"}
+{"t": 1797544896.992, "estado": "pendiente", "tipo": "window", "compatibilidad": null, "detalle": "evento 1 window:bad57ef7"}
+{"t": 1797544896.997, "estado": "transmitiendo", "tipo": "window", "compatibilidad": "Ghost oculto sin recuadro (P0a: 0.56.2, Meet/Firefox)", "detalle": "nodos del portal [] -> [115] consumidos por firefox"}
+{"t": 1797544917.048, "estado": "transmitiendo", "tipo": "monitor,window", "compatibilidad": "Ghost aparecería como recuadro negro (P0a: 0.56.2; código de 0.57.2) | Ghost oculto sin recuadro (P0a: 0.56.2, Meet/Firefox)", "detalle": "cambio de tipo: evento 1 monitor:eDP-1"}
+{"t": 1797544917.625, "estado": "transmitiendo", "tipo": "monitor", "compatibilidad": "Ghost aparecería como recuadro negro (P0a: 0.56.2; código de 0.57.2)", "detalle": "cambio de tipo: evento 0 window:bad57ef7"}
+{"t": 1797544931.284, "estado": "terminada", "tipo": "monitor", "compatibilidad": null, "detalle": "nodos del portal [77] -> []"}
+{"t": 1797544931.284, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "reposo tras terminar"}
+{"t": 1797544976.067, "estado": "pendiente", "tipo": "window", "compatibilidad": null, "detalle": "evento 1 window:bad57ef7"}
+{"t": 1797544976.088, "estado": "transmitiendo", "tipo": "window", "compatibilidad": "Ghost oculto sin recuadro (P0a: 0.56.2, Meet/Firefox)", "detalle": "nodos del portal [] -> [108] consumidos por firefox"}
+{"t": 1797544980.343, "estado": "terminada", "tipo": "window", "compatibilidad": null, "detalle": "nodos del portal [108] -> []"}
+{"t": 1797544980.343, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "reposo tras terminar"}

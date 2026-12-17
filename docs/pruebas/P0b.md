@@ -98,7 +98,7 @@ Qué demuestra y qué no:
 1. **Hacer primero el laboratorio en Toolbox.** Es reversible por completo y responde la pregunta principal (las cuatro condiciones con el escritorio entero) sin tocar Fedora.
 2. Si pasa, **esperar unas semanas a que `mineiro` publique 0.57.x** antes de actualizar el sistema real, o migrar a `sdegler` con el plan de la sección 4. La primera opción es más segura porque no mezcla mantenedores.
 3. No invertir en un plugin propio mientras el modo workspace sea viable.
-4. Diseño de Ghost: al detectar una transmisión, distinguir entre ventana y workspace (cumplen el requisito) y monitor o región (recuadro negro). En el último caso, avisar al usuario de que verán un recuadro y sugerir compartir el workspace. El evento `screencastv2` ya trae el tipo: en 0.57.2 puede ser `monitor`, `window`, `region` o `workspace` (`ScreenshareManager.hpp:284-286`) [Código], así que Ghost puede saber si la sesión activa lo oculta limpiamente o con recuadro.
+4. Diseño de Ghost: al detectar una transmisión, distinguir entre ventana y workspace (cumplen el requisito) y monitor o región (recuadro negro). En el último caso, avisar al usuario de que verán un recuadro y sugerir compartir el workspace. El evento `screencastv2` ya trae el tipo: en 0.57.2 puede ser `monitor`, `window`, `region` o `workspace` (`ScreenshareManager.hpp:284-286`) [Código], así que Ghost puede saber si la sesión activa lo oculta limpiamente o con recuadro. Prototipo del detector: [P0c](P0c.md).
 
 ## 7. Laboratorio montado [Ejecutado 2026-12-17, autorizado]
 
