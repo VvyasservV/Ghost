@@ -139,5 +139,30 @@ Nota: `hyprctl dispatch closewindow …` no funciona con la configuración en Lu
 ### Conclusiones
 
 1. **Compartir ventana: el requisito se cumple en 0.56.2** con Meet en Firefox. Falta repetirlo con Zoom, Discord y Chromium.
-2. **Compartir monitor completo: el requisito no se cumple en 0.56.2.** Hyprland tapa a Ghost con un recuadro negro. Es el caso más común en reuniones, así que sigue abierto: depende de la actualización a 0.57 (modo `SHARE_WORKSPACE` con XDPH 1.5) o de un plugin, y hay que probarlo.
+2. **Compartir monitor completo: el requisito no se cumple en 0.56.2.** Hyprland tapa a Ghost con un recuadro negro. Es el caso más común en reuniones, así que sigue abierto. En 0.57.2 compartir el monitor sigue dibujando el recuadro; la única vía sin plugin es compartir el workspace ([P0b](P0b.md)).
 3. **Ghost puede distinguir una transmisión de una captura puntual** combinando el evento `screencastv2` con la presencia de un nodo `Video/Source` de `xdg-desktop-portal-hyprland` en PipeWire. Limitación: el nodo no dice qué app está transmitiendo, y una grabación local por el portal (por ejemplo OBS) también lo crea.
+
+## Parte 3: compatibilidad de "compartir ventana" (preparada, sin ejecutar)
+
+Objetivo: comprobar si el resultado del caso 4 se mantiene en otras apps. Mismo entorno (0.56.2), mismas reglas temporales, mismo registrador y la misma reversión de la parte 2. No cambia ninguna configuración permanente.
+
+| # | App | Versión instalada | Cómo se comparte | Antes de empezar |
+| --- | --- | --- | --- | --- |
+| 5 | Meet en **Brave** | 158.1.100.59 (Chromium) | Compartir → *Ventana* (portal) y, aparte, *Pestaña* (captura interna del navegador, sin portal) | `hyprctl clients -j` para anotar si Brave corre en Wayland o en Xwayland |
+| 6a | **Zoom** Flatpak | 7.2.5.6661 | Reunión propia → Compartir → ventana | Tiene permisos para Wayland y X11: el modo real se ve en `hyprctl clients` |
+| 6b | **Discord** Flatpak | 1.0.172 (Electron) | Llamada con la segunda cuenta → Compartir pantalla → ventana | Igual |
+| 6c | Repetir 3 (monitor completo) en Brave, Zoom y Discord | | | Se espera recuadro negro; se registra igualmente |
+
+Procedimiento por app:
+
+1. Abro las superficies de prueba (terminal `ghost-p0a` y panel `ghost-p1-qs`) y aplico las dos reglas con `hyprctl eval`, como en la parte 2.
+2. Pongo la terminal flotando **encima** de la ventana que se va a compartir, en el workspace que tengas a la vista.
+3. Tú compartes desde la app y el receptor (iPhone) toma una captura.
+4. Anoto: modo Wayland/Xwayland, evento `screencastv2` (tipo y nombre), nodo de PipeWire y lo que se ve en el receptor.
+5. Al terminar, la reversión regla por regla de la parte 2.
+
+Casos que conviene interpretar con cuidado:
+
+- **Xwayland.** Si una app corre en Xwayland y comparte sin el portal (captura X11), solo ve ventanas X11. Ghost no aparecería, pero tampoco las ventanas Wayland. Ese resultado no prueba la regla; se registra como "no aplica".
+- **Pestaña de Brave.** La captura de pestaña la hace el navegador desde su propio renderizado, sin pasar por Hyprland. Ghost no puede aparecer por construcción. Sirve como control, no como prueba de la regla.
+- Necesita: tu participación, el iPhone y la segunda cuenta en Zoom y Discord.
