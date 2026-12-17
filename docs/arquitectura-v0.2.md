@@ -180,6 +180,16 @@ La política es una función pura: misma observación, matriz y configuración, 
 
 **Garantías.** `ocultar` desmapea todas las superficies sin animación ni confirmación, aunque `ghost-ui` no responda (en ese caso el Core termina `ghost-ui` y lo relanza oculto). Ningún cambio de indicador toma el foco del teclado. Una ocultación manual nunca se deshace automáticamente.
 
+**Ocultar no es excluir.** Hay tres resultados independientes y ninguno implica otro:
+
+| Resultado | Quién lo determina | Qué significa |
+| --- | --- | --- |
+| Exclusión en la imagen | El compositor y la ruta de captura (lo describe la matriz) | Si Ghost aparece, deja hueco o no deja rastro en lo que se captura |
+| Ocultación local | UI Controller | Si Ghost se ve en la pantalla del usuario |
+| Advertencia | Policy (decide) y UI Controller (muestra) | Si se avisa al usuario de que la ruta de captura puede mostrar a Ghost o dejar un hueco |
+
+Ghost puede estar excluido de la captura y seguir visible para el usuario (es el objetivo del producto), y puede ocultarse localmente sin certeza de cómo queda la captura. El UI Controller nunca informa de una ocultación como si fuera una exclusión.
+
 **Errores.** `UiNoResponde` (se relanza), `SuperficieNoMapeable` (se registra; las demás siguen).
 
 **Dependencias.** Toolkit pendiente de P1; layer-shell o reglas de Hyprland; atajos `bind` de Hyprland que llaman a `ghostctl`.
@@ -269,11 +279,13 @@ Una transmisión no espera a que Ghost la confirme. Por eso la política separa 
 
 Con el auto-ocultado activado, el usuario elige el momento (decisión D15):
 
-- **Al confirmar (momento 2).** Sin falsos positivos por `grim`. Riesgo: los primeros 20–400 ms de transmisión. Con `monitor` en 0.56.2, en esos fotogramas Ghost sale como hueco negro, no visible (P0a caso 3), aunque eso solo está comprobado para Firefox.
+- **Al confirmar (momento 2).** Propuesta inicial. Sin falsos positivos por `grim`. **No elimina la exposición previa:** entre el evento 1 y la confirmación pasan entre 20 y 400 ms de transmisión, y en esos fotogramas Ghost aparece según diga la matriz para esa combinación (hueco, visible o desconocido). Con `monitor` en 0.56.2 y Firefox, sale como hueco negro (P0a caso 3); con otras apps no se sabe.
 - **Al primer indicio (momento 1).** Oculta con el evento 1 de tipo `monitor`/`region`. Si la sesión acaba como captura breve sin portal, Ghost se restaura solo, porque la ocultación fue provisional. Coste: cada `grim` del usuario hace parpadear a Ghost unos 200 ms.
 - **Al abrir el selector (momento 0).** Oculta antes de cualquier fotograma y restaura si el selector se cierra sin sesión. Requiere observar eventos `openwindow` (solo la clase, sin títulos) y no está probado con XDPH 1.5 ni con otras apps.
 
 Durante la fase provisional nunca se pausa la IA ni se muestra un aviso: solo se permite `auto_ocultar` y solo si el usuario eligió el momento 0 o 1.
+
+Texto obligatorio en la opción de auto-ocultado: "Ocultar a Ghost reduce la exposición, no la elimina. Puede aparecer en los primeros instantes de una transmisión y en capturas que Ghost no detecta."
 
 ## 5. Degradación segura
 
