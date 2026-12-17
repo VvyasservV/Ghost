@@ -1,6 +1,6 @@
 # P0c: detector de estado de compartición (prototipo de solo lectura)
 
-Estado: **congelado el 2026-12-17.** Prototipo de investigación aprobado, no aprobado para integrarse en Ghost. Probado en Hyprland 0.56.2 y sobre los registros de P0b (0.57.2 anidado). No es código de Ghost y no se amplía más.
+Estado: **congelado el 2026-12-17.** Sus decisiones pasan a la [arquitectura v0.2](../arquitectura-v0.2.md). Prototipo de investigación aprobado, no aprobado para integrarse en Ghost. Probado en Hyprland 0.56.2 y sobre los registros de P0b (0.57.2 anidado). No es código de Ghost y no se amplía más.
 
 Código: `prototipos/p0c-detector/detector.py` (máquina de estados, lector en vivo y repetición de logs) y `test_detector.py` (17 pruebas). Evidencia: `evidencia/P0c/`.
 
