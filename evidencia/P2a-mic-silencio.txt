@@ -1,0 +1,1 @@
+{'rms_dbfs': np.float64(-39.7), 'pico_dbfs': np.float64(-27.4), 'banda_1k_sobre_resto_db': np.float64(21.9), 'dur': 2.963625}
