@@ -1,0 +1,40 @@
+2026-12-17T13:59:03-06:00 toolbox create ghost-p0b
+Created container: ghost-p0b
+Enter with: toolbox enter ghost-p0b
+registry.fedoraproject.org/fedora-toolbox:45 2.28 GB
+docker.io/library/wordpress:php8.3-apache 831 MB
+docker.io/library/wordpress:cli-php8.3 209 MB
+docker.io/library/mariadb:11 342 MB
+ghcr.io/zaproxy/zaproxy:stable 2.32 GB
+2026-12-17T13:59:39-06:00 dnf dentro de ghost-p0b
+Saved vendor policy file: /etc/dnf/vendors.d/i_copr:copr.fedorainfracloud.org:sdegler:hyprland.conf
+Saved vendor policy file: /etc/dnf/vendors.d/o_copr:copr.fedorainfracloud.org:sdegler:hyprland.conf
+>>> Salida del scriptlet:
+>>> Failed to connect to system scope bus via local transport: No existe el fichero o el directorio
+>>> 
+¡Completado!
+hyprland-0.57.2-4.fc45.x86_64
+xdg-desktop-portal-hyprland-1.5.0-3.fc45.x86_64
+xdg-desktop-portal-1.22.1-2.fc45.x86_64
+hyprutils-0.14.5-1.fc45.x86_64
+aquamarine-0.16.0-1.fc45.x86_64
+hyprtoolkit-0.8.0-1.fc45.x86_64
+firefox-162.0-1.fc45.x86_64
+kitty-0.51.1-1.fc45.x86_64
+-- host sin cambios:
+hyprland-0.56.2-4.fc45.x86_64
+xdg-desktop-portal-hyprland-1.4.1-3.fc45.x86_64
+hyprutils-0.14.2-1.fc45.x86_64
+copr.fedorainfracloud.org/mineiro/hyprland
+-- verify-config 0.57.2 sobre una copia de ~/.config/hypr
+[1;32mDEBUG [0m]: [main] User-specified config location: '/tmp/claude-1000/s/724515685674/scratchpad/hypr-copia/hypr/hyprland.lua'
+[1;32mDEBUG [0m]: [Config::initConfigManager] [cfg] Config is either explicit or special
+[1;32mDEBUG [0m]: [Config::Lua::CConfigManager::postConfigReload] Disabling stdout logs (debug.enable_stdout_logs = 0). Further logs will be written to /hyprland.log
+[1;31mERR [0m]: [IPC::Socket2::CUnixImpl::CUnixImpl] [Socket2::UnixImpl] Couldn't bind the Hyprland Socket 2. (3) IPC will not work.
+
+
+======== Config parsing result:
+
+config ok
+¡Completado!
+anidado sig=11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947_1797537804_1291065176 bus=unix:path=/tmp/dbus-tBxmMYR85N,guid=7fefbb1cc0244a4883321dd06b24400c

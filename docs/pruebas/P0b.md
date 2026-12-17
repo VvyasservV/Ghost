@@ -99,3 +99,11 @@ Qué demuestra y qué no:
 2. Si pasa, **esperar unas semanas a que `mineiro` publique 0.57.x** antes de actualizar el sistema real, o migrar a `sdegler` con el plan de la sección 4. La primera opción es más segura porque no mezcla mantenedores.
 3. No invertir en un plugin propio mientras el modo workspace sea viable.
 4. Diseño de Ghost: al detectar una transmisión, distinguir entre ventana y workspace (cumplen el requisito) y monitor o región (recuadro negro). En el último caso, avisar al usuario de que verán un recuadro y sugerir compartir el workspace. El evento `screencastv2` ya trae el tipo: en 0.57.2 puede ser `monitor`, `window`, `region` o `workspace` (`ScreenshareManager.hpp:284-286`) [Código], así que Ghost puede saber si la sesión activa lo oculta limpiamente o con recuadro.
+
+## 7. Laboratorio montado [Ejecutado 2026-12-17, autorizado]
+
+- Contenedor `ghost-p0b` (imagen `fedora-toolbox:45`, **2,28 GB descomprimida**, no 0,4 GB como estimé: ese era el tamaño de la descarga). Dentro, y solo dentro: COPR `sdegler/hyprland`, hyprland 0.57.2-4, xdg-desktop-portal-hyprland 1.5.0-3, xdg-desktop-portal 1.22.1, hyprutils 0.14.5, aquamarine 0.16.0, hyprtoolkit 0.8.0, firefox 162.0, kitty 0.51.1 y `dbus-daemon` (faltaba `dbus-run-session`).
+- Host sin cambios: hyprland 0.56.2-4, XDPH 1.4.1-3, hyprutils 0.14.2-1 y solo el COPR `mineiro`.
+- **Tu configuración (`~/.config/hypr`, copia) pasa `Hyprland --verify-config` en 0.57.2: "config ok".** La validación intentó abrir el socket2 de tu sesión porque heredó la firma. Falló sin tocarlo y el IPC de tu sesión siguió funcionando. El lanzador ya quita esa variable.
+- Sesión anidada: `prototipos/p0b/lanzar.sh` + `prototipos/p0b/hyprland-p0b.lua`, con D-Bus propio y entorno de activación apuntando a `wayland-2`. Así el portal captura la sesión anidada y no la tuya. Hyprland no exporta variables a systemd al ir anidado (`Compositor.cpp:797`); además lo desactivo con `HYPRLAND_NO_SD_VARS=1`.
+- Registro: `evidencia/P0b/` (mismo `registrar.sh` de P0a, apuntando a la instancia anidada).
