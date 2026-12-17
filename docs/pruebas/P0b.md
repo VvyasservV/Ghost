@@ -134,3 +134,7 @@ Evidencia: `evidencia/P0b-laboratorio.log`, `evidencia/P0b/` (eventos y nodos), 
 ### Conclusión
 
 **El requisito principal de Ghost se puede cumplir en Hyprland 0.57.2 + XDPH 1.5.0, siempre que el usuario comparta un workspace y no el monitor.** El precio es aceptar dos comportamientos distintos a los de compartir el monitor: la imagen se congela si cambias de workspace y lo que abras en un special workspace no se ve. Ghost tendría que detectar el tipo de sesión, avisar si es `monitor` o `region` (recuadro negro) y avisar también si la sesión de workspace queda congelada.
+
+### Limpieza [Ejecutado 2026-12-17]
+
+Borré el contenedor `ghost-p0b`, la imagen `fedora-toolbox:45`, el perfil temporal de Firefox (con la sesión de Google), los XDG temporales y la copia de `~/.config/hypr`. Comprobación: `toolbox list` sin `ghost-p0b`; en `podman images` solo quedan las imágenes que ya tenías antes; host en hyprland 0.56.2-4, XDPH 1.4.1-3 y solo el COPR `mineiro`. Para repetir el laboratorio basta con la sección 7.

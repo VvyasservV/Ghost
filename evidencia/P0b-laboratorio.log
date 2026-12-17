@@ -45,3 +45,19 @@ anidado sig=11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947_1797537804_1291065176 bus=u
 {"namespace":"ghost-p1-qs","x":774,"y":12,"w":360,"h":140}
 2026-12-17T14:45:47-06:00 usuario: cambio de workspace -> receptor congelado, se recupera al volver; Alt+S -> receptor sin cambios
 2026-12-17T14:48:47-06:00 usuario: special workspace con terminal visible localmente, no visible en receptor
+2026-12-17T14:51:04-06:00 limpieza P0b
+contenedor ghost-p0b borrado
+imagen fedora-toolbox:45 borrada
+perfil temporal, copia de config y salida borrados
+-- verificación
+contenedores ghost-p0b: 0
+docker.io/library/wordpress:php8.3-apache
+docker.io/library/wordpress:cli-php8.3
+docker.io/library/mariadb:11
+ghcr.io/zaproxy/zaproxy:stable
+panel.png
+qs-p0a.log
+src
+terminal.png
+host: hyprland-0.56.2-4.fc45.x86_64
+xdg-desktop-portal-hyprland-1.4.1-3.fc45.x86_64 | COPR: copr.fedorainfracloud.org/mineiro/hyprland
