@@ -48,12 +48,23 @@ Todos los mensajes llevan `version` (entero; esta es la 1) y marcas `t_mono_ms` 
 | `tipos` | lista de `window`, `workspace`, `monitor`, `region` | Sesiones confirmadas; en `pausada`/`terminada`, las últimas conocidas. Se conservan aunque falle una fuente |
 | `tipos_provisionales` | ídem | Sesiones de la fase provisional y candidatas a captura superpuesta |
 | `sesiones` | lista de `{id, tipo, aperturas}` | Ver "Identificadores de sesión" |
-| `consumidores` | lista de `{nombre, binario}` | **Auxiliar.** No identifica la reunión ni con certeza la app que inició la captura |
+| `consumidores` | lista de `Consumidor` (ver abajo) | **Auxiliar.** No identifica la reunión ni con certeza la app que inició la captura |
 | `notas` | p. ej. `{clase: captura_superpuesta, tipo, duracion_ms}` | No cambian estado ni tipos |
 | `salud` | `{hyprland: ok\|desconectado\|desconocido, pipewire: ok\|desconectado\|desconocido}` | Por fuente |
 | `confianza` | `completa`, `parcial`, `nula` | `completa`: las dos fuentes `ok`; `parcial`: una; `nula`: ninguna |
-| `entorno` | `{version_hyprland, version_xdph, sesion: real\|anidada}` | Para la búsqueda en la matriz |
+| `entorno` | `{version_hyprland, version_xdph, sesion: real\|anidada\|desconocida}` | Para la búsqueda en la matriz. `sesion` es `desconocida` mientras no haya un método comprobado para distinguirla (8); nunca se supone `real` |
 | `causa` | texto corto | Para registro y depuración |
+
+**`Consumidor`.** Cada campo lleva su origen: `observado` (leído tal cual de PipeWire o Hyprland), `inferido` (deducido con un paso adicional) o `no_disponible`.
+
+| Campo | Origen | Fuente | Persistencia |
+| --- | --- | --- | --- |
+| `nombre` | observado | `node.name` del nodo consumidor y `application.name` de su cliente (los declara la app) | Puede registrarse |
+| `binario` | observado | `application.process.binary` del cliente (lo declara la app) | Puede registrarse |
+| `app_id_portal` | observado o `no_disponible` | `pipewire.access.portal.app_id` del cliente (lo asigna el portal) | Puede registrarse |
+| `pid` | observado | `application.process.id` del cliente | **Solo en memoria**: nunca en registros ni mensajes persistentes |
+| `version_app` | inferido o `no_disponible` | `pid` → `/proc/PID/exe` → `rpm -qf` | Puede registrarse |
+| `backend` | inferido o `no_disponible` (`wayland`, `xwayland`) | `pid` → `hyprctl clients` → `xwayland`; `no_disponible` si el proceso no tiene ventana | Puede registrarse |
 
 **Observaciones parciales.** Si una fuente falla, el observador conserva lo que sabe de la otra en lugar de descartarlo:
 
@@ -284,7 +295,7 @@ En `indeterminado`, por defecto Ghost **no** se oculta solo (ocultarse durante u
 
 | Módulo | Puede observar | Puede conservar | Puede transmitir fuera del equipo |
 | --- | --- | --- | --- |
-| Capture Observer | Eventos `screencastv2` (incluido el título de la ventana compartida, solo en memoria y el tiempo justo para calcular el HMAC); nodos y enlaces de PipeWire (nombres de aplicación y binario); si se aprueba D17, la clase de la ventana del selector | Nada en disco por sí mismo | Nada |
+| Capture Observer | Eventos `screencastv2` (incluido el título de la ventana compartida, solo en memoria y el tiempo justo para calcular el HMAC); nodos y enlaces de PipeWire (nombre, binario y `app_id` del portal del consumidor; su PID solo en memoria, para inferir versión y backend); si se aprueba D17, la clase de la ventana del selector | Nada en disco por sí mismo | Nada |
 | Capture Policy | `Observacion`, matriz, configuración | Nada | Nada |
 | UI Controller | Estado de visibilidad, valoraciones, texto de IA | Posiciones y tamaños de superficies (configuración) | Nada |
 | AI / Context Engine | Audio de sistema y micrófono mientras la privacidad esté activa; capturas de pantalla solo si el usuario las pide | Transcripciones e historial solo si el usuario lo activa | Audio, transcripción, contexto y capturas autorizadas al proveedor configurado. **Nunca** el estado de captura |
