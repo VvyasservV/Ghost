@@ -85,30 +85,51 @@ Todos los mensajes llevan `version` (entero; esta es la 1) y marcas `t_mono_ms` 
 
 **`MatrizCompatibilidad`.** Archivo de datos versionado. Cada fila describe **una combinación probada** y su resultado:
 
-| Dimensión | Ejemplo | ¿Se puede observar en tiempo de ejecución? |
+Cada dimensión se clasifica según cómo la conoce Ghost en tiempo de ejecución. La clasificación sale de una inspección de solo lectura de `pw-dump` durante una transmisión de ventana con Meet en Firefox (2026-12-17); no se infiere ningún campo que no apareciera.
+
+| Dimensión | Ejemplo | Clase | Fuente y límites |
+| --- | --- | --- | --- |
+| Hyprland | 0.56.2 | Observable | `hyprctl version` |
+| XDPH | 1.4.1 | Observable | Versión del paquete (`rpm -q`) o `--version` del binario |
+| Modo | `window` | Observable | Evento `screencastv2` |
+| Aplicación | `firefox` | Observable | Cliente del nodo consumidor (`Stream/Input/Video`). `application.name` y `application.process.binary` los declara la propia app; `pipewire.access.portal.app_id` (`org.mozilla.firefox`) lo asigna el portal. Se exige que el `app_id` y el binario sean coherentes. Pendiente: comprobar cómo deduce el portal el `app_id` en apps que no son Flatpak |
+| Versión de la aplicación | 160 | Inferible | PipeWire no la expone. PID del cliente (`application.process.id`) → `/proc/PID/exe` → `rpm -qf` (`firefox-160.0-1.fc45`). Solo con paquetes RPM; Flatpak y AppImage necesitan otra vía |
+| Backend de la aplicación | Wayland | Inferible | PipeWire no lo expone. `window.x11.display` **no sirve**: aparece también en XDPH, que es nativo de Wayland (es la variable `DISPLAY`). PID del cliente → `hyprctl clients` → `xwayland`. En apps multiproceso el proceso del cliente puede no tener ventana: entonces queda no disponible |
+| Sesión | real (Zenbook, DRM) / anidada | Inferible, por comprobar | No sale de PipeWire ni de la configuración de Ghost. Candidata: el nombre o el tipo de las salidas de Hyprland (`eDP-1` frente a una salida anidada); sin verificar |
+| Sitio o reunión | Meet | No disponible | Ghost no lo conoce ni debe intentarlo |
+| Ruta interna de captura de la app | — | No disponible | — |
+| Resultado: `ghost_visible` | `no` | — | — |
+| Resultado: `efecto_visual` | `omitido_sin_hueco` | — | — |
+| Evidencia | `receptor`, P0a 2026-12-17, iPhone | — | — |
+
+`media.name` de los nodos no se usa: puede contener títulos.
+
+Grados de evidencia:
+
+| Grado | Qué demuestra |
+| --- | --- |
+| `receptor` | Qué imagen recibió un tercero: un dispositivo independiente recibe la transmisión en el hardware real y se mira la imagen |
+| `captura_local` | Qué imagen produjo una herramienta de captura concreta en el hardware real: se mide la imagen que generó (p. ej. los píxeles del PNG de `grim`). No dice nada de transmisiones por otras aplicaciones |
+| `laboratorio` | Comportamiento en una sesión anidada o en una repetición |
+| `codigo` | Comportamiento deducido del código fuente |
+| `ninguna` | — |
+
+**Regla de búsqueda.** Se distinguen dos situaciones: un dato **no disponible** y un dato **disponible pero distinto**.
+
+| Dimensión | Si no está disponible | Si está disponible y no coincide con la fila |
 | --- | --- | --- |
-| Hyprland | 0.56.2 | Sí (`hyprctl version`) |
-| XDPH | 1.4.1 | Sí (versión del paquete o del binario) |
-| Aplicación | `firefox` | Parcialmente: consumidor de PipeWire (auxiliar) |
-| Versión de la aplicación | 160 | Pendiente de comprobar si PipeWire la expone |
-| Modo | `window` | Sí (evento) |
-| Backend de la aplicación | Wayland | Pendiente de comprobar |
-| Sesión | real (Zenbook, DRM) / anidada | Sí (configuración de Ghost) |
-| Resultado: `ghost_visible` | `no` | — |
-| Resultado: `efecto_visual` | `omitido_sin_hueco` | — |
-| Evidencia | `en_vivo`, P0a 2026-12-17, receptor iPhone | — |
+| Obligatoria (propuesta D16: Hyprland, XDPH, modo, aplicación, sesión) | La fila no se aplica | La fila no se aplica |
+| Registrada (propuesta D16: versión y backend de la app) | La fila puede aplicarse; el dato faltante se registra con la valoración | La fila no se aplica: Firefox 160 en Wayland nunca valida Firefox en XWayland |
 
-Grados de evidencia: `en_vivo` (hardware real **con un receptor independiente que mira la imagen**), `laboratorio` (sesión anidada o repetición), `codigo` (deducido del código fuente), `ninguna`.
-
-**Regla de búsqueda.** Una fila solo se aplica si coinciden todas sus dimensiones con la observación. Si una dimensión no se puede observar o no coincide, la fila no se aplica: no hay herencia entre aplicaciones, versiones del portal, backends ni sesiones. Qué dimensiones son obligatorias para `compatible` es la decisión D16.
+Además, `sesion = desconocida` cuenta como no disponible, y como la sesión es obligatoria, impide `compatible`. Una versión mayor de la aplicación distinta de la de la fila es "disponible y distinta": la fila no se aplica y el resultado es `advertencia` mientras no haya evidencia para esa versión. No hay herencia entre aplicaciones, versiones del portal, backends ni sesiones.
 
 **Filas iniciales:**
 
 | Hyprland | XDPH | App | Modo | Sesión | `ghost_visible` | `efecto_visual` | Evidencia |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0.56.2 | 1.4.1 | Firefox 160 (Wayland) | `window` | real | no | `omitido_sin_hueco` | `en_vivo`, P0a caso 4 |
-| 0.56.2 | 1.4.1 | Firefox 160 (Wayland) | `monitor` | real | no | `omitido_con_hueco` | `en_vivo`, P0a caso 3 |
-| 0.56.2 | — | `grim` | `monitor` (screencopy) | real | no | `omitido_con_hueco` | `en_vivo`, P0a caso 1 (píxeles medidos en la imagen de `grim`) |
+| 0.56.2 | 1.4.1 | Firefox 160 (Wayland) | `window` | real | no | `omitido_sin_hueco` | `receptor`, P0a caso 4 |
+| 0.56.2 | 1.4.1 | Firefox 160 (Wayland) | `monitor` | real | no | `omitido_con_hueco` | `receptor`, P0a caso 3 |
+| 0.56.2 | — | `grim` | `monitor` (screencopy) | real | no | `omitido_con_hueco` | `captura_local`, P0a caso 1 (píxeles medidos en la imagen de `grim`) |
 | 0.56.2 | — | `grim` | región | real | desconocido | `desconocido` | `ninguna` |
 | 0.56.2 | — | `wf-recorder` | `region` | real | desconocido | `desconocido` | `ninguna` (P0c lo detectó; el video no se abrió) |
 | 0.57.2 | 1.5.0 | Firefox | `workspace` | anidada | no | `omitido_sin_hueco` | `laboratorio`, P0b |
@@ -119,7 +140,7 @@ Grados de evidencia: `en_vivo` (hardware real **con un receptor independiente qu
 | Campo | Valores | Notas |
 | --- | --- | --- |
 | `nivel` | `sin_transmision_detectada`, `compatible`, `advertencia`, `pausada`, `indeterminado` | |
-| `ghost_visible` | `no`, `si`, `desconocido` | Solo `no` o `si` con una fila `en_vivo` aplicable |
+| `ghost_visible` | `no`, `si`, `desconocido` | Solo `no` o `si` con una fila `receptor` o `captura_local` aplicable |
 | `efecto_visual` | `visible`, `omitido_sin_hueco`, `omitido_con_hueco`, `desconocido` | Ídem. Invariante: `ghost_visible = si` ⇔ `visible`; `no` ⇔ `omitido_*`; `desconocido` ⇔ `desconocido` |
 | `efecto_esperado` | mismos valores, o vacío | Lo que sugieren filas `laboratorio` o `codigo`. Se puede mostrar como "esperado, sin verificar"; nunca cuenta como verificado |
 | `evidencia` | `{grado, fuente}` de la fila usada, o `ninguna` | |
@@ -129,7 +150,8 @@ Grados de evidencia: `en_vivo` (hardware real **con un receptor independiente qu
 | `observacion_ref` | `t_mono_ms` de la observación de origen | |
 
 Reglas:
-- Solo una fila `en_vivo` aplicable puede producir `nivel = compatible`, y solo con `confianza = completa` y `fase = confirmada`.
+- Solo una fila de transmisión con evidencia `receptor` puede producir `nivel = compatible`, y solo con `confianza = completa` y `fase = confirmada`.
+- Las filas `captura_local` describen capturas por screencopy: fijan `ghost_visible` y `efecto_visual` de esa herramienta, pero nunca dan `compatible`.
 - Con `confianza = parcial` el nivel es como mucho `advertencia`; con `nula`, `indeterminado`.
 - `efecto_visual = omitido_con_hueco` es `advertencia` aunque Ghost no se vea: el hueco negro delata que hay algo.
 
@@ -194,20 +216,20 @@ flowchart LR
 | Si se pausa la IA | Usuario o Policy (si está permitido) | AI Engine | Core, según configuración |
 | Texto de la IA | AI Engine | UI Controller | AI Engine (coordinador) |
 
-**Ejemplo 1: Meet en Firefox comparte el monitor en 0.56.2.** Observer: `pendiente` (provisional, `monitor`) → `transmitiendo [monitor]` confirmado al aparecer el nodo, consumidor `firefox`. Policy: fila `en_vivo` P0a caso 3 → `advertencia`, `ghost_visible = no`, `omitido_con_hueco`. Si el usuario activó el auto-ocultado, el momento depende de la sección 4.1; si no, solo cambia el indicador, sin foco.
+**Ejemplo 1: Meet en Firefox comparte el monitor en 0.56.2.** Observer: `pendiente` (provisional, `monitor`) → `transmitiendo [monitor]` confirmado al aparecer el nodo, consumidor `firefox`. Policy: fila `receptor` P0a caso 3 → `advertencia`, `ghost_visible = no`, `omitido_con_hueco`. Si el usuario activó el auto-ocultado, el momento depende de la sección 4.1; si no, solo cambia el indicador, sin foco.
 
 **Ejemplo 2: `grim` durante esa transmisión.** Observer: nota `captura_superpuesta`, sin cambio de estado (validado en vivo en P0c). Policy: misma valoración.
 
 **Ejemplo 3: PipeWire se cae durante esa transmisión.** Observer: `sesion_sin_confirmar`, `tipos = [monitor]`, `confianza = parcial`. Policy: `advertencia`, `efecto_visual = desconocido`, nunca `compatible`. Los atajos siguen funcionando.
 
-**Ejemplo 4: Brave comparte una ventana en 0.56.2.** No hay fila para Brave: `ghost_visible = desconocido`, `nivel = advertencia`, aunque exista una fila `en_vivo` para Firefox con el mismo modo.
+**Ejemplo 4: Brave comparte una ventana en 0.56.2.** No hay fila para Brave: `ghost_visible = desconocido`, `nivel = advertencia`, aunque exista una fila `receptor` para Firefox con el mismo modo.
 
 ## 4. Política de captura
 
 | Situación observada | Nivel | `ghost_visible` / `efecto_visual` | Por defecto | Con auto-ocultado activado |
 | --- | --- | --- | --- | --- |
-| `window` con fila `en_vivo` aplicable | `compatible` | los de la fila | Indicador discreto | Nada |
-| `window` sin fila `en_vivo` aplicable | `advertencia` | `desconocido` (más `efecto_esperado` si hay) | Indicador | Ocultar si el usuario eligió "ocultar sin evidencia" |
+| `window` con fila `receptor` aplicable | `compatible` | los de la fila | Indicador discreto | Nada |
+| `window` sin fila `receptor` aplicable | `advertencia` | `desconocido` (más `efecto_esperado` si hay) | Indicador | Ocultar si el usuario eligió "ocultar sin evidencia" |
 | `workspace` (hoy solo `laboratorio`) | `advertencia` | `desconocido`; esperado `omitido_sin_hueco` | Indicador | Igual que la fila anterior |
 | `monitor`, `region` | `advertencia` | según fila; si no hay, `desconocido` | Indicador visible | Ocultar (momento: 4.1) |
 | Varios tipos | El peor de ellos | El peor | Según el peor | Según el peor |
