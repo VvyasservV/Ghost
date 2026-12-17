@@ -79,6 +79,9 @@ class Detector:
         self.tipo: str | None = None          # tipos mostrados en el último cambio
         self.tipo_ultimo: str | None = None   # últimos tipos activos, para pausa y fin
         self.activas: dict[str, str] = {}     # clave -> tipo, sesiones con último evento 1
+        self.conteo: dict[str, int] = {}      # clave -> capturas abiertas (un grim del mismo monitor comparte clave)
+        self.candidatas: dict[str, float] = {}  # clave -> t: tipo nuevo durante una transmisión, aún sin confirmar
+        self.t_cambio_nodos = float("-inf")
         self.ignoradas: set[str] = set()      # sesiones cuyo nodo ya desapareció: su 0 tardío no cuenta
         self.nodos: set[int] = set()
         self.consumidores: dict[int, list[str]] = {}
@@ -92,7 +95,14 @@ class Detector:
         clave = clave_sesion(tipo, nombre)
         if activo:
             self.ignoradas.discard(clave)
+            nueva = clave not in self.activas
+            # Un tipo nuevo en plena transmisión sin cambio reciente de nodos puede ser una captura
+            # puntual (grim) superpuesta: se deja como candidata durante la gracia.
+            # (con otra sesión activa: si no, es la propia sesión volviendo tras un parpadeo)
+            if nueva and self.activas and self.estado == "transmitiendo" and t - self.t_cambio_nodos >= self.gracia:
+                self.candidatas[clave] = t
             self.activas[clave] = tipo
+            self.conteo[clave] = self.conteo.get(clave, 0) + 1
             self.t_sin_activas = None
             if self.t_evento1 is None:
                 self.t_evento1 = t
@@ -100,7 +110,17 @@ class Detector:
             if clave in self.ignoradas:
                 self.ignoradas.discard(clave)
                 return []
-            self.activas.pop(clave, None)
+            if clave not in self.activas:
+                return []
+            self.conteo[clave] -= 1
+            if self.conteo[clave] > 0:
+                return []  # se cerró otra captura con la misma clave; la sesión sigue
+            del self.conteo[clave]
+            self.activas.pop(clave)
+            t_cand = self.candidatas.pop(clave, None)
+            if t_cand is not None and self.activas:
+                return [Cambio(t, self.estado, self.tipo, None,
+                               f"nota: captura puntual superpuesta ({tipo}, {int((t - t_cand) * 1000)} ms); no cambia el tipo")]
             if not self.activas:
                 self.t_sin_activas = t
         return self._recalcular(t, f"evento {1 if activo else 0} {clave}")
@@ -112,24 +132,31 @@ class Detector:
         antes = self.nodos
         self.nodos = set(ids)
         self.consumidores = consumidores
+        if ids != antes:
+            self.t_cambio_nodos = t
+            self.candidatas.clear()  # cambió el portal: los tipos nuevos son sesiones reales
         motivo = f"nodos del portal {sorted(antes)} -> {sorted(ids)}"
         if consumidores:
             motivo += " consumidos por " + ", ".join(sorted({a for v in consumidores.values() for a in v}))
         return self._recalcular(t, motivo)
 
     def proxima_revision(self) -> float | None:
+        tiempos = []
         if self.estado == "pendiente" and self.t_evento1 is not None:
-            return self.t_evento1 + self.gracia
+            tiempos.append(self.t_evento1 + self.gracia)
         if self.estado == "transmitiendo" and not self.activas and self.t_sin_activas is not None:
-            return self.t_sin_activas + self.histeresis
-        return None
+            tiempos.append(self.t_sin_activas + self.histeresis)
+        if self.candidatas:
+            tiempos.append(min(self.candidatas.values()) + self.gracia)
+        return min(tiempos) if tiempos else None
 
     def tick(self, t: float) -> list[Cambio]:
         return self._recalcular(t, "revisión de tiempo") if self.proxima_revision() is not None else []
 
     # --- lógica ---
     def _tipos(self) -> str | None:
-        return ",".join(sorted(set(self.activas.values()))) or None
+        visibles = {tp for c, tp in self.activas.items() if c not in self.candidatas}
+        return ",".join(sorted(visibles)) or None
 
     def _deducir(self, t: float) -> str:
         if self.nodos:
@@ -149,7 +176,11 @@ class Detector:
         return "sin_transmision"
 
     def _recalcular(self, t: float, motivo: str) -> list[Cambio]:
-        if self.activas:
+        for c, t_cand in list(self.candidatas.items()):
+            if t - t_cand >= self.gracia:
+                del self.candidatas[c]  # duró más que una captura puntual: es una sesión real
+                motivo = f"tipo confirmado tras la gracia: {c}"
+        if self.activas and self._tipos():
             self.tipo_ultimo = self._tipos()
         nuevo = self._deducir(t)
         if nuevo == "transmitiendo":
@@ -167,6 +198,8 @@ class Detector:
             # el nodo ya no existe: las sesiones que Hyprland aún marca activas están cerrándose
             self.ignoradas |= set(self.activas)
             self.activas.clear()
+            self.conteo.clear()
+            self.candidatas.clear()
             self.confirmada = False
             self.t_evento1 = self.t_sin_activas = None
             cambios.append(self._cambio(t, self._deducir(t), None, "reposo tras terminar"))

@@ -2,7 +2,7 @@
 
 Estado: **prototipo probado en Hyprland 0.56.2 y sobre los registros de P0b (0.57.2 anidado).** No es código de Ghost.
 
-Código: `prototipos/p0c-detector/detector.py` (máquina de estados, lector en vivo y repetición de logs) y `test_detector.py` (12 pruebas). Evidencia: `evidencia/P0c/`.
+Código: `prototipos/p0c-detector/detector.py` (máquina de estados, lector en vivo y repetición de logs) y `test_detector.py` (17 pruebas). Evidencia: `evidencia/P0c/`.
 
 ## Qué observa y cómo identifica cada señal
 
@@ -49,7 +49,7 @@ La primera versión de la máquina de estados falló con los datos reales. Ajust
 | Meet: cambiar de ventana a monitor sin dejar de compartir | Sigue `transmitiendo`; tipo `window` → `monitor` | Sí (no estaba en el plan) |
 | Meet: arrancar y parar rápido (4,3 s) | `transmitiendo` → `terminada` → reposo, sin estado residual | Sí |
 | Cancelar el selector (repetida 16:08) | El selector se abrió a las 16:08:20.417 y se cerró con Super+Q a las 16:08:21.736 (`evidencia/P0c/prueba4/selector.log`). Ni eventos de captura ni nodo del portal: el detector siguió en `sin_transmision`. Meet mostró "Meet necesita permiso para compartir la pantalla" | Sí. En el primer intento no se pudo cerrar: el selector de XDPH 1.4.1 no tiene botón de cancelar |
-| Captura de pantalla durante una transmisión | `transmitiendo monitor,window` durante 19 ms y vuelta a `window` | **Falso aviso breve** (ver ajustes pendientes) |
+| Captura de pantalla durante una transmisión | Primera versión: `transmitiendo monitor,window` durante 19 ms (**falso aviso**). Corregido después: ver "Captura puntual superpuesta" | Corregido (en pruebas) |
 
 Repetición de P0b (0.57.2 anidado): tipo `workspace` en todas las sesiones y 6 pausas detectadas, que coinciden con los cambios de workspace y con la ventana anidada tapada.
 
@@ -65,11 +65,69 @@ Repetición de P0b (0.57.2 anidado): tipo `workspace` en todas las sesiones y 6 
 | Tipo `workspace` | Sí, en repetición | P0b |
 | Tipo `region` (0.57+) | No | Pendiente de 0.57 real |
 
+## Captura puntual superpuesta: corrección [Ejecutado]
+
+Dos defectos, uno observado en vivo y otro deducido al revisarlo:
+
+1. Un `grim` durante una transmisión de ventana mostraba `monitor,window` durante 19 ms.
+2. Un `grim` durante una transmisión de **monitor** comparte la clave `monitor:eDP-1`. Su 0 borraba la sesión real y, pasados 1,5 s, el detector habría anunciado una **pausa falsa**.
+
+Cambios en la máquina de estados:
+
+- **Contador por clave:** dos capturas abiertas con la misma clave solo cierran la sesión cuando se cierran las dos.
+- **Candidatas:** un tipo nuevo que aparece mientras otra sesión transmite, sin cambio reciente en los nodos del portal (menos de 2 s), queda como candidato y no se muestra. Se confirma si cambian los nodos (una sesión real del portal) o si dura más que la gracia. Si su 0 llega antes, se registra una **nota** ("captura puntual superpuesta") sin cambiar el tipo mostrado.
+- Una sesión que vuelve a 1 tras su propio parpadeo no es candidata.
+
+Pruebas nuevas (5): `grim` durante ventana, `grim` durante monitor, cambio de fuente en Meet con el nodo nuevo después y antes del evento, y tipo nuevo largo confirmado tras la gracia. Pasan las 17, incluida la repetición de P0a: la sesión doble real de las 12:52 se sigue detectando, ahora confirmada al cambiar el nodo (12:52:17.2).
+
+## Captura directa por KMS: gpu-screen-recorder [Ejecutado 2026-12-17]
+
+gpu-screen-recorder 6.1.7, `-w eDP-1` (KMS, mediante `gsr-kms-server`, que tiene `cap_sys_admin`), 3 s grabados al scratchpad y borrados sin abrir (`evidencia/P0c/kms/`).
+
+| Señal | Durante la grabación |
+| --- | --- |
+| Eventos `screencast`/`screencastv2` de Hyprland | **Ninguno** |
+| Nodos `xdg-desktop-portal-hyprland` | **Ninguno** |
+| Estado del detector | `sin_transmision` todo el tiempo |
+| Procesos | `gpu-screen-recorder` y `/usr/bin/gsr-kms-server` |
+
+Conclusión: **una captura KMS es invisible para las dos señales del detector.** Lee el framebuffer que se envía a la pantalla, ya compuesto, así que `no_screen_share` no interviene y Ghost aparecería en la grabación. Esto se deduce de cómo funciona KMS; no se comprobó mirando el video. Es una captura local que el usuario tiene que iniciar a mano, no una transmisión de una reunión, pero confirma que **`sin_transmision` no garantiza que nada esté capturando la pantalla.**
+
+Una posible tercera señal, sin implementar: vigilar procesos de captura conocidos (`gsr-kms-server`, `wf-recorder`, `obs`). Solo son nombres de procesos, sin datos privados, pero es una heurística y nunca será completa.
+
+## Contrato de salida del detector
+
+Cada cambio es un registro con estos campos:
+
+| Campo | Tipo | Significado |
+| --- | --- | --- |
+| `t` | número (s, reloj de pared en JSONL) | Momento en que el detector observó el cambio (no el instante exacto del evento: el sondeo de PipeWire añade hasta 0,25 s) |
+| `estado` | uno de los 7 estados | Clasificación según la tabla de la máquina de estados |
+| `tipo` | `window`, `monitor`, `region`, `workspace`, varios separados por coma, o `null` | Tipos de las sesiones activas y confirmadas. En `pausada` y `terminada`, los últimos conocidos |
+| `compatibilidad` | texto o `null` | **Interpretación**, separada de la detección: qué verían los demás según las pruebas citadas. Solo en `transmitiendo` y `pausada` |
+| `detalle` | texto | Motivo del cambio. Las notas (`nota: …`) no cambian ni el estado ni el tipo |
+
+Garantías:
+
+- Nunca contiene títulos de ventanas ni contenido de pantalla; solo hashes de 8 caracteres para emparejar sesiones.
+- `transmitiendo` exige las dos señales: sesión de Hyprland **y** nodo del portal.
+- `transmitiendo` significa "captura activa mediante el portal", **no** "reunión": OBS grabando por el portal se ve igual. El consumidor (`firefox`, `obs`…) va en `detalle`.
+
+Incertidumbres que quien consuma estos datos debe tener en cuenta:
+
+- **`sin_transmision` solo dice que estas dos señales no detectan nada.** No garantiza que no haya captura: KMS (comprobado) y cualquier método que no pase por Hyprland ni por el portal quedan fuera.
+- `pendiente` dura hasta 2 s; Ghost no debería avisar al usuario en ese estado.
+- `pausada` aparece con 1,5 s de retraso, y en 0.56.2 los parpadeos más cortos se absorben.
+- Dos capturas simultáneas con la misma clave no se distinguen.
+- En 0.56.2 una región llega como `monitor`.
+
+Separación propuesta para Ghost: **observación** (eventos + nodos) → **clasificación** (este contrato) → **política** de Ghost (compatible, advertencia, pausada, sin transmisión detectada). La política decide qué decirle al usuario; el detector no decide nada.
+
 ## Hipótesis y ajustes pendientes
 
-1. **Captura superpuesta breve:** una captura puntual durante una transmisión cambia el tipo durante unos milisegundos (falso aviso de "monitor"). Propuesta: un tipo nuevo que aparece sin que cambie el conjunto de nodos se trata como candidato durante la gracia; si su 0 llega antes, se registra como captura puntual superpuesta sin cambiar el tipo mostrado.
-2. **gpu-screen-recorder (KMS):** lee la pantalla directamente de DRM, sin Hyprland ni portal. Hipótesis: es **invisible para las dos señales** (y Ghost aparecería en esa grabación). Sin probar.
-3. **OBS u otra grabación local por el portal:** produciría `transmitiendo`; solo el nombre del consumidor ayuda a distinguirla.
-4. **Pausa en el hardware real con 0.57.2:** la pausa por cambio de workspace se vio en la sesión anidada; falta confirmarla con DRM.
-5. **Valores de gracia (2 s) e histéresis (1,5 s):** elegidos a partir de los retrasos observados (máx. 0,4 s entre nodo y evento; parpadeos de hasta 0,4 s). Faltan más sesiones para ajustarlos.
-6. **Sondeo de `pw-dump` cada 0,25 s:** suficiente para el prototipo. Ghost debería suscribirse a los cambios del registro de PipeWire en lugar de sondear.
+1. **OBS u otra grabación local por el portal:** produciría `transmitiendo`; solo el nombre del consumidor ayuda a distinguirla.
+2. **Pausa en el hardware real con 0.57.2:** la pausa por cambio de workspace se vio en la sesión anidada; falta confirmarla con DRM.
+3. **Valores de gracia (2 s) e histéresis (1,5 s):** elegidos a partir de los retrasos observados (máx. 0,4 s entre nodo y evento; parpadeos de hasta 0,4 s). Faltan más sesiones para ajustarlos.
+4. **Sondeo de `pw-dump` cada 0,25 s:** suficiente para el prototipo. Ghost debería suscribirse a los cambios del registro de PipeWire en lugar de sondear.
+5. **La corrección de capturas superpuestas** solo se probó con pruebas sintéticas y repeticiones; falta repetir en vivo un `grim` durante una transmisión.
+6. **`captura_sin_portal` larga:** sigue sin una captura real de más de 2 s por screencopy.

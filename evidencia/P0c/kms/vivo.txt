@@ -1,0 +1,1 @@
+16:14:04.681  observando (estado inicial: sin_transmision). Ctrl+C para salir.

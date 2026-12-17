@@ -93,6 +93,55 @@ class Sinteticas(unittest.TestCase):
         self.assertEqual(d.estado, "pendiente")
 
 
+class Superpuestas(unittest.TestCase):
+    """Capturas puntuales durante una transmisión (falso aviso de 19 ms observado en vivo, P0c)."""
+
+    def _ventana(self):
+        d = Detector(gracia=2.0, histeresis=1.5)
+        d.evento(0.0, True, "window", "w")
+        d.nodos_portal(0.1, {115})
+        return d
+
+    def test_grim_durante_ventana_no_cambia_tipo(self):
+        d = self._ventana()
+        self.assertEqual(d.evento(20.000, True, "monitor", "eDP-1"), [])
+        c = d.evento(20.019, False, "monitor", "eDP-1")
+        self.assertEqual(len(c), 1)
+        self.assertEqual((c[0].estado, c[0].tipo), ("transmitiendo", "window"))
+        self.assertIn("captura puntual superpuesta", c[0].detalle)
+        self.assertEqual(d.tipo, "window")
+
+    def test_grim_durante_monitor_no_produce_pausa(self):
+        d = Detector(histeresis=1.5)
+        d.evento(0.0, True, "monitor", "eDP-1")
+        d.nodos_portal(0.1, {99})
+        self.assertEqual(d.evento(10.0, True, "monitor", "eDP-1"), [])
+        self.assertEqual(d.evento(10.2, False, "monitor", "eDP-1"), [])
+        self.assertIsNone(d.proxima_revision(), "no debe programarse una pausa")
+        self.assertEqual(d.estado, "transmitiendo")
+
+    def test_cambio_de_fuente_con_nodo_nuevo_despues(self):
+        d = self._ventana()
+        d.evento(30.0, True, "monitor", "eDP-1")          # candidata
+        c = d.nodos_portal(30.3, {115, 77})               # aparece el nodo nuevo: se confirma
+        self.assertEqual(c[-1].tipo, "monitor,window")
+        c = d.evento(30.6, False, "window", "w")
+        self.assertEqual(c[-1].tipo, "monitor")
+
+    def test_cambio_de_fuente_con_nodo_nuevo_antes(self):
+        d = self._ventana()
+        d.nodos_portal(30.0, {115, 77})
+        c = d.evento(30.1, True, "monitor", "eDP-1")      # nodo reciente: no es candidata
+        self.assertEqual(c[-1].tipo, "monitor,window")
+
+    def test_tipo_nuevo_largo_se_confirma_tras_la_gracia(self):
+        d = self._ventana()
+        d.evento(40.0, True, "monitor", "eDP-1")
+        self.assertEqual(d.proxima_revision(), 42.0)
+        c = d.tick(42.0)
+        self.assertEqual(c[-1].tipo, "monitor,window")
+
+
 class Grabadas(unittest.TestCase):
     """Repite los registros reales de P0a (0.56.2) y P0b (0.57.2 anidado)."""
 
