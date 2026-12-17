@@ -1,6 +1,6 @@
 # P0c: detector de estado de compartición (prototipo de solo lectura)
 
-Estado: **prototipo probado en Hyprland 0.56.2 y sobre los registros de P0b (0.57.2 anidado).** No es código de Ghost.
+Estado: **congelado el 2026-12-17.** Prototipo de investigación aprobado, no aprobado para integrarse en Ghost. Probado en Hyprland 0.56.2 y sobre los registros de P0b (0.57.2 anidado). No es código de Ghost y no se amplía más.
 
 Código: `prototipos/p0c-detector/detector.py` (máquina de estados, lector en vivo y repetición de logs) y `test_detector.py` (17 pruebas). Evidencia: `evidencia/P0c/`.
 
@@ -61,7 +61,7 @@ Repetición de P0b (0.57.2 anidado): tipo `workspace` en todas las sesiones y 6 
 | `portal_sin_actividad` | Sí, en vivo (37 ms al arrancar) | 0.56.2 |
 | `pausada` | Sí, en repetición | P0b (0.57.2 anidado) |
 | Cancelación del selector | Sí, en vivo | 0.56.2 |
-| `captura_sin_portal` | Solo en pruebas sintéticas: todas las capturas reales duraron menos que la gracia | Pendiente: requiere una captura larga sin portal (p. ej. `wf-recorder`, no instalado) |
+| `captura_sin_portal` | Sí, en vivo (`wf-recorder`, 3,3 s) | 0.56.2 |
 | Tipo `workspace` | Sí, en repetición | P0b |
 | Tipo `region` (0.57+) | No | Pendiente de 0.57 real |
 
@@ -123,11 +123,31 @@ Incertidumbres que quien consuma estos datos debe tener en cuenta:
 
 Separación propuesta para Ghost: **observación** (eventos + nodos) → **clasificación** (este contrato) → **política** de Ghost (compatible, advertencia, pausada, sin transmisión detectada). La política decide qué decirle al usuario; el detector no decide nada.
 
+## Pruebas de cierre [Ejecutado 2026-12-17]
+
+Evidencia en `evidencia/P0c/cierre/`.
+
+| Prueba | Resultado | ¿Correcto? |
+| --- | --- | --- |
+| `wf-recorder -o eDP-1` durante 5 s (screencopy, sin portal), video borrado sin abrir | `pendiente` → `captura_sin_portal` a los 2,0 s → `sin_transmision` ("captura sin portal de 3272 ms"). Ningún nodo del portal | Sí. En 0.56.2, Hyprland informa esta captura como `region` (en cambio, `grim` llega como `monitor`) |
+| Meet compartiendo el monitor + dos `grim` a `/dev/null` (16:32:06 y 16:32:07) + 5 s de espera | Siguió en `transmitiendo monitor` sin ningún cambio: ni pausa falsa ni cambio de tipo. Terminó con `terminada` al dejar de compartir (16:32:29) | Sí: valida en vivo el contador por clave |
+
+## Decisiones para la arquitectura v0.2
+
+| Decisión | Criterio |
+| --- | --- |
+| Observación separada de clasificación | Mantener |
+| Clasificación separada de la política de Ghost | Mantener |
+| Histéresis de 1,5 s y gracia de 2 s | Mantener de forma provisional |
+| Suscripción a PipeWire en lugar de sondeo | En la implementación real |
+| Detección de procesos de captura KMS | No implementar todavía (heurística incompleta) |
+| Registro sin títulos de ventanas | Obligatorio |
+| Consumidor (`firefox`, `obs`…) | Información auxiliar, no identifica con certeza la app que inició la captura |
+| Promesa al usuario | Ghost nunca promete invisibilidad universal: la captura KMS lo graba |
+
 ## Hipótesis y ajustes pendientes
 
 1. **OBS u otra grabación local por el portal:** produciría `transmitiendo`; solo el nombre del consumidor ayuda a distinguirla.
 2. **Pausa en el hardware real con 0.57.2:** la pausa por cambio de workspace se vio en la sesión anidada; falta confirmarla con DRM.
 3. **Valores de gracia (2 s) e histéresis (1,5 s):** elegidos a partir de los retrasos observados (máx. 0,4 s entre nodo y evento; parpadeos de hasta 0,4 s). Faltan más sesiones para ajustarlos.
 4. **Sondeo de `pw-dump` cada 0,25 s:** suficiente para el prototipo. Ghost debería suscribirse a los cambios del registro de PipeWire en lugar de sondear.
-5. **La corrección de capturas superpuestas** solo se probó con pruebas sintéticas y repeticiones; falta repetir en vivo un `grim` durante una transmisión.
-6. **`captura_sin_portal` larga:** sigue sin una captura real de más de 2 s por screencopy.

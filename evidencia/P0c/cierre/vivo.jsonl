@@ -1,0 +1,7 @@
+{"t": 1797545942.037, "estado": "pendiente", "tipo": "region", "compatibilidad": null, "detalle": "evento 1 region:eDP-1"}
+{"t": 1797545944.037, "estado": "captura_sin_portal", "tipo": "region", "compatibilidad": null, "detalle": "revisión de tiempo"}
+{"t": 1797545947.309, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "evento 0 region:eDP-1; captura sin portal de 3272 ms"}
+{"t": 1797546716.307, "estado": "pendiente", "tipo": "monitor", "compatibilidad": null, "detalle": "evento 1 monitor:eDP-1"}
+{"t": 1797546716.508, "estado": "transmitiendo", "tipo": "monitor", "compatibilidad": "Ghost aparecería como recuadro negro (P0a: 0.56.2; código de 0.57.2)", "detalle": "nodos del portal [] -> [93] consumidos por firefox"}
+{"t": 1797546749.302, "estado": "terminada", "tipo": "monitor", "compatibilidad": null, "detalle": "nodos del portal [93] -> []"}
+{"t": 1797546749.302, "estado": "sin_transmision", "tipo": null, "compatibilidad": null, "detalle": "reposo tras terminar"}

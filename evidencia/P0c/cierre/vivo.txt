@@ -1,0 +1,8 @@
+16:18:43.669  observando (estado inicial: sin_transmision). Ctrl+C para salir.
+16:19:02.037  pendiente            region     [evento 1 region:eDP-1]
+16:19:04.037  captura_sin_portal   region     [revisión de tiempo]
+16:19:07.309  sin_transmision      -          [evento 0 region:eDP-1; captura sin portal de 3272 ms]
+16:31:56.307  pendiente            monitor    [evento 1 monitor:eDP-1]
+16:31:56.507  transmitiendo        monitor    Ghost aparecería como recuadro negro (P0a: 0.56.2; código de 0.57.2)  [nodos del portal [] -> [93] consumidos por firefox]
+16:32:29.301  terminada            monitor    [nodos del portal [93] -> []]
+16:32:29.301  sin_transmision      -          [reposo tras terminar]
