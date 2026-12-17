@@ -1,0 +1,36 @@
+2026-12-17T12:46:01-06:00 aplicar reglas
+ok
+ok
+
+
+-- verificar ventana
+true
+{"class":"ghost-p0a","floating":true,"at":[640,420],"size":[640,400],"xwayland":false,"workspace":"1"}
+-- capa
+{"address":"0x558be27bfad0","x":780,"y":12,"w":360,"h":140,"alpha":1,"namespace":"ghost-p1-qs","pid":5557}
+2026-12-17T12:46:17-06:00 caso1 grim
+2026-12-17T12:53:24-06:00 usuario: compartiendo monitor (Meet, Firefox)
+2026-12-17T12:55:34-06:00 caso3 receptor (iPhone, Meet): recuadros negros sobre terminal y panel -> evidencia/local/P0a/caso3-receptor-iphone-monitor.png
+2026-12-17T12:56:48-06:00 usuario: local visible en caso3 = si; ahora 'compartiendo pantalla' (caso 4?)
+2026-12-17T13:00:44-06:00 usuario: caso4b Ghost visible localmente encima de WhatsApp = si
+2026-12-17T13:00:45-06:00 caso9 grim (inicio 13:00:45.122)
+2026-12-17T13:01:01-06:00 reversión
+-- cerrar superficies
+error: [string "return hl.dispatch(closewindow class:^ghost-p0a$)"]:1: ')' expected near 'class'
+
+ → Note: dispatch in lua is a shorthand for hl.dispatch(...), your syntax might need to be updated.
+ventanas ghost-p0a: 1
+capas ghost-p1-qs: 0
+-- desactivar reglas
+ok
+ok
+
+
+-- verificación: abrir otra vez la terminal de prueba sin regla
+no_screen_share con regla desactivada: false
+error: [string "return hl.dispatch(closewindow class:^ghost-p0a$)"]:1: ')' expected near 'class'
+
+ → Note: dispatch in lua is a shorthand for hl.dispatch(...), your syntax might need to be updated.
+-- monitores y workspace (deben seguir igual)
+{"name":"eDP-1","width":1920,"height":1200,"refreshRate":60.00300,"scale":1}
+ventanas ghost-p0a: 0

@@ -24,7 +24,7 @@ Conclusiones para el diseño:
 
 Por tanto, **los eventos de Hyprland por sí solos no bastan para distinguir una captura puntual de una transmisión real.** Hipótesis para resolverlo, que se comprobará en la parte 2: una transmisión por el portal crea un nodo de video de XDPH en PipeWire (visible con `pw-dump`), mientras que `grim` usa screencopy y no crea ningún nodo. Si se confirma, Ghost combinaría el evento `screencastv2` con la presencia de ese nodo. Si no, el indicador tendrá que admitir que no puede distinguirlas.
 
-## Parte 2: requiere autorización (pendiente)
+## Parte 2: reglas temporales en memoria (ejecutada 2026-12-17, autorizada)
 
 ### Qué se modifica
 
@@ -110,6 +110,34 @@ Los casos 3–6 necesitan una segunda cuenta o dispositivo que reciba la transmi
 
 Las capturas y grabaciones van a `evidencia/local/P0a/` (no versionado). Cada celda de la matriz anota en este archivo: fecha, versión de la app, resultado y nombre del archivo de evidencia.
 
-## Resultados de la parte 2
+## Resultados de la parte 2 [Ejecutado 2026-12-17]
 
-Pendiente.
+Hyprland 0.56.2, XDPH 1.4.1. Superficies de prueba: terminal `kitty --class ghost-p0a` (ventana) y panel Quickshell `ghost-p1-qs` (capa overlay). Receptor: iPhone en Meet con otra cuenta. Registro continuo de eventos y nodos de video: `prototipos/p0a/registrar.sh`.
+
+Aplicación: las dos llamadas a `hyprctl eval` devolvieron `ok`, sin errores de configuración. `getprop` de la ventana devolvió `true`.
+
+| # | Caso | Receptor | Local | Veredicto |
+| --- | --- | --- | --- | --- |
+| 1 | `grim -o eDP-1` | Ventana y capa: 100 % negro puro; zona de control sin marcar: 0 % | — | Recuadro negro (esperado) |
+| 3 | Meet en Firefox (Wayland nativo), monitor eDP-1 | Dos recuadros negros, en el lugar de la terminal y del panel | Ghost visible y normal | **Falla** la condición 3 |
+| 4 | Meet en Firefox, ventana "WhatsApp Web" con la terminal flotando encima y el panel overlay sobre su franja superior | Se ve WhatsApp completo, incluido lo que estaba debajo de Ghost; sin Ghost ni recuadros | Ghost visible encima de WhatsApp | **Cumple** las 4 condiciones |
+| 9 | Nodos de PipeWire | Transmisión (3 y 4): aparece `Video/Source xdg-desktop-portal-hyprland` y un `Stream/Input/Video firefox`. `grim`: emite `screencastv2>>1` y `>>0` en 85 ms, sin ningún nodo nuevo; `grim` no enlaza libpipewire | — | Distingue captura de transmisión |
+
+No ejecutados en esta sesión: 2 (Serpantinum), 5 (pestaña en Brave), 6 (Zoom y Discord), 7 (gpu-screen-recorder KMS).
+
+Evidencia: `evidencia/P0a-caso1-grim.txt`, `evidencia/P0a-parte2-{pasos,eventos,pipewire}.log`; capturas del receptor y de `grim` en `evidencia/local/P0a/` (no versionadas porque muestran conversaciones privadas).
+
+### Reversión verificada
+
+1. Cerré la terminal de prueba (por PID) y el proceso `qs` del prototipo.
+2. Desactivé cada regla por su nombre con `enabled = false`: ambas `ok`.
+3. Abrí otra terminal con la clase `ghost-p0a`: `getprop … no_screen_share` devolvió `false`. La regla ya no se aplica.
+4. Sin `hyprctl reload`; la configuración de monitores de Serpantinum siguió igual.
+
+Nota: `hyprctl dispatch closewindow …` no funciona con la configuración en Lua (pide `hl.dispatch(...)`); no causó cambios.
+
+### Conclusiones
+
+1. **Compartir ventana: el requisito se cumple en 0.56.2** con Meet en Firefox. Falta repetirlo con Zoom, Discord y Chromium.
+2. **Compartir monitor completo: el requisito no se cumple en 0.56.2.** Hyprland tapa a Ghost con un recuadro negro. Es el caso más común en reuniones, así que sigue abierto: depende de la actualización a 0.57 (modo `SHARE_WORKSPACE` con XDPH 1.5) o de un plugin, y hay que probarlo.
+3. **Ghost puede distinguir una transmisión de una captura puntual** combinando el evento `screencastv2` con la presencia de un nodo `Video/Source` de `xdg-desktop-portal-hyprland` en PipeWire. Limitación: el nodo no dice qué app está transmitiendo, y una grabación local por el portal (por ejemplo OBS) también lo crea.

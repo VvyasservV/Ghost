@@ -1,0 +1,4 @@
+imagen (1200, 1920, 3)
+ventana ghost-p0a (marcada)  640,420 640x400: negro puro 100.0 %  (media RGB [0.0, 0.0, 0.0])
+capa ghost-p1-qs (marcada)   780,12 360x140: negro puro 100.0 %  (media RGB [0.0, 0.0, 0.0])
+control: zona sin marcar     100,900 300x200: negro puro   0.0 %  (media RGB [29.7, 29.7, 29.6])

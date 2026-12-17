@@ -1,0 +1,140 @@
+12:46:02.179 openwindow>>558be27e6c80,1,ghost-p0a,GHOST P0a ventana de prueba
+12:46:02.206 openlayer>>ghost-p1-qs
+12:46:17.160 screencast>>1,monitor
+12:46:17.161 screencastv2>>1,monitor,eDP-1
+12:46:17.235 screencast>>0,monitor
+12:46:17.236 screencastv2>>0,monitor,eDP-1
+12:47:45.189 openlayer>>qs-applauncher
+12:47:47.430 closelayer>>qs-applauncher
+12:47:48.462 openwindow>>558be2879c20,1,org.mozilla.firefox,Mozilla Firefox
+12:48:24.940 openwindow>>558be2860cf0,1,xdg-desktop-portal-gtk,
+12:48:28.317 closewindow>>558be2860cf0
+12:50:32.811 openwindow>>558be28b6ce0,1,hyprland-share-picker,Select what to share
+12:50:38.728 closewindow>>558be28b6ce0
+12:50:38.774 screencast>>1,monitor
+12:50:38.776 screencastv2>>1,monitor,eDP-1
+12:51:27.160 screencast>>0,monitor
+12:51:27.161 screencastv2>>0,monitor,eDP-1
+12:51:31.757 openwindow>>558be28af930,1,hyprland-share-picker,Select what to share
+12:51:39.325 closewindow>>558be28af930
+12:51:39.373 screencast>>1,window
+12:51:39.374 screencastv2>>1,window,Meet: bgj-wgjk-bvh — Mozilla Firefox
+12:52:00.989 openwindow>>558be28af980,1,hyprland-share-picker,Select what to share
+12:52:01.440 screencast>>0,window
+12:52:01.442 screencastv2>>0,window,Meet: bgj-wgjk-bvh — Mozilla Firefox
+12:52:07.120 closewindow>>558be28af980
+12:52:07.141 screencast>>1,window
+12:52:07.143 screencastv2>>1,window,Meet: bgj-wgjk-bvh — Mozilla Firefox
+12:52:07.170 screencast>>1,window
+12:52:07.171 screencastv2>>1,window,Ghost arquitectura revisión técnica — Claude
+12:52:07.844 screencast>>0,window
+12:52:07.846 screencastv2>>0,window,Meet: bgj-wgjk-bvh — Mozilla Firefox
+12:52:15.191 openwindow>>558be28b7620,1,hyprland-share-picker,Select what to share
+12:52:15.639 screencast>>0,window
+12:52:15.640 screencastv2>>0,window,Ghost arquitectura revisión técnica — Claude
+12:52:16.889 closewindow>>558be28b7620
+12:52:16.908 screencast>>1,window
+12:52:16.909 screencastv2>>1,window,Ghost arquitectura revisión técnica — Claude
+12:52:16.938 screencast>>1,monitor
+12:52:16.939 screencastv2>>1,monitor,eDP-1
+12:52:17.643 screencast>>0,window
+12:52:17.645 screencastv2>>0,window,Ghost arquitectura revisión técnica — Claude
+12:52:49.705 screencast>>0,monitor
+12:52:49.706 screencastv2>>0,monitor,eDP-1
+12:53:01.804 openwindow>>558be288e4a0,1,hyprland-share-picker,Select what to share
+12:53:06.956 closewindow>>558be288e4a0
+12:53:07.001 screencast>>1,monitor
+12:53:07.003 screencastv2>>1,monitor,eDP-1
+12:54:07.702 screencast>>0,monitor
+12:54:07.703 screencastv2>>0,monitor,eDP-1
+12:54:26.750 openwindow>>558be28af960,2,brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default,WhatsApp Web
+12:56:26.327 openwindow>>558be28e41b0,1,hyprland-share-picker,Select what to share
+12:56:34.158 closewindow>>558be28e41b0
+12:56:34.207 screencast>>1,window
+12:56:34.209 screencastv2>>1,window,WhatsApp Web
+12:58:48.149 screencast>>0,window
+12:58:48.150 screencastv2>>0,window,WhatsApp Web
+12:58:48.185 screencast>>1,window
+12:58:48.186 screencastv2>>1,window,WhatsApp Web
+12:58:49.107 screencast>>0,window
+12:58:49.109 screencastv2>>0,window,WhatsApp Web
+12:58:49.185 screencast>>1,window
+12:58:49.186 screencastv2>>1,window,WhatsApp Web
+12:58:50.067 screencast>>0,window
+12:58:50.068 screencastv2>>0,window,WhatsApp Web
+12:58:50.185 screencast>>1,window
+12:58:50.186 screencastv2>>1,window,WhatsApp Web
+12:58:51.029 screencast>>0,window
+12:58:51.031 screencastv2>>0,window,WhatsApp Web
+12:58:51.184 screencast>>1,window
+12:58:51.186 screencastv2>>1,window,WhatsApp Web
+12:58:51.988 screencast>>0,window
+12:58:51.989 screencastv2>>0,window,WhatsApp Web
+12:58:52.180 screencast>>1,window
+12:58:52.182 screencastv2>>1,window,WhatsApp Web
+12:58:52.948 screencast>>0,window
+12:58:52.950 screencastv2>>0,window,WhatsApp Web
+12:58:53.183 screencast>>1,window
+12:58:53.185 screencastv2>>1,window,WhatsApp Web
+12:58:53.911 screencast>>0,window
+12:58:53.914 screencastv2>>0,window,WhatsApp Web
+12:58:54.186 screencast>>1,window
+12:58:54.187 screencastv2>>1,window,WhatsApp Web
+12:58:54.868 screencast>>0,window
+12:58:54.870 screencastv2>>0,window,WhatsApp Web
+12:58:55.183 screencast>>1,window
+12:58:55.184 screencastv2>>1,window,WhatsApp Web
+12:58:55.827 screencast>>0,window
+12:58:55.828 screencastv2>>0,window,WhatsApp Web
+12:58:56.186 screencast>>1,window
+12:58:56.188 screencastv2>>1,window,WhatsApp Web
+12:58:56.791 screencast>>0,window
+12:58:56.793 screencastv2>>0,window,WhatsApp Web
+12:58:57.184 screencast>>1,window
+12:58:57.186 screencastv2>>1,window,WhatsApp Web
+12:58:57.749 screencast>>0,window
+12:58:57.750 screencastv2>>0,window,WhatsApp Web
+12:58:58.185 screencast>>1,window
+12:58:58.186 screencastv2>>1,window,WhatsApp Web
+12:58:58.750 screencast>>0,window
+12:58:58.751 screencastv2>>0,window,WhatsApp Web
+12:58:58.892 screencast>>1,window
+12:58:58.894 screencastv2>>1,window,WhatsApp Web
+12:59:01.732 screencast>>0,window
+12:59:01.733 screencastv2>>0,window,WhatsApp Web
+12:59:02.048 screencast>>1,window
+12:59:02.049 screencastv2>>1,window,WhatsApp Web
+12:59:02.683 screencast>>0,window
+12:59:02.684 screencastv2>>0,window,WhatsApp Web
+12:59:03.184 screencast>>1,window
+12:59:03.186 screencastv2>>1,window,WhatsApp Web
+12:59:03.685 screencast>>0,window
+12:59:03.686 screencastv2>>0,window,WhatsApp Web
+12:59:03.968 screencast>>1,window
+12:59:03.970 screencastv2>>1,window,WhatsApp Web
+12:59:04.687 screencast>>0,window
+12:59:04.689 screencastv2>>0,window,WhatsApp Web
+12:59:04.928 screencast>>1,window
+12:59:04.930 screencastv2>>1,window,WhatsApp Web
+12:59:05.685 screencast>>0,window
+12:59:05.686 screencastv2>>0,window,WhatsApp Web
+12:59:05.887 screencast>>1,window
+12:59:05.888 screencastv2>>1,window,WhatsApp Web
+12:59:06.684 screencast>>0,window
+12:59:06.684 screencastv2>>0,window,WhatsApp Web
+12:59:06.845 screencast>>1,window
+12:59:06.846 screencastv2>>1,window,WhatsApp Web
+12:59:07.685 screencast>>0,window
+12:59:07.686 screencastv2>>0,window,WhatsApp Web
+12:59:07.808 screencast>>1,window
+12:59:07.809 screencastv2>>1,window,WhatsApp Web
+12:59:50.040 screencast>>0,window
+12:59:50.041 screencastv2>>0,window,WhatsApp Web
+13:00:45.154 screencast>>1,monitor
+13:00:45.155 screencastv2>>1,monitor,eDP-1
+13:00:45.239 screencast>>0,monitor
+13:00:45.240 screencastv2>>0,monitor,eDP-1
+13:01:01.982 closelayer>>ghost-p1-qs
+13:01:04.113 openwindow>>558be28b8880,1,ghost-p0a,verif
+13:01:11.875 closewindow>>558be27e6c80
+13:01:11.876 closewindow>>558be28b8880

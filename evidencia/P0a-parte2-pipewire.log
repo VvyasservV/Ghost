@@ -1,0 +1,70 @@
+12:45:54.342 --- nodos de video:
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+12:48:33.678 --- nodos de video:
+105 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+12:50:38.873 --- nodos de video:
+105 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+90 Video/Source xdg-desktop-portal-hyprland
+91 Stream/Input/Video firefox
+12:51:27.028 --- nodos de video:
+105 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+12:51:39.540 --- nodos de video:
+105 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+86 Video/Source xdg-desktop-portal-hyprland
+90 Stream/Input/Video firefox
+12:52:07.268 --- nodos de video:
+105 Stream/Input/Video firefox
+109 Video/Source xdg-desktop-portal-hyprland
+112 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+86 Video/Source xdg-desktop-portal-hyprland
+90 Stream/Input/Video firefox
+12:52:07.798 --- nodos de video:
+105 Stream/Input/Video firefox
+109 Video/Source xdg-desktop-portal-hyprland
+112 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+12:52:17.203 --- nodos de video:
+105 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+86 Stream/Input/Video firefox
+93 Video/Source xdg-desktop-portal-hyprland
+12:52:49.682 --- nodos de video:
+105 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+12:53:07.402 --- nodos de video:
+105 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+88 Video/Source xdg-desktop-portal-hyprland
+93 Stream/Input/Video firefox
+12:54:07.611 --- nodos de video:
+105 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+12:56:34.459 --- nodos de video:
+105 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+90 Stream/Input/Video firefox
+93 Video/Source xdg-desktop-portal-hyprland
+12:59:49.727 --- nodos de video:
+105 Stream/Input/Video firefox
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
+12:59:54.418 --- nodos de video:
+65 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.0
+67 Video/Source v4l2_input.pci-0000_63_00.4-usb-0_1_1.2
