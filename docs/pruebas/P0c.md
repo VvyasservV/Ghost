@@ -48,7 +48,7 @@ La primera versión de la máquina de estados falló con los datos reales. Ajust
 | Meet: compartir monitor (3 veces) | `transmitiendo monitor` con advertencia de recuadro → `terminada` | Sí |
 | Meet: cambiar de ventana a monitor sin dejar de compartir | Sigue `transmitiendo`; tipo `window` → `monitor` | Sí (no estaba en el plan) |
 | Meet: arrancar y parar rápido (4,3 s) | `transmitiendo` → `terminada` → reposo, sin estado residual | Sí |
-| Cancelar el selector | **No realizada**: el selector de XDPH 1.4.1 no tiene botón de cancelar y no se pudo cerrar en ese momento (se cierra como ventana, con Super+Q). El detector no registró nada en ese intervalo | Pendiente |
+| Cancelar el selector (repetida 16:08) | El selector se abrió a las 16:08:20.417 y se cerró con Super+Q a las 16:08:21.736 (`evidencia/P0c/prueba4/selector.log`). Ni eventos de captura ni nodo del portal: el detector siguió en `sin_transmision`. Meet mostró "Meet necesita permiso para compartir la pantalla" | Sí. En el primer intento no se pudo cerrar: el selector de XDPH 1.4.1 no tiene botón de cancelar |
 | Captura de pantalla durante una transmisión | `transmitiendo monitor,window` durante 19 ms y vuelta a `window` | **Falso aviso breve** (ver ajustes pendientes) |
 
 Repetición de P0b (0.57.2 anidado): tipo `workspace` en todas las sesiones y 6 pausas detectadas, que coinciden con los cambios de workspace y con la ventana anidada tapada.
@@ -60,7 +60,7 @@ Repetición de P0b (0.57.2 anidado): tipo `workspace` en todas las sesiones y 6 
 | `sin_transmision`, `pendiente`, `transmitiendo`, `terminada` | Sí, en vivo | 0.56.2 |
 | `portal_sin_actividad` | Sí, en vivo (37 ms al arrancar) | 0.56.2 |
 | `pausada` | Sí, en repetición | P0b (0.57.2 anidado) |
-| Cancelación del selector | No | Pendiente (prueba 4) |
+| Cancelación del selector | Sí, en vivo | 0.56.2 |
 | `captura_sin_portal` | Solo en pruebas sintéticas: todas las capturas reales duraron menos que la gracia | Pendiente: requiere una captura larga sin portal (p. ej. `wf-recorder`, no instalado) |
 | Tipo `workspace` | Sí, en repetición | P0b |
 | Tipo `region` (0.57+) | No | Pendiente de 0.57 real |
