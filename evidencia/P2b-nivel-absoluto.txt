@@ -1,0 +1,5 @@
+caso      tono_1kHz_dBFS  resto_dBFS   (ventana 1,2-2,8 s del flujo 'yo')
+sin_aec          -40.9       -34.0
+aec_1            -48.7       -51.6
+aec_2            -43.5       -57.0
+referencia monitor (ellos): tono -32.0 dBFS

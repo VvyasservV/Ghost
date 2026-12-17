@@ -13,7 +13,7 @@ aparezca en el micrófono es fuga del altavoz (eco), dato que necesitamos para
 decidir sobre la cancelación de eco.
 
 Prototipo desechable: no es código de Ghost.
-Uso: python3 p2_captura.py <carpeta_salida> [amplitud]
+Uso: python3 p2_captura.py <carpeta_salida> [amplitud] [fuente_yo]
 """
 import json
 import subprocess
@@ -86,7 +86,9 @@ def main() -> None:
     generar_tono(tono, amplitud)
 
     sink = subprocess.check_output(["pactl", "get-default-sink"], text=True).strip()
-    fuente = subprocess.check_output(["pactl", "get-default-source"], text=True).strip()
+    # Tercer argumento opcional: fuente del flujo "yo" (P2b usa la salida del cancelador de eco).
+    fuente = sys.argv[3] if len(sys.argv) > 3 else \
+        subprocess.check_output(["pactl", "get-default-source"], text=True).strip()
 
     t0 = time.monotonic()
     p_ellos = grabar(salida / "ellos_monitor.wav", ["--target", sink, "-P", "stream.capture.sink=true"])

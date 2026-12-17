@@ -1,0 +1,12 @@
+default_sink=alsa_output.pci-0000_63_00.6.analog-stereo
+default_source=alsa_input.pci-0000_63_00.6.analog-stereo
+-- sinks
+alsa_output.pci-0000_63_00.6.analog-stereo
+serpantinum_sink
+-- sources
+alsa_output.pci-0000_63_00.6.analog-stereo.monitor
+alsa_input.pci-0000_63_00.6.analog-stereo
+serpantinum_sink.monitor
+-- nodos ghost
+(ninguno)
+ESTADO FINAL = INICIAL

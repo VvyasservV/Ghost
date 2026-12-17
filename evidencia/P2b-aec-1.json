@@ -1,0 +1,29 @@
+{
+  "fecha": "2026-12-16T22:05:52-0600",
+  "sink": "alsa_output.pci-0000_63_00.6.analog-stereo",
+  "fuente": "ghost_p2b_aec_source",
+  "amplitud_tono": 0.05,
+  "tono_lanzado_en_s": 1.0,
+  "ellos_monitor": {
+    "rate": 16000,
+    "canales": 1,
+    "bytes_muestra": 2,
+    "duracion_s": 3.977,
+    "rms_dbfs": -35.2,
+    "pico_dbfs": -28.8,
+    "frec_dominante_hz": 1000.0,
+    "tono_sobre_resto_db": 124.6,
+    "inicio_tono_s": 1.06
+  },
+  "yo_microfono": {
+    "rate": 16000,
+    "canales": 1,
+    "bytes_muestra": 2,
+    "duracion_s": 3.972,
+    "rms_dbfs": -49.1,
+    "pico_dbfs": -33.2,
+    "frec_dominante_hz": 1000.1,
+    "tono_sobre_resto_db": 50.5,
+    "inicio_tono_s": 1.63
+  }
+}
