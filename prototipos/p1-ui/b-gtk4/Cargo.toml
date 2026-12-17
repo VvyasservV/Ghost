@@ -1,0 +1,14 @@
+[package]
+name = "ghost-p1-b"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+# Aislado: este prototipo no pertenece a ningún workspace.
+[workspace]
+
+[dependencies]
+gtk4 = "0.11"
+gtk4-layer-shell = "0.9"
+glib = "0.22"
+libc = "0.2"

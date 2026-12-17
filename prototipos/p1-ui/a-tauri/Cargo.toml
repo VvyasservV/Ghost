@@ -1,0 +1,19 @@
+[package]
+name = "ghost-p1-a"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+# Aislado: este prototipo no pertenece a ningún workspace.
+[workspace]
+
+[dependencies]
+# Tauri 2.12.x es la última línea con gtk 0.18, la versión que pide
+# gtk-layer-shell 0.8.2. Tauri 2.13 pasó a gtk 0.19 (variante a2: FFI).
+tauri = { version = "=2.12.7", features = [] }
+gtk-layer-shell = "0.8.2"
+glib = "0.18"
+libc = "0.2"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>ghost-p1-a</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  .card {
+    box-sizing: border-box; width: 360px; height: 140px; padding: 14px 16px;
+    border-radius: 14px; background: rgba(20, 20, 24, 0.55); color: #eee;
+    font: 14px "Noto Sans", sans-serif; border: 1px solid rgba(255,255,255,0.08);
+  }
+  .t { font-weight: 600; margin-bottom: 6px; }
+  input { width: 100%; box-sizing: border-box; margin-top: 8px; background: rgba(255,255,255,0.08);
+          color: #eee; border: 0; border-radius: 6px; padding: 6px 8px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="t">P1 · A · Tauri 2.12 + WebKitGTK</div>
+    <div id="reloj">--:--:--</div>
+    <input placeholder="Prueba de teclado (SIGUSR2 = on_demand)">
+  </div>
+  <script>
+    // Reloj: confirma que el webview sigue pintando con el panel sin foco.
+    setInterval(() => { document.getElementById("reloj").textContent = new Date().toLocaleTimeString("es-MX"); }, 500);
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+fecha=2026-12-16T21:53:59-06:00
+variante=C' quickshell Quickshell 0.3.2 (revision , distributed by Fedora COPR (errornointernet/quickshell))
+foco_antes=0x5595f700e740 com.anthropic.Claude
+foco_despues=0x5595f700e740 com.anthropic.Claude
+capa:
+{"address":"0x5595f7042c70","x":780,"y":12,"w":360,"h":140,"alpha":1,"namespace":"ghost-p1-qs","pid":20955}
+14:		Layer 5595f7042c70: xywh: 780 12 360 140, a: 1, namespace: ghost-p1-qs, pid: 20955
+pss_kib=71912 (pids: 20955 )
+rss_kib=160996
+cpu_pct_10s=0.4
+foco_tras_teclado_on_demand=0x5595f700e740 com.anthropic.Claude
+log:

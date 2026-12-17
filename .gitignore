@@ -1,6 +1,9 @@
 # Evidencia multimedia (capturas de pantalla, audio, video): solo local
 evidencia/local/
 
+# Archivo de control que se crea al probar P1 C
+prototipos/p1-ui/c-qml/ctl.txt
+
 # Compilación
 target/
 node_modules/
