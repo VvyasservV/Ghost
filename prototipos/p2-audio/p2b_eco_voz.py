@@ -8,6 +8,7 @@ lo que sube por encima del ruido de fondo es eco.
 
 Prototipo desechable: no es código de Ghost.
 Uso: python3 p2b_eco_voz.py <carpeta_salida> <fuente> [volumen_reproduccion]
+Con volumen 0 no reproduce nada y graba el mismo tiempo (referencia de P2c).
 """
 import json
 import subprocess
@@ -49,7 +50,10 @@ def main() -> None:
     p_yo = rec(salida / "yo.wav", ["--target", fuente])
     p_ellos = rec(salida / "ellos.wav", ["--target", sink, "-P", "stream.capture.sink=true"])
     time.sleep(SILENCIO_INICIAL)
-    subprocess.run(["pw-play", "--volume", volumen, str(voz)], check=True)
+    if float(volumen) > 0:
+        subprocess.run(["pw-play", "--volume", volumen, str(voz)], check=True)
+    else:  # P2c: toma de referencia, graba el mismo tiempo sin reproducir nada
+        time.sleep(dur_voz)
     time.sleep(0.5)
     for p in (p_yo, p_ellos):
         p.terminate()

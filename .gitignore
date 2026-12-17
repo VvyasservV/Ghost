@@ -14,3 +14,5 @@ build/
 # Secretos
 .env
 *.key
+prototipos/p1-ui/.cargo-home/
+__pycache__/
