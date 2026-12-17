@@ -1,0 +1,13 @@
+# Evidencia multimedia (capturas de pantalla, audio, video): solo local
+evidencia/local/
+
+# Compilación
+target/
+node_modules/
+dist/
+build/
+*.o
+
+# Secretos
+.env
+*.key
