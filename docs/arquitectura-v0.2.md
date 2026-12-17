@@ -1,10 +1,10 @@
 # Arquitectura v0.2 de Ghost: módulos y contratos
 
-- Estado: **borrador para revisión, segunda versión.** Define responsabilidades y contratos; no autoriza implementar nada.
+- Estado: **borrador para revisión, tercera versión.** Define responsabilidades y contratos; no autoriza implementar nada.
 - Fecha: 2026-12-17
 - Sustituye: los límites entre módulos de la arquitectura v0.1 (`GHOST_CONTEXT.md`, sección 5.6). El resto de la v0.1 sigue vigente mientras no se contradiga con este documento.
 - Se apoya en: ADR-0001 (procesos `ghostd`, `ghost-ui`, `ghostctl`), ADR-0002 (proveedores de IA), P0a, P0b, P0c y P2.
-- Cambios de la segunda versión: sección 10.
+- Cambios de la segunda y la tercera versión: sección 10.
 
 Restricciones de esta fase: no se modifica código ni configuración del sistema, no se instalan paquetes, no se actualiza Hyprland y no se integra el prototipo P0c. Los tipos que aparecen abajo describen contratos; no son código.
 
@@ -374,27 +374,27 @@ Hasta entonces, la matriz marca esas filas como `laboratorio` o `codigo`, y la p
 
 ## 9. Decisiones pendientes
 
-"Postura de la revisión" recoge la evaluación del 2026-12-17. Ninguna decisión está aprobada todavía.
+"Postura de la revisión" recoge las evaluaciones del 2026-12-17 (segunda y tercera revisión). Ninguna decisión está aprobada formalmente todavía.
 
 | # | Decisión | Propuesta del documento | Postura de la revisión | Depende de |
 | --- | --- | --- | --- | --- |
-| D1 | Evidencia mínima para `compatible` | Solo `en_vivo` con receptor | De acuerdo: `laboratorio` y `codigo` solo sirven para advertencias | — |
-| D2 | Comportamiento en `indeterminado` | No ocultar; opción "ocultar ante la duda" | De acuerdo | — |
-| D3 | Auto-ocultado por defecto | Desactivado; ofrecerlo en el primer uso | Desactivado, pero revisar contra el requisito de mantener a Ghost visible localmente | Revisión |
-| D4 | Restaurar al terminar | No por defecto | De acuerdo | — |
-| D5 | Pausar la IA al compartir | Configurable, desactivado | Configurable e independiente del auto-ocultado | — |
-| D6 | Capturas breves sin portal | Solo registrar | De acuerdo | — |
-| D7 | Tercera señal por procesos de captura | No implementar | De acuerdo: no es universal y puede dar falsos positivos | — |
-| D8 | Versión de Hyprland | Matriz versionada; decidir tras probar 0.57 | Matriz versionada; no migrar todavía | Prueba en hardware |
-| D9 | Toolkit de UI | Pendiente | Pendiente de P1 | P1 |
-| D10 | Persistencia del registro de capturas | **Cambiada:** nada persistente por defecto; un modo de diagnóstico explícito, con propósito declarado (depurar o reunir evidencia para la matriz) y retención por definir | No aprobar 7 días sin definir qué aporta | Revisión |
-| D11 | Latencia de `ocultar` | 100 ms | Objetivo provisional, no garantía | P1 |
-| D12 | Gracia e histéresis | Fijas, revisables | Mantener provisionales | Uso real |
-| D13 | Cancelación de eco | Pendiente | Esperar P2c | P2c |
-| D14 | Formato del IPC | JSON por líneas, versionado | Razonable para empezar | — |
-| D15 | **Nueva.** Momento del auto-ocultado | Elegible por el usuario; por defecto "al confirmar" | — | Revisión |
-| D16 | **Nueva.** Dimensiones obligatorias de la matriz para `compatible` | Hyprland, XDPH, aplicación, modo y sesión real; la versión y el backend de la aplicación se registran, y se decide si son obligatorios cuando se compruebe si PipeWire los expone | — | Comprobación de solo lectura de las propiedades de PipeWire |
-| D17 | **Nueva.** Ocultar al abrir el selector | Opción experimental, desactivada, solo si se prueba con XDPH 1.5 y con varias apps | — | Prueba |
+| D1 | Evidencia mínima para `compatible` | Solo `receptor` | De acuerdo: `laboratorio` y `codigo` solo sirven para advertencias. Tercera revisión: aprobar con la distinción entre `captura_local` y `receptor` | — |
+| D2 | Comportamiento en `indeterminado` | No ocultar; opción "ocultar ante la duda" | De acuerdo. Tercera revisión: Aprobar | — |
+| D3 | Auto-ocultado por defecto | Desactivado; ofrecerlo en el primer uso | Desactivado, pero revisar contra el requisito de mantener a Ghost visible localmente. Tercera revisión: Aprobar: desactivado por defecto | Revisión |
+| D4 | Restaurar al terminar | No por defecto | De acuerdo. Tercera revisión: Aprobar | — |
+| D5 | Pausar la IA al compartir | Configurable, desactivado | Configurable e independiente del auto-ocultado. Tercera revisión: Aprobar | — |
+| D6 | Capturas breves sin portal | Solo registrar | De acuerdo. Tercera revisión: Aprobar provisionalmente | — |
+| D7 | Tercera señal por procesos de captura | No implementar | De acuerdo: no es universal y puede dar falsos positivos. Tercera revisión: Aprobar | — |
+| D8 | Versión de Hyprland | Matriz versionada; decidir tras probar 0.57 | Matriz versionada; no migrar todavía. Tercera revisión: Aprobar: no migrar todavía | Prueba en hardware |
+| D9 | Toolkit de UI | Pendiente | Pendiente de P1. Tercera revisión: Pendiente de P1 | P1 |
+| D10 | Persistencia del registro de capturas | **Cambiada:** nada persistente por defecto; un modo de diagnóstico explícito, con propósito declarado (depurar o reunir evidencia para la matriz) y retención por definir | No aprobar 7 días sin definir qué aporta. Tercera revisión: Aprobar la no persistencia por defecto; el modo de diagnóstico, en otra decisión | Revisión |
+| D11 | Latencia de `ocultar` | 100 ms | Objetivo provisional, no garantía. Tercera revisión: Aprobar como objetivo provisional | P1 |
+| D12 | Gracia e histéresis | Fijas, revisables | Mantener provisionales. Tercera revisión: Aprobar provisionalmente | Uso real |
+| D13 | Cancelación de eco | Pendiente | Esperar P2c. Tercera revisión: Pendiente de P2c | P2c |
+| D14 | Formato del IPC | JSON por líneas, versionado | Razonable para empezar. Tercera revisión: Aprobar | — |
+| D15 | **Nueva.** Momento del auto-ocultado (solo si el usuario lo activa) | Elegible; propuesta inicial "al confirmar", con el aviso de que no elimina la ventana de 20–400 ms. Ocultar no equivale a excluir (2.3) | Aprobar la separación conceptual; no cerrar todavía el comportamiento definitivo | Revisión |
+| D16 | **Nueva.** Dimensiones obligatorias de la matriz para `compatible` | Obligatorias: Hyprland, XDPH, modo y aplicación (observables) y sesión, que debe estar identificada (`desconocida` impide `compatible`). Registradas: versión y backend de la app; si faltan no impiden aplicar la fila, si se conocen y no coinciden sí lo impiden. Versión mayor sin evidencia: `advertencia`. **Todo esto es una propuesta, no una decisión aprobada** | Pendiente de inspección de PipeWire (hecha: ver 2.2) | Comprobar el `app_id` y la inferencia por PID con Brave, Zoom y Discord; cómo distinguir sesión real de anidada |
+| D17 | **Nueva.** Ocultar al abrir el selector | Opción experimental, desactivada, solo si se prueba con XDPH 1.5 y con varias apps | —. Tercera revisión: Mantener desactivado y experimental | Prueba |
 
 ## 10. Cambios de la segunda versión
 
@@ -409,3 +409,15 @@ Hasta entonces, la matriz marca esas filas como `laboratorio` o `codigo`, y la p
 | G. Qué pasa durante `pendiente` | Sección 4.1: cuatro momentos (selector, detección provisional, confirmación, clasificación sin portal) con sus tiempos medidos y tres opciones de auto-ocultado (D15, D17) |
 | Pruebas | A15 dividida en A15a (clasificación) y A15b (efecto visual con receptor). Nuevas A16, A17 y A18 |
 | Decisiones | Columna con la postura de la revisión. D10 cambiada. Nuevas D15, D16 y D17 |
+
+### Tercera versión
+
+| Punto | Cambio |
+| --- | --- |
+| Evidencia de `grim` | El grado `en_vivo` se divide en `receptor` (lo que recibe un tercero) y `captura_local` (la imagen que produjo una herramienta). La fila de `grim` pasa a `captura_local`: conserva la medición de P0a, no cumple A15b y nunca da `compatible` |
+| Afirmaciones sobre P0c | El ejemplo 2 cita la prueba en vivo de `grim` durante monitor (16:32, `evidencia/P0c/cierre/`) y aclara que `grim` durante ventana solo tiene pruebas sintéticas. Nueva tabla 7.1 con el estado y la versión del prototipo de cada caso de A15a |
+| D15 | "Ocultar no es excluir" en el contrato del UI Controller: exclusión, ocultación local y advertencia son independientes. "Al confirmar" documenta la ventana de 20–400 ms y la opción lleva un texto obligatorio que no promete nada |
+| D16 | Dimensiones de la matriz clasificadas en observables, inferibles y no disponibles según una inspección de solo lectura de `pw-dump` durante una transmisión. La aplicación se identifica por el `app_id` del portal y el binario; la versión y el backend solo se infieren por el PID; `window.x11.display` se descarta como señal; la sesión deja de depender de la configuración de Ghost |
+| Decisiones | Postura de la tercera revisión añadida a D1–D17 |
+| Ajustes de coherencia (última revisión) | `Consumidor` con `app_id_portal`, `pid` (solo en memoria), `version_app` y `backend`, cada uno con su origen. `sesion` admite `desconocida`, que impide `compatible`. La regla de búsqueda distingue dato no disponible de dato distinto; A16 y D16 se alinean con ella. La regresión de registros sale de la tabla de casos en vivo de A15a |
+| Salvedad sobre D16 | La regla "versión mayor distinta produce `advertencia`", igual que el resto de D16, es una propuesta y no una decisión aprobada. D16 sigue abierta hasta comprobar Brave, Zoom y Discord y cómo identificar sesiones reales y anidadas |
