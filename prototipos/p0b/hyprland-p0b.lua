@@ -10,7 +10,7 @@ hl.layer_rule({ name = "ghost-p0b-capa", match = { namespace = "^ghost-p1-qs$" }
 
 local mod = "ALT"
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd("kitty"))
-hl.bind(mod .. " + Q", hl.dsp.window.close())
+hl.bind(mod .. " + F4", hl.dsp.window.close())  -- no Q: AltGr+Q es la arroba en teclado latinoamericano
 hl.bind(mod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mod .. " + S", hl.dsp.workspace.toggle_special("magic"))
 hl.bind(mod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
@@ -18,3 +18,6 @@ for i = 1, 4 do
     hl.bind(mod .. " + " .. i, hl.dsp.focus({ workspace = i }))
     hl.bind(mod .. " + SHIFT + " .. i, hl.dsp.window.move({ workspace = i }))
 end
+-- Mover y redimensionar con el ratón: ALT + arrastrar (botón izquierdo / derecho)
+hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
+hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })

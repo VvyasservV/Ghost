@@ -1,0 +1,37 @@
+14:04:04.331 openlayer>>ghost-p1-qs
+14:04:04.458 openwindow>>5560f7a5ba30,1,ghost-p0a,GHOST P0b ventana de prueba
+14:04:05.245 openwindow>>5560f7b492c0,1,org.mozilla.firefox,Mozilla Firefox
+14:09:38.217 closewindow>>5560f7b492c0
+14:09:42.791 closewindow>>5560f7a5ba30
+14:11:39.209 openwindow>>5560f7a5ba30,3,ghost-p0a,GHOST P0b ventana de prueba
+14:11:40.146 openwindow>>5560f7b492c0,3,org.mozilla.firefox,Mozilla Firefox
+14:15:20.840 openwindow>>5560f7b044a0,3,xdg-desktop-portal-gtk,
+14:15:22.978 closewindow>>5560f7b044a0
+14:22:22.313 openwindow>>5560f7b044a0,3,hyprland-share-picker,Select what to share
+14:22:34.815 closewindow>>5560f7b044a0
+14:22:34.884 screencast>>1,workspace
+14:22:34.885 screencastv2>>1,workspace,3
+14:22:44.413 screencast>>0,workspace
+14:22:44.414 screencastv2>>0,workspace,3
+14:23:32.311 screencast>>1,workspace
+14:23:32.313 screencastv2>>1,workspace,3
+14:23:56.921 screencast>>0,workspace
+14:23:56.923 screencastv2>>0,workspace,3
+14:25:05.996 screencast>>1,workspace
+14:25:05.998 screencastv2>>1,workspace,3
+14:26:08.089 screencast>>0,workspace
+14:26:08.090 screencastv2>>0,workspace,3
+14:41:55.277 openwindow>>5560f7b044a0,3,hyprland-share-picker,Select what to share
+14:42:03.830 closewindow>>5560f7b044a0
+14:42:03.877 screencast>>1,workspace
+14:42:03.878 screencastv2>>1,workspace,3
+14:42:22.124 screencast>>0,workspace
+14:42:22.126 screencastv2>>0,workspace,3
+14:42:29.068 screencast>>1,workspace
+14:42:29.069 screencastv2>>1,workspace,3
+14:43:05.354 screencast>>0,workspace
+14:43:05.356 screencastv2>>0,workspace,3
+14:43:16.472 screencast>>1,workspace
+14:43:16.474 screencastv2>>1,workspace,3
+14:43:50.950 screencast>>0,workspace
+14:43:50.951 screencastv2>>0,workspace,3

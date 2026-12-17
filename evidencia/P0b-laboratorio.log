@@ -38,3 +38,10 @@ copr.fedorainfracloud.org/mineiro/hyprland
 config ok
 ¡Completado!
 anidado sig=11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947_1797537804_1291065176 bus=unix:path=/tmp/dbus-tBxmMYR85N,guid=7fefbb1cc0244a4883321dd06b24400c
+2026-12-17T14:23:10-06:00 usuario: compartiendo (P0b)
+2026-12-17T14:27:02-06:00 receptor: workspace 3 compartido, sin Ghost ni recuadros; local Ghost visible (usuario)
+{"class":"ghost-p0a","at":[905,335],"size":[420,260],"ws":"3"}
+{"class":"org.mozilla.firefox","at":[21,21],"size":[1866,1106],"ws":"3"}
+{"namespace":"ghost-p1-qs","x":774,"y":12,"w":360,"h":140}
+2026-12-17T14:45:47-06:00 usuario: cambio de workspace -> receptor congelado, se recupera al volver; Alt+S -> receptor sin cambios
+2026-12-17T14:48:47-06:00 usuario: special workspace con terminal visible localmente, no visible en receptor

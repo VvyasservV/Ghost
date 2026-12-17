@@ -107,3 +107,30 @@ Qué demuestra y qué no:
 - **Tu configuración (`~/.config/hypr`, copia) pasa `Hyprland --verify-config` en 0.57.2: "config ok".** La validación intentó abrir el socket2 de tu sesión porque heredó la firma. Falló sin tocarlo y el IPC de tu sesión siguió funcionando. El lanzador ya quita esa variable.
 - Sesión anidada: `prototipos/p0b/lanzar.sh` + `prototipos/p0b/hyprland-p0b.lua`, con D-Bus propio y entorno de activación apuntando a `wayland-2`. Así el portal captura la sesión anidada y no la tuya. Hyprland no exporta variables a systemd al ir anidado (`Compositor.cpp:797`); además lo desactivo con `HYPRLAND_NO_SD_VARS=1`.
 - Registro: `evidencia/P0b/` (mismo `registrar.sh` de P0a, apuntando a la instancia anidada).
+
+## 8. Resultados [Ejecutado 2026-12-17, laboratorio anidado]
+
+Meet en Firefox 162 (dentro del contenedor), receptor iPhone con la segunda cuenta. Superficies: terminal `ghost-p0a` (905,335, 420×260) y panel `ghost-p1-qs` (774,12, 360×140) sobre un monitor virtual de 1908×1148.
+
+| Caso | Receptor | Local | Veredicto |
+| --- | --- | --- | --- |
+| Compartir **workspace 3** (pestaña Workspaces de XDPH 1.5) | En la zona de la terminal se ve el contenido de Meet que tiene debajo (0,6 % de píxeles casi negros, del propio contenido); en la del panel, la barra de pestañas de Firefox (0 %). Ghost no aparece | Ghost visible | **Cumple las 4 condiciones** |
+| Cambiar al workspace 2 (vacío) durante la transmisión | Imagen **congelada** en el último fotograma del workspace 3; se recupera al volver | — | Confirma la hipótesis: los demás no ven el otro workspace, pero la presentación se congela sin aviso |
+| Abrir special workspace con una terminal "SPECIAL WORKSPACE" encima | **No se ve**: sigue Meet normal | La terminal se ve encima | Confirmado: lo que se abre en un special workspace queda fuera de la transmisión |
+
+Eventos: la sesión se anuncia como `screencastv2>>1,workspace,3` (el tipo `workspace` llega en el evento, como decía el código). Hyprland emite `>>0` cada vez que la captura se pausa (al cambiar de workspace, o en el laboratorio cuando la ventana anidada queda tapada) y `>>1` al reanudarla, mientras el nodo `xdg-desktop-portal-hyprland` sigue vivo en PipeWire. **Para Ghost: el evento indica actividad, no el fin de la sesión; el nodo de PipeWire es la señal fiable de que la transmisión sigue.**
+
+Firefox/libwebrtc aceptó la sesión `VIRTUAL` sin problemas.
+
+Evidencia: `evidencia/P0b-laboratorio.log`, `evidencia/P0b/` (eventos y nodos), captura del receptor en `evidencia/local/` (no versionada).
+
+### Limitaciones
+
+- Sesión anidada (backend Wayland), no el hardware real con DRM.
+- Solo Meet en Firefox. Brave, Zoom y Discord siguen sin probar en modo workspace.
+- La sesión anidada solo transmite mientras su ventana se ve en el escritorio real; en el sistema real eso no aplica.
+- El cursor y el rendimiento no se evaluaron.
+
+### Conclusión
+
+**El requisito principal de Ghost se puede cumplir en Hyprland 0.57.2 + XDPH 1.5.0, siempre que el usuario comparta un workspace y no el monitor.** El precio es aceptar dos comportamientos distintos a los de compartir el monitor: la imagen se congela si cambias de workspace y lo que abras en un special workspace no se ve. Ghost tendría que detectar el tipo de sesión, avisar si es `monitor` o `region` (recuadro negro) y avisar también si la sesión de workspace queda congelada.
