@@ -239,7 +239,7 @@ flowchart LR
 
 **Ejemplo 1: Meet en Firefox comparte el monitor en 0.56.2.** Observer: `pendiente` (provisional, `monitor`) → `transmitiendo [monitor]` confirmado al aparecer el nodo, consumidor `firefox`. Policy: fila `receptor` P0a caso 3 → `advertencia`, `ghost_visible = no`, `omitido_con_hueco`. Si el usuario activó el auto-ocultado, el momento depende de la sección 4.1; si no, solo cambia el indicador, sin foco.
 
-**Ejemplo 2: `grim` durante esa transmisión.** Observer: nota `captura_superpuesta`, sin cambio de estado (validado en vivo en P0c). Policy: misma valoración.
+**Ejemplo 2: `grim` durante esa transmisión.** Observer: nota `captura_superpuesta`, sin cambio de estado. Validado en vivo con el prototipo corregido: Meet compartiendo el monitor y dos `grim` el 2026-12-17 a las 16:32 (`evidencia/P0c/cierre/`). `grim` durante una transmisión de **ventana**, el caso que originó la corrección, solo tiene pruebas sintéticas tras ella. Policy: misma valoración.
 
 **Ejemplo 3: PipeWire se cae durante esa transmisión.** Observer: `sesion_sin_confirmar`, `tipos = [monitor]`, `confianza = parcial`. Policy: `advertencia`, `efecto_visual = desconocido`, nunca `compatible`. Los atajos siguen funcionando.
 
@@ -335,11 +335,28 @@ Cada contrato se acepta cuando pasan sus pruebas. "Vivo" significa en el hardwar
 | A12 | AI Engine | Con la privacidad en `pausada`, no sale ninguna petición hacia el proveedor (proveedor simulado que registra peticiones) | Automática |
 | A13 | AI Engine | Ninguna petición al proveedor contiene campos de `Observacion` o `Valoracion` | Automática |
 | A14 | Core | Matar el Observer no afecta a los atajos ni a la IA; el estado publicado es `indeterminado` hasta que se reinicia | Automática |
-| A15a | Integración (clasificación) | Las pruebas en vivo de P0c (ventana, monitor, cambio de fuente, arranque rápido, selector cancelado, `grim` durante monitor, `wf-recorder`) producen la `Observacion` esperada. No valida efectos visuales | Vivo |
-| A15b | Matriz (efecto visual) | Una fila solo pasa a `en_vivo` con una prueba de receptor: un dispositivo independiente recibe la transmisión y se registra si Ghost se ve, si hay hueco o si no queda rastro, con la combinación exacta | Receptor |
-| A16 | Policy (especificidad) | Con una fila `en_vivo` para Firefox + `window`, las entradas con otra aplicación, otra versión de XDPH, otro backend o sesión anidada producen `ghost_visible = desconocido` y nunca `compatible` | Automática |
+| A15a | Integración (clasificación) | Los casos en vivo de la tabla 7.1 producen la `Observacion` esperada con la implementación final. No valida efectos visuales | Vivo |
+| A15b | Matriz (efecto visual) | Una fila de transmisión solo pasa a `receptor` con una prueba de receptor: un dispositivo independiente recibe la transmisión y se registra si Ghost se ve, si hay hueco o si no queda rastro, con la combinación exacta. Una fila `captura_local` (como la de `grim`) no cumple este criterio | Receptor |
+| A16 | Policy (especificidad) | Con una fila `receptor` para Firefox 160 + Wayland + `window` + sesión real: (a) otra aplicación, otra versión de XDPH, sesión anidada o `desconocida`, backend conocido distinto (`xwayland`) o versión mayor conocida distinta producen `ghost_visible = desconocido` y nunca `compatible`; (b) con versión y backend `no_disponible` y el resto coincidente, la fila se aplica y la valoración registra los datos faltantes | Automática |
 | A17 | Observer + Policy (señal parcial) | Con una sesión `monitor` activa, cortar PipeWire simulado: el Observer publica `sesion_sin_confirmar` conservando `tipos = [monitor]`, `salud.pipewire = desconectado`, `confianza = parcial`; la Policy da `advertencia` y no `compatible` | Automática |
 | A18 | Policy + UI (fases) | Con auto-ocultado "al primer indicio": un evento `monitor` seguido de su 0 a los 200 ms sin nodo oculta y restaura a Ghost; con "al confirmar", no lo oculta | Automática |
+
+### 7.1 Estado de los casos de A15a
+
+Todos se ejecutaron con el prototipo P0c en Hyprland 0.56.2, pero no todos con su versión final. La sesión de las 15:58–16:03 solo guardó la salida del detector, no los eventos originales, así que la versión corregida no se pudo repetir sobre ella. Con la implementación final hay que ejecutarlos todos.
+
+| Caso | Ejecutado con el prototipo | Versión del prototipo | Evidencia |
+| --- | --- | --- | --- |
+| Compartir ventana (Meet) | Sí, en vivo | Primera (antes de la corrección de capturas superpuestas) | `evidencia/P0c/vivo.txt` |
+| Compartir monitor (Meet) | Sí, en vivo | Primera | Ídem |
+| Cambio de ventana a monitor sin dejar de compartir | Sí, en vivo | Primera | Ídem |
+| Arranque y parada rápidos | Sí, en vivo | Primera | Ídem |
+| Selector cancelado | Sí, en vivo | Primera (la corrección no afecta a este caso) | `evidencia/P0c/prueba4/` |
+| `grim` durante monitor | Sí, en vivo | Corregida | `evidencia/P0c/cierre/` |
+| `wf-recorder` (captura larga sin portal) | Sí, en vivo | Corregida | `evidencia/P0c/cierre/` |
+| `grim` durante ventana | Solo pruebas sintéticas | Corregida | `test_detector.py` |
+
+Aparte, y no como caso en vivo, la **regresión** con los registros capturados en P0a y P0b se ejecutó con la versión corregida (pruebas `Grabadas` de `test_detector.py`). Es la base de A2, no de A15a.
 
 ## 8. Incertidumbres de Hyprland 0.57 en hardware real
 
