@@ -1,0 +1,58 @@
+{
+  "nodos_portal": 1,
+  "consumidores": [
+    {
+      "app_id": "com.discordapp.Discord",
+      "application.name": "Discord",
+      "binario_declarado": "Discord",
+      "hay_sec_pid": true,
+      "hay_pid_declarado": true,
+      "pid_coinciden": false,
+      "origen": {
+        "estado": "vivo",
+        "exe": "/usr/libexec/xdg-desktop-portal",
+        "es_portal": true
+      },
+      "proceso_app": "vivo",
+      "resolucion": "nspid",
+      "exe": "/app/discord/Discord",
+      "flatpak": {
+        "name": "com.discordapp.Discord",
+        "commit_leido": true,
+        "instance_id_leido": true
+      },
+      "version": {
+        "valor": "1.0.172",
+        "origen": "inferido"
+      },
+      "backend": {
+        "resultado": "wayland",
+        "niveles": 3,
+        "eslabones": [
+          "mismo sandbox",
+          "mismo sandbox",
+          "mismo sandbox",
+          "corte: sandbox distinto"
+        ],
+        "clases": [
+          "com.discordapp.Discord"
+        ]
+      },
+      "nivel_si_se_confirma_la_ficha": "coherente con la ficha provisional"
+    }
+  ],
+  "celda": {
+    "id": "R6",
+    "app": "Discord",
+    "modo": "monitor",
+    "hyprland": "0.56.2",
+    "xdph": "1.4.1",
+    "sesion": "real (hyprctl status: drm)",
+    "resultado_receptor": "omitido_con_hueco",
+    "detalle": "recuadros negros en la terminal y el panel, igual que con Zoom y Meet",
+    "condicion_4_local": "si",
+    "nota": "el nodo del portal apareció ~1,2 s antes del evento screencastv2>>1",
+    "evidencia": "receptor (iPhone, segunda cuenta, informado por el usuario)",
+    "fecha": "2026-12-18"
+  }
+}
