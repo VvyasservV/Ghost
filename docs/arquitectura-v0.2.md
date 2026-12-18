@@ -43,16 +43,21 @@ Todos los mensajes llevan `version` (entero; esta es la 1) y marcas `t_mono_ms` 
 
 | Campo | Valores | Notas |
 | --- | --- | --- |
-| `estado` | `sin_transmision`, `pendiente`, `captura_sin_portal`, `portal_sin_actividad`, `transmitiendo`, `pausada`, `terminada`, `sesion_sin_confirmar`, `portal_sin_confirmar`, `indeterminado` | Los siete primeros como en P0c. Los tres últimos son nuevos y describen observaciones parciales (ver abajo) |
+| `estado` | `sin_transmision`, `pendiente`, `captura_sin_portal`, `portal_sin_actividad`, `transmitiendo`, `pausada`, `terminada`, `sesion_sin_confirmar`, `portal_sin_confirmar`, `indeterminado`, `inicializando` | Los siete primeros como en P0c. Los tres siguientes son nuevos y describen observaciones parciales (ver abajo). `inicializando`: ver "Arranque, reinicio y reanudación" |
 | `fase` | `provisional`, `confirmada` | `provisional` desde el primer evento 1 hasta que aparece el nodo del portal o vence la gracia |
 | `tipos` | lista de `window`, `workspace`, `monitor`, `region` | Sesiones confirmadas; en `pausada`/`terminada`, las últimas conocidas. Se conservan aunque falle una fuente |
 | `tipos_provisionales` | ídem | Sesiones de la fase provisional y candidatas a captura superpuesta |
-| `sesiones` | lista de `{id, tipo, aperturas}` | Ver "Identificadores de sesión" |
+| `sesiones` | lista de `{id, tipo, aperturas, t_evento1_mono_ms}` | Ver "Identificadores de sesión". `t_evento1_mono_ms`: instante del primer evento 1 de la sesión, con reloj monotónico (el mismo para todos los módulos de `ghostd`) |
 | `consumidores` | lista de `Consumidor` (ver abajo) | **Auxiliar.** No identifica la reunión ni con certeza la app que inició la captura |
 | `notas` | p. ej. `{clase: captura_superpuesta, tipo, duracion_ms}` | No cambian estado ni tipos |
 | `salud` | `{hyprland: ok\|desconectado\|desconocido, pipewire: ok\|desconectado\|desconocido}` | Por fuente |
-| `confianza` | `completa`, `parcial`, `nula` | `completa`: las dos fuentes `ok`; `parcial`: una; `nula`: ninguna |
+| `confianza` | `completa`, `parcial`, `nula` | Salud de las fuentes: `completa`: las dos `ok`; `parcial`: una; `nula`: ninguna |
+| `cobertura_actividad` | `completa`, `incompleta` | Si el Observer conoce todas las capturas de Hyprland que siguen activas. Es independiente de `confianza`: las dos fuentes pueden estar sanas y la cobertura ser incompleta. Ver "Arranque, reinicio y reanudación" |
+| `hyprland_observado_desde` | instante `CLOCK_BOOTTIME` | Desde cuándo el socket2 de la instancia actual está conectado sin interrupción. Ídem |
+| `pipewire_observado_desde` | instante `CLOCK_BOOTTIME` | Desde cuándo la suscripción al registro de PipeWire está activa sin interrupción. Ídem |
+| `observacion_continua_desde` | instante `CLOCK_BOOTTIME` | Continuidad conjunta: el más reciente de los dos anteriores. Ídem |
 | `entorno` | `{version_hyprland, version_xdph, sesion: real\|anidada\|desconocida}` | Para la búsqueda en la matriz. `sesion` es `desconocida` mientras no haya un método comprobado para distinguirla (8); nunca se supone `real` |
+| `parametros` | `{gracia_ms, histeresis_ms}` | Valores vigentes (D12). La Policy los usa tal cual; no tiene copias propias (ADR-0003, E1) |
 | `causa` | texto corto | Para registro y depuración |
 
 **`Consumidor`.** Cada campo lleva su origen: `observado` (leído tal cual de PipeWire o Hyprland), `inferido` (deducido con un paso adicional) o `no_disponible`.
@@ -85,6 +90,34 @@ Todos los mensajes llevan `version` (entero; esta es la 1) y marcas `t_mono_ms` 
 **Cobertura (`capacidades()`).** Lista estática de lo que observa (`screencopy de Hyprland`, `portal de Hyprland`) y de lo que **no** puede observar (`KMS/DRM directo`, `cámara o hardware externo`, `otra máquina`, `apps que no usen Hyprland ni el portal`). La UI la muestra en la pantalla de privacidad; la política la usa para no afirmar de más.
 
 **Parámetros.** `gracia` = 2 s, `histéresis` = 1,5 s (provisionales, de P0c). La gracia es el plazo máximo para clasificar una sesión como "sin portal"; la confirmación llega antes en cuanto aparece el nodo (entre 20 y 400 ms en P0a y P0c).
+
+**Arranque, reinicio y reanudación.** Al arrancar, tras un reinicio del Observer y tras reanudar el equipo de una suspensión, el Observer publica `inicializando` con `confianza = nula` y no publica `sin_transmision` hasta reconciliar sus fuentes:
+
+1. el socket2 de Hyprland está conectado;
+2. ha leído el registro completo de PipeWire (la sincronización inicial ha terminado), así que conoce todos los nodos del portal que existen.
+
+Lo que esta reconciliación no recupera: en 0.56.2, `hyprctl` no tiene ninguna consulta de capturas activas (comprobado en solo lectura con la lista de comandos y `hyprctl status`, 2026-12-17), y el socket2 solo informa cambios. Las transmisiones por el portal se recuperan por su nodo; una captura sin portal (screencopy, como `wf-recorder`) que empezó antes del reinicio no se puede ver, igual que KMS (principio 1). Por eso se distinguen tres cosas que no son equivalentes:
+
+| Concepto | Campo | Qué garantiza |
+| --- | --- | --- |
+| Salud de las fuentes | `confianza` | Que Hyprland y PipeWire están conectados y responden |
+| Cobertura real | `cobertura_actividad` | Si el Observer conoce todas las capturas de Hyprland que siguen activas |
+| Continuidad de la observación | `hyprland_observado_desde`, `pipewire_observado_desde` y su conjunta `observacion_continua_desde` | Desde qué instante (`CLOCK_BOOTTIME`) el Observer observa sin interrupción **las dos** fuentes: ve toda captura que empiece después, tanto sus eventos de Hyprland como su nodo del portal |
+
+Reglas de `cobertura_actividad`:
+
+- Es `completa` solo si el Observer vio la instancia actual de Hyprland desde su inicio. En la práctica casi nunca puede afirmarlo: `ghostd` arranca después de Hyprland y entre los dos pudo empezar una captura sin portal que no se verá. Por eso es `incompleta` en el primer arranque, tras un reinicio del Observer o de `ghostd` y tras perder el socket. El Observer no la promueve a `completa` sin una señal que lo demuestre: ni el paso del tiempo ni un 0 de una sesión desconocida (que se registra y se ignora) bastan.
+- Con `sin_transmision`, `completa` da una ausencia **confirmada** (dentro de lo que cubren las dos señales: KMS sigue fuera, principio 1) e `incompleta` una ausencia solo **observable**: no hay sesiones conocidas, pero puede seguir activa una captura sin portal anterior a `observacion_continua_desde`.
+
+Reglas de continuidad:
+
+- `hyprland_observado_desde` se fija al reconciliar tras conectar el socket2: en el primer arranque, tras un reinicio del Observer y tras recuperar un socket perdido.
+- `pipewire_observado_desde` se fija cuando termina la sincronización inicial del registro de PipeWire: en el primer arranque, tras un reinicio del Observer y tras reconectar con PipeWire (por ejemplo, si se reinicia el servicio). Mientras PipeWire está desconectado, una captura por el portal puede empezar y terminar sin que su nodo llegue a verse, aunque el socket2 siga conectado.
+- `observacion_continua_desde` es el más reciente de los dos: se reinicia cuando **cualquiera** de las fuentes pierde continuidad. Es el único valor que usa D15.
+- Una suspensión no cambia ninguno si las dos conexiones siguieron abiertas: el proceso estaba congelado, igual que Hyprland y PipeWire, y no se pierden eventos. Si alguna se cerró, su marca se fija de nuevo al reconectar.
+- Al cambiar la instancia de Hyprland (nueva `HYPRLAND_INSTANCE_SIGNATURE`), `hyprland_observado_desde` se fija de nuevo y el Observer lo informa como evento propio (`instancia_nueva`): las capturas por screencopy pertenecen al compositor y las de la instancia anterior terminaron con él. Para las capturas por el portal se infiere lo mismo, porque XDPH captura a través del compositor, pero no está verificado: el evento `instancia_nueva` no dice nada sobre ellas, y el estado del portal se sigue determinando solo por la presencia de su nodo en PipeWire. Entre el arranque de la instancia nueva y la reconexión del socket2 pudo empezar una captura sin portal que no se puede consultar, así que un cambio de instancia nunca levanta por sí solo una anulación (ADR-0003, D15d).
+
+La Policy no necesita una cobertura `completa` para D15. Lo que usa es si hubo un **hueco de observación durante la actividad**: `observacion_continua_desde` (la continuidad conjunta de las dos fuentes) posterior al inicio de la actividad en curso (ADR-0003, D15d). En el primer arranque no hay actividad anterior ni anulación que conservar, así que la política actúa sobre las sesiones nuevas que observa sin afirmar nada sobre capturas anteriores.
 
 **Errores.** `SocketHyprlandPerdido`, `PipeWireNoDisponible`, `EventoDesconocido` (formato que no reconoce: se registra sin el nombre y se ignora), `VersionNoSoportada`. Ninguno detiene a `ghostd`: el observador se reconecta con espera creciente y mientras tanto publica la observación parcial que corresponda.
 
@@ -166,11 +199,33 @@ Reglas:
 - Con `confianza = parcial` el nivel es como mucho `advertencia`; con `nula`, `indeterminado`.
 - `efecto_visual = omitido_con_hueco` es `advertencia` aunque Ghost no se vea: el hueco negro delata que hay algo.
 
-La política es una función pura: misma observación, matriz y configuración, misma valoración. No tiene errores propios; ante una entrada que no entiende devuelve `indeterminado`.
+La valoración es una función pura: misma observación, matriz y configuración, misma valoración. No tiene errores propios; ante una entrada que no entiende devuelve `indeterminado`.
+
+**Decisión de visibilidad (D15, [ADR-0003](adr/0003-auto-ocultado.md), aprobada como decisión documental).** El auto-ocultado necesita estado (actividad de captura, anulación manual, ocultación provisional, instantánea de ajustes) y plazos (la gracia de E1). Para no romper la determinación, es una máquina de estados con el tiempo como entrada explícita: `decidir(estado, valoracion, observacion, t_mono_ms) → (estado', ordenes, proximo_vencimiento_ms)`. No lee el reloj ni duerme: el Core la vuelve a llamar en `proximo_vencimiento_ms`. Es determinista: con el mismo estado y las mismas entradas da las mismas salidas, sin variables globales, sin leer el reloj del sistema y sin efectos secundarios (las órdenes las ejecuta el UI Controller). Es idempotente gracias a tres valores de su estado:
+
+| Valor | Qué es |
+| --- | --- |
+| `visibilidad_deseada` | Lo que la política quiere ahora |
+| `orden_pendiente` | `{id, accion, t_emision}` de la última orden emitida que el UI Controller aún no ha respondido, o vacío |
+| `visibilidad_confirmada` | Lo último que el UI Controller confirmó, con su origen (`manual`, `auto_provisional`, `auto_confirmada`) |
+
+Reglas:
+
+- Solo se emite una orden si `visibilidad_deseada` difiere de `visibilidad_confirmada` **y** no hay una orden pendiente con la misma acción. Una observación repetida, o la misma observación llegando mientras `ocultar` está pendiente, no emite nada.
+- **Órdenes absolutas.** Cada orden fija un estado (`visibilidad = oculta` o `visible`, con la lista de superficies), nunca alterna. Aplicar dos veces la misma orden deja el mismo resultado.
+- **Un `id` nuevo por emisión.** Toda orden emitida lleva un `id` estrictamente mayor que el anterior, también un reintento. Un reintento es una orden nueva con el mismo contenido.
+- **Ejecución serializada en el UI Controller** (2.3). Aplica las órdenes de una en una, nunca en paralelo, y solo si su `id` es mayor que el último aplicado. Si llega una orden mientras ejecuta otra, termina o interrumpe la actual y después aplica la más reciente. Una operación antigua no puede terminar después de una más reciente ni sobrescribir su resultado, porque no hay dos en curso a la vez, y una orden con `id` menor o igual que el último aplicado se descarta sin efecto.
+- **Respuestas.** `OrdenCompletada{id, visibilidad_real, ultimo_id_aplicado}` u `OrdenFallida{id, visibilidad_real, error}`, donde `visibilidad_real` es `visible`, `oculta`, `parcial` o `desconocida`. La Policy actualiza `visibilidad_confirmada` con una respuesta solo si su `ultimo_id_aplicado` es mayor o igual que el último que conoce; una respuesta más antigua (tardía, fuera de orden o de una orden ya reemplazada) se registra y no cambia nada. Las respuestas y las acciones manuales (`VisibilidadCambiada{origen: manual}`) son entradas de `decidir`, como las observaciones.
+- **Si la decisión cambia con una orden pendiente** (por ejemplo, el usuario muestra a Ghost mientras `ocultar` está en curso), se emite la nueva con un `id` mayor y la serialización garantiza que el estado final es el suyo.
+- **Respuesta ausente:** si no llega respuesta en `plazo_confirmacion` (parámetro del Core, 1 s provisional), la orden se trata como fallida y se reintenta con un `id` nuevo. Si después llega la respuesta de la primera, su `id` es menor que el del reintento: se registra y no cambia nada.
+- **Fallo:** se reintenta **una** vez. Si vuelve a fallar, no hay más reintentos automáticos: la Policy pasa a `fallo_visibilidad` y solo una nueva decisión o una acción manual vuelve a emitir órdenes.
+- **Visibilidad real desconocida** tras un fallo: si la decisión era ocultar, se aplica la garantía del Core (2.3): termina `ghost-ui` y la relanza oculta, así que el estado vuelve a ser conocido (`oculta`). Si la decisión era mostrar, Ghost no se fuerza a mostrarse: la Policy queda en `fallo_visibilidad` con `visibilidad_confirmada = desconocida`, el indicador lo señala y la próxima acción manual o decisión emite una orden absoluta que lo resuelve.
+
+Un vencimiento que ya no corresponde al estado no produce nada. Así se prueba con registros sintéticos (A23).
 
 ### 2.3 UI Controller
 
-**Órdenes (IPC, desde `ghostctl` o `ghost-ui`).** `ocultar`, `mostrar`, `pausar_privacidad`, `reanudar_privacidad`, `estado`. Respuesta: `{ok, estado_visibilidad, estado_privacidad}` o `{error}`.
+**Órdenes (IPC, desde `ghostctl` o `ghost-ui`).** `ocultar`, `mostrar`, `pausar_privacidad`, `reanudar_privacidad`, `estado`. Respuesta: `{ok, estado_visibilidad, estado_privacidad}` o `{error}`. Las órdenes que vienen de la Policy son absolutas y llevan un `id` estrictamente creciente, también en los reintentos. El UI Controller las ejecuta de una en una, solo si su `id` supera al último aplicado, y responde `OrdenCompletada{id, visibilidad_real, ultimo_id_aplicado}` u `OrdenFallida{id, visibilidad_real, error}` (2.2).
 
 **Estado que conserva.** Visibilidad global y, por superficie: abierta, posición, tamaño, opacidad. Distingue además si la ocultación fue manual, automática provisional o automática confirmada (ver sección 4.1). Vive en `ghostd` (ADR-0001), así que sobrevive a un fallo de `ghost-ui`.
 
@@ -178,7 +233,17 @@ La política es una función pura: misma observación, matriz y configuración, 
 
 **Eventos que emite.** `VisibilidadCambiada`, `AutoOcultado{motivo, fase}`, `Restaurado{motivo}`.
 
-**Garantías.** `ocultar` desmapea todas las superficies sin animación ni confirmación, aunque `ghost-ui` no responda (en ese caso el Core termina `ghost-ui` y lo relanza oculto). Ningún cambio de indicador toma el foco del teclado. Una ocultación manual nunca se deshace automáticamente.
+**Garantías.** `ocultar` desmapea todas las superficies sin animación ni confirmación, aunque `ghost-ui` no responda (en ese caso el Core termina `ghost-ui` y la relanza, ver "Recuperación de `ghost-ui`").
+
+**Recuperación de `ghost-ui`, subordinada a la orden vigente.**
+
+- **Todas las órdenes llevan `id` del Core,** tanto las de la Policy como las acciones manuales (atajos, `ghostctl`, panel). Así una acción del usuario y una orden automática están en la misma secuencia.
+- **El Core es la fuente del estado deseado.** Guarda el último `id` aceptado y la visibilidad deseada de esa orden, y los conserva aunque reinicie `ghost-ui`.
+- **La serialización incluye recuperación y cancelación.** Terminar `ghost-ui`, relanzarla e interrumpir una orden en curso son operaciones de la misma cola que las órdenes normales, cada una asociada al `id` que la originó.
+- **Una recuperación no aplica la orden que la originó.** Al relanzar, `ghost-ui` reconstruye su estado desde el Core: la visibilidad deseada del último `id` aceptado en ese momento, no el contenido de la orden antigua. Ejemplo: la orden 10 (`ocultar`) provoca la recuperación; mientras tanto el usuario pulsa Mostrar (orden 11); al terminar la recuperación, `ghost-ui` arranca visible, porque la orden vigente es la 11.
+- **Una recuperación obsoleta no cambia nada.** Si al terminar ya no corresponde al último `id` aceptado, solo deja `ghost-ui` en marcha con el estado vigente; no modifica la visibilidad ni sobrescribe una acción manual posterior.
+- **La garantía de `ocultar` se mantiene cuando `ocultar` es la orden vigente:** el relanzamiento arranca oculto.
+- **Foco:** terminar y relanzar `ghost-ui` no debe cambiar la ventana activa ni tomar el foco del teclado, igual que los indicadores. Es un requisito del contrato; que el relanzamiento lo cumpla en Hyprland está sin verificar. Ningún cambio de indicador toma el foco del teclado. Una ocultación manual nunca se deshace automáticamente.
 
 **Ocultar no es excluir.** Hay tres resultados independientes y ninguno implica otro:
 
@@ -207,7 +272,25 @@ Contratos de proveedores: ADR-0002 (`Transcriber`, `Generador`). Lo que añade e
 
 - **Supervisión:** si un módulo de `ghostd` falla, lo reinicia; mientras tanto, el estado de captura publicado es `indeterminado`.
 - **Puerta de privacidad:** única fuente del `EstadoPrivacidad`. La puede cambiar el usuario (atajo o UI) o una acción permitida por la política.
-- **Configuración:** opciones de auto-ocultado (y su momento, sección 4.1), pausa de IA y restauración, todas desactivadas por defecto.
+- **Configuración:** opciones de auto-ocultado (y su momento, sección 4.1), pausa de IA y restauración, todas desactivadas por defecto. Se resuelven por niveles (acción manual, perfil, global, predeterminado) y la Policy fija los ajustes efectivos al empezar cada actividad de captura (ADR-0003, D15f).
+- **Reloj:** un solo reloj para todas las marcas y plazos de `ghostd`: `CLOCK_BOOTTIME`, monotónico y que sigue avanzando durante la suspensión. Así un plazo nunca queda congelado ni se mezcla con otro reloj.
+- **Temporizador:** guarda un único vencimiento pendiente, el último que devolvió la Policy; cada llamada lo sustituye, de modo que los anteriores quedan invalidados.
+- **Suspensión.** Detección de la reanudación, por orden de preferencia (ninguna verificada todavía en este equipo):
+  1. **Señal `PrepareForSleep` de logind** (D-Bus), que avisa antes de suspender y al reanudar. Su entrega puede llegar después de que venza un temporizador, así que no basta sola: la comparación de relojes del punto 2 se hace siempre, también cuando logind está disponible.
+  2. **Comparación de dos relojes con semántica conocida:** `CLOCK_MONOTONIC` no avanza durante la suspensión y `CLOCK_BOOTTIME` sí. El Core toma una muestra de los dos relojes cada vez que va a llamar a la Policy (por un evento o por un vencimiento) y compara cuánto avanzó cada uno desde la muestra anterior: Δ = (B₂ − B₁) − (M₂ − M₁), con B = `CLOCK_BOOTTIME` y M = `CLOCK_MONOTONIC`. Según la documentación de Linux (`clock_gettime(2)`), `CLOCK_BOOTTIME` es `CLOCK_MONOTONIC` más el tiempo suspendido, así que sin suspensión Δ solo refleja el intervalo entre las dos lecturas y la resolución de los relojes. Reglas:
+     - El umbral ε no es un valor arbitrario: sale de la resolución de los relojes (`clock_getres`) y del error medido entre lecturas consecutivas en este equipo, con margen. Está **pendiente de medir**; hasta entonces no hay valor aprobado. Que resulte del orden de milisegundos es solo una expectativa, no una premisa del diseño: si la medición muestra que el error normal de lectura no permite distinguir con seguridad una suspensión breve, el resultado sigue siendo `desconocido`.
+     - Δ ≤ ε: no hubo suspensión.
+     - Δ > ε: posible suspensión. Para E1 se trata como suspensión: no se restaura hasta una observación reconciliada. Un falso positivo solo retrasa la restauración; un falso negativo restauraría con información antigua, así que se prefiere el primero.
+     - Si ε no está medido, o la resolución de los relojes no permite separar una suspensión de la variación normal, el resultado es `desconocido`: rige el punto 3. Se comparan avances, no valores, para que el desfase inicial entre los dos relojes no cuente como suspensión. `CLOCK_MONOTONIC` solo se usa para esta comparación; las marcas y los plazos siguen siendo de `CLOCK_BOOTTIME`.
+  3. **Si ninguno de los dos está disponible** o el resultado no es concluyente, el Core no puede descartar una suspensión: el estado de captura publicado pasa a `indeterminado` y no se ejecuta ninguna restauración pendiente hasta una observación reconciliada.
+
+  Al detectar una reanudación, el Core descarta el vencimiento pendiente y el Observer pasa a `inicializando`.
+
+  **Carrera al reanudar.** Un vencimiento puede cumplirse durante la suspensión y procesarse justo al reanudar, antes de que llegue la señal de logind. Para que E1 o E2 nunca restauren con información anterior a la suspensión:
+
+  - El Core nunca entrega un vencimiento a la Policy sin hacer antes la comparación de relojes de ese mismo instante.
+  - El Core pasa a `decidir` el campo `ultima_reanudacion`: el instante (`CLOCK_BOOTTIME`) de la última reanudación detectada, o `desconocida` si no puede descartar una suspensión (punto 3).
+  - La Policy solo ejecuta una restauración de E1 o de E2 si `ultima_reanudacion` es conocida y además (a) es anterior al `t_evento1` de la sesión, o (b) ha recibido después de ella una observación reconciliada que ya no muestra sesiones ni nodo del portal. En los dos casos se exige además la continuidad conjunta de las dos fuentes desde `t_evento1` (`observacion_continua_desde` anterior a `t_evento1`; ADR-0003, E1): si el socket2 o la conexión con PipeWire se cerraron durante la suspensión, E1 no se aplica. En cualquier otro caso, Ghost sigue oculto.
 - **Registro:** local, sin títulos, sin contenido de audio ni de pantalla. Persistencia según D10.
 
 ## 3. Flujo entre módulos
@@ -297,11 +380,11 @@ Texto obligatorio en la opción de auto-ocultado: "Ocultar a Ghost reduce la exp
 | Aplicación sin filas en la matriz | "Sin pruebas con esta aplicación" | `advertencia`, `desconocido` |
 | Mensaje con versión desconocida | "Estado desconocido" | `indeterminado` y registro |
 | Observer o Policy caídos | "Estado desconocido" | El Core los reinicia |
-| `ghost-ui` colgada | Nada (si estaba oculta) o la UI desaparece | El Core la termina y la relanza en el último estado de visibilidad; si se pidió `ocultar`, la relanza oculta |
+| `ghost-ui` colgada | Nada (si estaba oculta) o la UI desaparece | El Core la termina y la relanza con la visibilidad deseada del último `id` aceptado (2.3, "Recuperación de `ghost-ui`") |
 | Proveedor de IA caído | Estado de conexión en el panel | Ningún efecto sobre captura ni visibilidad |
 | Cualquier caso no previsto | "Estado desconocido" | `indeterminado` |
 
-En `indeterminado`, por defecto Ghost **no** se oculta solo (ocultarse durante una reunión sin motivo también es un fallo), pero lo muestra en el indicador. El usuario puede elegir "ocultar ante la duda". Los atajos de ocultar y pausar no dependen de nada de esta tabla.
+En `indeterminado`, por defecto Ghost **no** se oculta solo (ocultarse durante una reunión sin motivo también es un fallo), pero lo muestra en el indicador. El usuario puede elegir "ocultar ante la duda", un ajuste avanzado que no se ofrece en el primer uso ni cambia la clasificación del Observer. Los atajos de ocultar y pausar no dependen de nada de esta tabla.
 
 ## 6. Privacidad
 
