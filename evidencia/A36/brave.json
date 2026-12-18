@@ -1,0 +1,40 @@
+{
+  "nodos_portal": 1,
+  "consumidores": [
+    {
+      "app_id": "",
+      "application.name": "brave",
+      "binario_declarado": "brave",
+      "hay_sec_pid": true,
+      "hay_pid_declarado": true,
+      "pid_coinciden": false,
+      "origen": {
+        "estado": "vivo",
+        "exe": "/usr/libexec/xdg-desktop-portal",
+        "es_portal": true
+      },
+      "proceso_app": "vivo",
+      "resolucion": "directo",
+      "exe": "/opt/brave.com/brave/brave",
+      "flatpak": null,
+      "version": {
+        "valor": "brave-browser 1.100.59",
+        "origen": "inferido"
+      },
+      "backend": {
+        "resultado": "wayland",
+        "niveles": 0,
+        "eslabones": [
+          "corte: binario distinto"
+        ],
+        "clases": [
+          "",
+          "brave-akpamiohjfcnimfljfndmaldlcfphjmp-Default",
+          "brave-browser",
+          "brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default"
+        ]
+      },
+      "nivel_si_se_confirma_la_ficha": "parcial (sin ficha)"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "nodos_portal": 1,
+  "consumidores": [
+    {
+      "app_id": "org.mozilla.firefox",
+      "application.name": "firefox",
+      "binario_declarado": "firefox",
+      "hay_sec_pid": true,
+      "hay_pid_declarado": true,
+      "pid_coinciden": false,
+      "proceso": "vivo",
+      "exe": "/usr/libexec/xdg-desktop-portal",
+      "flatpak": null,
+      "version": {
+        "valor": "xdg-desktop-portal 1.22.1",
+        "origen": "inferido"
+      },
+      "backend": {
+        "resultado": "no_disponible",
+        "niveles": 0,
+        "eslabones": [
+          "corte: binario distinto"
+        ],
+        "clases": []
+      },
+      "nivel_si_se_confirma_la_ficha": "contradictoria (binario)"
+    }
+  ]
+}

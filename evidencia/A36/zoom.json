@@ -1,0 +1,48 @@
+{
+  "nodos_portal": 1,
+  "consumidores": [
+    {
+      "app_id": "us.zoom.Zoom",
+      "application.name": "zoom",
+      "binario_declarado": "zoom",
+      "hay_sec_pid": true,
+      "hay_pid_declarado": true,
+      "pid_coinciden": false,
+      "origen": {
+        "estado": "vivo",
+        "exe": "/usr/libexec/xdg-desktop-portal",
+        "es_portal": true
+      },
+      "proceso_app": "vivo",
+      "resolucion": "nspid",
+      "exe": "/app/extra/zoom/zoom",
+      "flatpak": {
+        "name": "us.zoom.Zoom",
+        "commit_leido": true,
+        "instance_id_leido": true
+      },
+      "version": {
+        "valor": "no_disponible",
+        "motivo": "sin campo Version"
+      },
+      "backend": {
+        "resultado": "xwayland",
+        "niveles": 2,
+        "eslabones": [
+          "mismo sandbox",
+          "mismo sandbox",
+          "corte: sandbox distinto"
+        ],
+        "clases": [
+          "zoom"
+        ]
+      },
+      "nivel_si_se_confirma_la_ficha": "coherente con la ficha provisional",
+      "version_recalculada": {
+        "valor": "7.2.5.6661",
+        "origen": "inferido",
+        "nota": "recalculada tras corregir el recolector (flatpak info en español); mismo proceso, commit coincidente"
+      }
+    }
+  ]
+}

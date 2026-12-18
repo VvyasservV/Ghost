@@ -1,0 +1,37 @@
+{
+  "nodos_portal": 1,
+  "consumidores": [
+    {
+      "app_id": "org.mozilla.firefox",
+      "application.name": "firefox",
+      "binario_declarado": "firefox",
+      "hay_sec_pid": true,
+      "hay_pid_declarado": true,
+      "pid_coinciden": false,
+      "origen": {
+        "estado": "vivo",
+        "exe": "/usr/libexec/xdg-desktop-portal",
+        "es_portal": true
+      },
+      "proceso_app": "vivo",
+      "resolucion": "directo",
+      "exe": "/usr/lib64/firefox/firefox",
+      "flatpak": null,
+      "version": {
+        "valor": "firefox 160.0",
+        "origen": "inferido"
+      },
+      "backend": {
+        "resultado": "wayland",
+        "niveles": 0,
+        "eslabones": [
+          "corte: sin padre"
+        ],
+        "clases": [
+          "org.mozilla.firefox"
+        ]
+      },
+      "nivel_si_se_confirma_la_ficha": "coherente con la ficha provisional"
+    }
+  ]
+}

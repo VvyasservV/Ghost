@@ -1,0 +1,44 @@
+{
+  "nodos_portal": 1,
+  "consumidores": [
+    {
+      "app_id": "com.discordapp.Discord",
+      "application.name": "Discord",
+      "binario_declarado": "Discord",
+      "hay_sec_pid": true,
+      "hay_pid_declarado": true,
+      "pid_coinciden": false,
+      "origen": {
+        "estado": "vivo",
+        "exe": "/usr/libexec/xdg-desktop-portal",
+        "es_portal": true
+      },
+      "proceso_app": "vivo",
+      "resolucion": "nspid",
+      "exe": "/app/discord/Discord",
+      "flatpak": {
+        "name": "com.discordapp.Discord",
+        "commit_leido": true,
+        "instance_id_leido": true
+      },
+      "version": {
+        "valor": "1.0.172",
+        "origen": "inferido"
+      },
+      "backend": {
+        "resultado": "wayland",
+        "niveles": 3,
+        "eslabones": [
+          "mismo sandbox",
+          "mismo sandbox",
+          "mismo sandbox",
+          "corte: sandbox distinto"
+        ],
+        "clases": [
+          "com.discordapp.Discord"
+        ]
+      },
+      "nivel_si_se_confirma_la_ficha": "coherente con la ficha provisional"
+    }
+  ]
+}
