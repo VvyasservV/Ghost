@@ -330,22 +330,26 @@ flowchart LR
 
 ## 4. Política de captura
 
-| Situación observada | Nivel | `ghost_visible` / `efecto_visual` | Por defecto | Con auto-ocultado activado |
-| --- | --- | --- | --- | --- |
-| `window` con fila `receptor` aplicable | `compatible` | los de la fila | Indicador discreto | Nada |
-| `window` sin fila `receptor` aplicable | `advertencia` | `desconocido` (más `efecto_esperado` si hay) | Indicador | Ocultar si el usuario eligió "ocultar sin evidencia" |
-| `workspace` (hoy solo `laboratorio`) | `advertencia` | `desconocido`; esperado `omitido_sin_hueco` | Indicador | Igual que la fila anterior |
-| `monitor`, `region` | `advertencia` | según fila; si no hay, `desconocido` | Indicador visible | Ocultar (momento: 4.1) |
-| Varios tipos | El peor de ellos | El peor | Según el peor | Según el peor |
-| `pendiente` | Sin cambio de nivel visible | — | Nada | Ver 4.1 |
-| `captura_sin_portal` | `advertencia` | según fila del cliente; si no se conoce, `desconocido` | Indicador; las más cortas que la gracia solo se registran | Ocultar solo si dura más que la gracia |
-| `portal_sin_actividad` | `indeterminado` | `desconocido` | Indicador "estado desconocido" | Ocultar si el usuario eligió "ocultar ante la duda" |
-| `sesion_sin_confirmar`, `portal_sin_confirmar` | `advertencia` | `desconocido` | Indicador "señal parcial" | Ocultar si el tipo conocido es `monitor`/`region` |
-| `pausada` | `pausada` | los del último tipo | Mantener el estado actual de Ghost | Mantener oculto |
-| `terminada` | `sin_transmision_detectada` | — | Indicador vuelve a reposo | Restaurar solo si el usuario lo activó y la ocultación fue automática |
-| `sin_transmision` | `sin_transmision_detectada` | — | Ningún aviso | — |
-| `indeterminado` | `indeterminado` | `desconocido` | Ver sección 5 | Ver sección 5 |
-| Mecanismos no observables (KMS, hardware, otra máquina) | No existe estado en vivo | — | Aviso permanente en la pantalla de privacidad y al primer uso | — |
+La columna "Auto-ocultado por defecto" aplica D15a de [ADR-0003](adr/0003-auto-ocultado.md): con el auto-ocultado activado, Ghost se oculta **solo** con una valoración `omitido_con_hueco` respaldada por evidencia `receptor` aplicable para esa combinación. La evidencia `captura_local` (capturas sin portal) no basta por defecto. Una observación parcial, un `desconocido` o un `efecto_esperado` no bastan. La última columna recoge lo que añaden los ajustes avanzados, que el usuario activa de forma explícita.
+
+| Situación observada | Nivel | `ghost_visible` / `efecto_visual` | Sin auto-ocultado | Auto-ocultado por defecto (D15a) | Con ajustes avanzados |
+| --- | --- | --- | --- | --- | --- |
+| `window` con fila `receptor` aplicable | `compatible` | los de la fila | Indicador discreto | Nada | "Cualquier transmisión": ocultar |
+| `window` sin fila aplicable | `advertencia` | `desconocido` (más `efecto_esperado` si hay) | Indicador | Nada | "Ante la duda" o "cualquier transmisión": ocultar |
+| `workspace` (hoy solo `laboratorio`) | `advertencia` | `desconocido`; esperado `omitido_sin_hueco` | Indicador | Nada | Igual que la fila anterior |
+| `monitor`, `region` con fila aplicable `omitido_con_hueco` (hoy: Firefox 160 + `monitor` en 0.56.2) | `advertencia` | los de la fila | Indicador visible | Ocultar (momento: 4.1) | — |
+| `monitor`, `region` sin fila aplicable (hoy: Brave, Zoom, Discord; `region` en general) | `advertencia` | `desconocido` | Indicador visible | Nada | "Ante la duda" o "cualquier transmisión": ocultar |
+| Varios tipos | El peor de ellos | El peor | Según el peor | Ocultar si alguno de los tipos cumple D15a | Según el peor |
+| `pendiente` | Sin cambio de nivel visible | — | Nada | Ver 4.1 | Ver 4.1 |
+| `captura_sin_portal` con fila aplicable `omitido_con_hueco` (hoy: `grim` de monitor, `captura_local`) | `advertencia` | los de la fila | Indicador "captura sin portal" (no "transmisión"); las más cortas que la gracia solo se registran | Nada: `captura_local` no es evidencia de receptor y la gracia ya dejó 2 s de exposición (ADR-0003, D15b) | "Capturas persistentes sin portal detectables": ocultar al vencer la gracia si sigue activa |
+| `captura_sin_portal` sin fila aplicable (hoy: `grim` de región, `wf-recorder`) | `advertencia` | `desconocido` | Igual | Nada | "Capturas persistentes sin portal detectables" o "ante la duda": ocultar al vencer la gracia si sigue activa |
+| `portal_sin_actividad` | `indeterminado` | `desconocido` | Indicador "estado desconocido" | Nada (D2) | "Ante la duda": ocultar |
+| `sesion_sin_confirmar`, `portal_sin_confirmar` | `advertencia` | `desconocido` | Indicador "señal parcial" | Nada: una observación parcial no basta | "Ante la duda": ocultar si el tipo conocido es `monitor`/`region` |
+| `pausada` | `pausada` | los del último tipo | Mantener el estado actual de Ghost | Mantener oculto si ya lo estaba | Igual |
+| `terminada` | `sin_transmision_detectada` | — | Indicador vuelve a reposo | Sigue oculto (D4), salvo E1 | "Restaurar al terminar": restaurar si la ocultación fue automática |
+| `sin_transmision` | `sin_transmision_detectada` | — | Ningún aviso | — | — |
+| `indeterminado` | `indeterminado` | `desconocido` | Ver sección 5 | Nada (D2) | "Ante la duda": ocultar |
+| Mecanismos no observables (KMS, hardware, otra máquina) | No existe estado en vivo | — | Aviso permanente en la pantalla de privacidad y al primer uso | — | — |
 
 Reglas de redacción: `sin_transmision_detectada` se muestra como "No detecto ninguna transmisión por Hyprland ni por el portal", nunca como "no te están grabando". `compatible` se muestra como "Esta transmisión no debería mostrar a Ghost (probado con …)", con la fuente y la combinación. Un `efecto_esperado` se muestra como "esperado, sin verificar". El consumidor (`firefox`, `obs`, …) puede aparecer como dato ("capturando: firefox"), nunca como "reunión de Meet".
 
@@ -358,12 +362,12 @@ Una transmisión no espera a que Ghost la confirme. Por eso la política separa 
 | 0. Selector abierto | Ventana `hyprland-share-picker` abierta (visto en P0c, prueba 4) | Que el usuario va a elegir qué compartir; no qué ni si lo hará | Nada (opción D17) |
 | 1. Detección provisional | Evento `screencastv2>>1` | Tipo y que hay una captura; no si es transmisión o `grim` | Nada visible |
 | 2. Confirmación | Aparece el nodo del portal: entre 20 y 400 ms después del evento (a veces antes) | Que es una captura por el portal | Indicador |
-| 3. Clasificación sin portal | Vence la gracia (2 s) sin nodo | Que es screencopy sin portal | Indicador si sigue activa |
+| 3. Clasificación sin portal | Vence la gracia (2 s) sin nodo | Que es screencopy sin portal; la sesión pasa a `fase = confirmada` si sigue activa | Indicador si sigue activa |
 
 Con el auto-ocultado activado, el usuario elige el momento (decisión D15):
 
-- **Al confirmar (momento 2).** Propuesta inicial. Sin falsos positivos por `grim`. **No elimina la exposición previa:** entre el evento 1 y la confirmación pasan entre 20 y 400 ms de transmisión, y en esos fotogramas Ghost aparece según diga la matriz para esa combinación (hueco, visible o desconocido). Con `monitor` en 0.56.2 y Firefox, sale como hueco negro (P0a caso 3); con otras apps no se sabe.
-- **Al primer indicio (momento 1).** Oculta con el evento 1 de tipo `monitor`/`region`. Si la sesión acaba como captura breve sin portal, Ghost se restaura solo, porque la ocultación fue provisional. Coste: cada `grim` del usuario hace parpadear a Ghost unos 200 ms.
+- **Al confirmar (momento 2 o 3, según la ruta).** Propuesta inicial. Actúa cuando la sesión pasa a `fase = confirmada`: al aparecer el nodo del portal (momento 2) o, para una captura sin portal que sigue activa, al vencer la gracia (momento 3). La confirmación sin portal es técnica: por defecto no oculta a Ghost, porque una captura persistente sin portal puede ser local, `captura_local` no es evidencia de receptor y los 2 s de gracia ya habrían expuesto a Ghost ([ADR-0003](adr/0003-auto-ocultado.md), D15b). Ocultarlo en ese caso es el ajuste avanzado "ocultar también ante capturas persistentes sin portal detectables", desactivado por defecto. Sin falsos positivos por `grim`. **No elimina la exposición previa:** entre el evento 1 y la confirmación pasan entre 20 y 400 ms de transmisión, y en esos fotogramas Ghost aparece según diga la matriz para esa combinación (hueco, visible o desconocido). Con `monitor` en 0.56.2 y Firefox, sale como hueco negro (P0a caso 3); con otras apps no se sabe.
+- **Al primer indicio (momento 1).** Oculta con el evento 1 de tipo `monitor`/`region`. Si la sesión acaba como captura breve sin portal, Ghost se restaura solo, porque la ocultación fue provisional, pero solo tras cumplirse la gracia del Observer sin nodo (excepción E1 de [ADR-0003](adr/0003-auto-ocultado.md)). Si la sesión se confirma y su valoración no cumple D15a (una app sin fila en la matriz, o una grabación larga sin portal), Ghost también se restaura, con una confirmación clara (excepción E2). Ante una valoración `indeterminado` o parcial no se restaura. En una actividad hay como mucho una restauración automática. Coste: cada `grim` del usuario oculta a Ghost unos 2 s.
 - **Al abrir el selector (momento 0).** Oculta antes de cualquier fotograma y restaura si el selector se cierra sin sesión. Requiere observar eventos `openwindow` (solo la clase, sin títulos) y no está probado con XDPH 1.5 ni con otras apps.
 
 Durante la fase provisional nunca se pausa la IA ni se muestra un aviso: solo se permite `auto_ocultar` y solo si el usuario eligió el momento 0 o 1.
@@ -422,7 +426,7 @@ Cada contrato se acepta cuando pasan sus pruebas. "Vivo" significa en el hardwar
 | A15b | Matriz (efecto visual) | Una fila de transmisión solo pasa a `receptor` con una prueba de receptor: un dispositivo independiente recibe la transmisión y se registra si Ghost se ve, si hay hueco o si no queda rastro, con la combinación exacta. Una fila `captura_local` (como la de `grim`) no cumple este criterio | Receptor |
 | A16 | Policy (especificidad) | Con una fila `receptor` para Firefox 160 + Wayland + `window` + sesión real: (a) otra aplicación, otra versión de XDPH, sesión anidada o `desconocida`, backend conocido distinto (`xwayland`) o versión mayor conocida distinta producen `ghost_visible = desconocido` y nunca `compatible`; (b) con versión y backend `no_disponible` y el resto coincidente, la fila se aplica y la valoración registra los datos faltantes | Automática |
 | A17 | Observer + Policy (señal parcial) | Con una sesión `monitor` activa, cortar PipeWire simulado: el Observer publica `sesion_sin_confirmar` conservando `tipos = [monitor]`, `salud.pipewire = desconectado`, `confianza = parcial`; la Policy da `advertencia` y no `compatible` | Automática |
-| A18 | Policy + UI (fases) | Con auto-ocultado "al primer indicio": un evento `monitor` seguido de su 0 a los 200 ms sin nodo oculta y restaura a Ghost; con "al confirmar", no lo oculta | Automática |
+| A18 | Policy + UI (fases) | Con auto-ocultado "al primer indicio": un evento `monitor` seguido de su 0 a los 200 ms sin nodo oculta a Ghost y lo restaura al vencer la gracia (E1); con "al confirmar", no lo oculta | Automática |
 
 ### 7.1 Estado de los casos de A15a
 
