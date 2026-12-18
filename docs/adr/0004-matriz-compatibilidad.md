@@ -1,6 +1,6 @@
 # ADR-0004: matriz de compatibilidad del entorno prioritario (D16)
 
-- Estado: **propuesta.** No es una decisión aprobada ni autoriza implementar nada.
+- Estado: **aprobada como decisión documental el 2026-12-19** (ver "Decisiones de la aprobación"). No autoriza implementar nada.
 - Fecha: 2026-12-17
 - Versión del borrador: undécima (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36, las pruebas de receptor R1–R6, P0d y las pruebas S1–S5, del 2026-12-17 al 2026-12-19)
 - Relacionada: `docs/arquitectura-v0.2.md` (2.1 `Consumidor` y `entorno`, 2.2 `MatrizCompatibilidad`, 8, D16), ADR-0003 (D15a usa la evidencia de esta matriz), `docs/pruebas/P0a.md` (parte 3, preparada), `docs/pruebas/P0d.md` (parche para compartir el monitor sin hueco)
@@ -384,13 +384,15 @@ Observaciones:
 
 Terminar D16 no deja a Ghost listo para ocultarse automáticamente. D16 aporta la evidencia que usa D15a; las pruebas de comportamiento de D15 (A19–A28) y su validación técnica (ADR-0003) siguen pendientes por separado.
 
-## Preguntas abiertas
+## Decisiones de la aprobación (2026-12-19)
 
-1. D16d: aceptar la señal `backend` con el resultado de la comprobación (`drm` en la real, `wayland` en la anidada).
-2. Brave y el estado `sin_ficha`: si se acepta, A35 debería exigir celdas distintas de `pendiente` solo para las apps con ficha.
-3. Orden nodo-evento: revisar la confirmación de D15b, la cifra de exposición inicial y la sección 4.1 de la arquitectura con el orden "nodo primero" (Zoom y Discord).
-4. Arquitectura 2.2: sustituir las filas iniciales por las seis filas registradas.
-5. Dimensión "Parche de captura" de D16a (propuesta del 2026-12-19): aceptar su definición. D16d se validó en 0.56.2; en 0.57.2 la sesión real da `backend: drm` y la anidada funcionó en el laboratorio de P0d, aunque allí no se registró `hyprctl status`.
+El usuario aprobó el ADR con estas cinco decisiones, que cerraban las preguntas abiertas:
+
+1. **D16d aceptado:** `backend: drm` → `real`, `wayland` → `anidada`, cualquier otro valor → `desconocida`, solo en Fedora 45 de este equipo. Validado en 0.56.2; en 0.57.2 la sesión real da `drm`.
+2. **`sin_ficha` aceptado** para Brave (sin `app_id` del portal). A35 exige celdas distintas de `pendiente` solo para las apps con ficha.
+3. **Orden nodo-evento:** queda como revisión pendiente del ADR-0003 (confirmación de D15b, cifra de exposición inicial y arquitectura 4.1), sin bloquear D16. Discord envía el nodo del portal alrededor de un segundo antes del evento de Hyprland.
+4. **Arquitectura 2.2:** sus filas iniciales se sustituyen por las registradas (R1–R6 y las del sistema migrado).
+5. **Dimensión "Parche de captura" aceptada** tal como está en D16a.
 
 ## Posturas de la revisión del 2026-12-17
 
