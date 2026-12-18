@@ -2,7 +2,7 @@
 
 - Estado: **propuesta.** No es una decisión aprobada ni autoriza implementar nada.
 - Fecha: 2026-12-17
-- Versión del borrador: décima (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36, las pruebas de receptor R1–R6 y P0d, del 2026-12-17 y 2026-12-18)
+- Versión del borrador: undécima (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36, las pruebas de receptor R1–R6, P0d y las pruebas S1–S5, del 2026-12-17 al 2026-12-19)
 - Relacionada: `docs/arquitectura-v0.2.md` (2.1 `Consumidor` y `entorno`, 2.2 `MatrizCompatibilidad`, 8, D16), ADR-0003 (D15a usa la evidencia de esta matriz), `docs/pruebas/P0a.md` (parte 3, preparada), `docs/pruebas/P0d.md` (parche para compartir el monitor sin hueco)
 
 ## Alcance
@@ -34,7 +34,8 @@ D16 decide qué hace falta para que una fila de la matriz se aplique a una trans
 
 | Dimensión | Clase | Papel | Cómo la conoce Ghost |
 | --- | --- | --- | --- |
-| Hyprland | Observable | Obligatoria | `hyprctl version` |
+| Hyprland | Observable | Obligatoria | Versión y *release* del paquete (`rpm -q hyprland`). `hyprctl version` no basta: un binario parcheado da la misma versión y el mismo commit que el original |
+| Parche de captura (P0d) | Inferible | Obligatoria | `activo` si el paquete es un *release* `ghostp0d` y Ghost hereda `GHOST_NOSCREENSHARE_RERENDER=1` del compositor (Hyprland lo exporta con `hl.env` a los procesos que lanza); `ausente` si el paquete no es `ghostp0d` o la variable no está; `desconocido` si no se puede comprobar. Propuesta del 2026-12-19 |
 | XDPH | Observable | Obligatoria | Versión del paquete (`rpm -q`) |
 | Modo | Observable | Obligatoria | Evento `screencastv2` |
 | Aplicación | Observable | Obligatoria | Nivel `identificada` de D16c: conexión abierta por el portal, `app_id` del portal y proceso de la app con binario o sandbox coherentes con una ficha confirmada. Cualquier otro nivel cuenta como no disponible |
@@ -355,9 +356,29 @@ Un parche a Hyprland 0.57.2 hace que compartir un monitor vuelva a dibujar la es
 
 Consecuencias para esta matriz:
 
-- El entorno del equipo ya no es Hyprland 0.56.2 + XDPH 1.4.1. Por D16a, las seis filas registradas (R1–R6) **no se aplican al sistema actual**; quedan como evidencia de la combinación anterior.
-- La combinación nueva tiene una dimensión que la matriz no contempla: el parche (un binario de Hyprland distinto al publicado). La versión de Hyprland por sí sola no la distingue de un 0.57.2 sin parche.
-- Solo hay evidencia de `receptor` para Firefox/Meet en `monitor`. `window` en el sistema nuevo se observó (H2) pero sin registro formal, y Zoom y Discord están sin probar.
+- El entorno del equipo ya no es Hyprland 0.56.2 + XDPH 1.4.1. Por D16a, las seis filas R1–R6 **no se aplican al sistema actual**; quedan como evidencia de la combinación anterior.
+- El parche es una dimensión nueva de D16a ("Parche de captura"), y la versión de Hyprland se toma del paquete, porque `hyprctl version` no distingue un binario parcheado.
+
+### Pruebas de receptor en el sistema migrado (S1–S5, 2026-12-19)
+
+Mismo protocolo que R1–R6 (reglas temporales con `hyprctl eval`, terminal `ghost-p0a` y panel `ghost-p1-qs`, detector P0c y recolector de D16c, receptor iPhone con la segunda cuenta), en `hyprland-0.57.2-5.ghostp0d2` con el parche activo y XDPH 1.5.0. Evidencia en `evidencia/D16-receptor-0572/`. En las cinco, la app quedó coherente con su ficha y Ghost siguió visible en local.
+
+| Hyprland (paquete) | Parche | XDPH | App (`app_id`, tipo) | Versión | Backend | Sesión | Modo | `ghost_visible` | `efecto_visual` | Evidencia |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Firefox (`org.mozilla.firefox`, RPM) | 160 | `wayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, S1 |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Firefox (`org.mozilla.firefox`, RPM) | 160 | `wayland` | `real` | `monitor` | `no` | `omitido_sin_hueco` | `receptor`, P0d H4 (sin informe del recolector) |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Zoom (`us.zoom.Zoom`, Flatpak) | 7.2.5.6661 | `xwayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, S2 |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Zoom (`us.zoom.Zoom`, Flatpak) | 7.2.5.6661 | `xwayland` | `real` | `monitor` | `no` | `omitido_sin_hueco` | `receptor`, S3 |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Discord (`com.discordapp.Discord`, Flatpak) | 1.0.172 | `wayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, S4 |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Discord (`com.discordapp.Discord`, Flatpak) | 1.0.172 | `wayland` | `real` | `monitor` | `no` | `omitido_sin_hueco` | `receptor`, S5 |
+
+Con estas filas, compartir ventana o monitor con las tres apps no activa el auto-ocultado de D15a (no hay `omitido_con_hueco`), y Ghost puede seguir visible mientras se comparte. Si el parche pasa a `ausente` o `desconocido`, ninguna de estas filas se aplica y vuelve la valoración conservadora.
+
+Observaciones:
+
+- Orden nodo-evento: con Discord, el nodo del portal llega alrededor de un segundo antes del evento de Hyprland, como en el 0.56.2. Con Firefox y Zoom, el evento llega primero.
+- El detector P0c sigue valorando `monitor` como "recuadro negro" porque su tabla es la del sistema anterior. Es una limitación del prototipo, no de la matriz.
+- Retraso y pocos fotogramas al compartir son de las apps (P0d, H2 y H3); no forman parte de la matriz.
 
 ## Relación con D15
 
@@ -369,7 +390,7 @@ Terminar D16 no deja a Ghost listo para ocultarse automáticamente. D16 aporta l
 2. Brave y el estado `sin_ficha`: si se acepta, A35 debería exigir celdas distintas de `pendiente` solo para las apps con ficha.
 3. Orden nodo-evento: revisar la confirmación de D15b, la cifra de exposición inicial y la sección 4.1 de la arquitectura con el orden "nodo primero" (Zoom y Discord).
 4. Arquitectura 2.2: sustituir las filas iniciales por las seis filas registradas.
-5. Sistema migrado a 0.57.2 con el parche (P0d): cómo representar el parche en las dimensiones de una fila (por ejemplo, el `release` del paquete o una dimensión `parche`), y repetir R1–R6 en la combinación nueva para registrar sus filas. D16d también se comprobó en 0.56.2; en 0.57.2 la sesión real da `backend: drm`, pero la anidada solo se observó en el laboratorio de P0d.
+5. Dimensión "Parche de captura" de D16a (propuesta del 2026-12-19): aceptar su definición. D16d se validó en 0.56.2; en 0.57.2 la sesión real da `backend: drm` y la anidada funcionó en el laboratorio de P0d, aunque allí no se registró `hyprctl status`.
 
 ## Posturas de la revisión del 2026-12-17
 
