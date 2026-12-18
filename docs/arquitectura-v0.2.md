@@ -461,14 +461,14 @@ Hasta entonces, la matriz marca esas filas como `laboratorio` o `codigo`, y la p
 
 ## 9. Decisiones pendientes
 
-"Postura de la revisión" recoge las evaluaciones del 2026-12-17 (segunda y tercera revisión). Ninguna decisión está aprobada formalmente todavía.
+"Postura de la revisión" recoge las evaluaciones del 2026-12-17 (segunda y tercera revisión). D15 está aprobada como decisión documental (ADR-0003, 2026-12-17); las demás no están aprobadas formalmente todavía.
 
 | # | Decisión | Propuesta del documento | Postura de la revisión | Depende de |
 | --- | --- | --- | --- | --- |
 | D1 | Evidencia mínima para `compatible` | Solo `receptor` | De acuerdo: `laboratorio` y `codigo` solo sirven para advertencias. Tercera revisión: aprobar con la distinción entre `captura_local` y `receptor` | — |
 | D2 | Comportamiento en `indeterminado` | No ocultar; opción "ocultar ante la duda" | De acuerdo. Tercera revisión: Aprobar | — |
 | D3 | Auto-ocultado por defecto | Desactivado; ofrecerlo en el primer uso | Desactivado, pero revisar contra el requisito de mantener a Ghost visible localmente. Tercera revisión: Aprobar: desactivado por defecto | Revisión |
-| D4 | Restaurar al terminar | No por defecto | De acuerdo. Tercera revisión: Aprobar | — |
+| D4 | Restaurar al terminar | No por defecto. Excepciones aprobadas en ADR-0003: E1, restauración de una ocultación provisional tras la gracia sin nodo, y E2, restauración de una ocultación provisional cuya confirmación clara no cumple D15a ([ADR-0003](adr/0003-auto-ocultado.md)) | De acuerdo. Tercera revisión: Aprobar | — |
 | D5 | Pausar la IA al compartir | Configurable, desactivado | Configurable e independiente del auto-ocultado. Tercera revisión: Aprobar | — |
 | D6 | Capturas breves sin portal | Solo registrar | De acuerdo. Tercera revisión: Aprobar provisionalmente | — |
 | D7 | Tercera señal por procesos de captura | No implementar | De acuerdo: no es universal y puede dar falsos positivos. Tercera revisión: Aprobar | — |
@@ -476,10 +476,10 @@ Hasta entonces, la matriz marca esas filas como `laboratorio` o `codigo`, y la p
 | D9 | Toolkit de UI | Pendiente | Pendiente de P1. Tercera revisión: Pendiente de P1 | P1 |
 | D10 | Persistencia del registro de capturas | **Cambiada:** nada persistente por defecto; un modo de diagnóstico explícito, con propósito declarado (depurar o reunir evidencia para la matriz) y retención por definir | No aprobar 7 días sin definir qué aporta. Tercera revisión: Aprobar la no persistencia por defecto; el modo de diagnóstico, en otra decisión | Revisión |
 | D11 | Latencia de `ocultar` | 100 ms | Objetivo provisional, no garantía. Tercera revisión: Aprobar como objetivo provisional | P1 |
-| D12 | Gracia e histéresis | Fijas, revisables | Mantener provisionales. Tercera revisión: Aprobar provisionalmente | Uso real |
+| D12 | Gracia e histéresis | Fijas, revisables. El Observer las publica en cada observación y la Policy no tiene copias propias (ADR-0003) | Mantener provisionales. Tercera revisión: Aprobar provisionalmente | Uso real |
 | D13 | Cancelación de eco | Pendiente | Esperar P2c. Tercera revisión: Pendiente de P2c | P2c |
 | D14 | Formato del IPC | JSON por líneas, versionado | Razonable para empezar. Tercera revisión: Aprobar | — |
-| D15 | **Nueva.** Momento del auto-ocultado (solo si el usuario lo activa) | Elegible; propuesta inicial "al confirmar", con el aviso de que no elimina la ventana de 20–400 ms. Ocultar no equivale a excluir (2.3) | Aprobar la separación conceptual; no cerrar todavía el comportamiento definitivo | Revisión |
+| D15 | **Nueva.** Momento del auto-ocultado (solo si el usuario lo activa) | Elegible; propuesta inicial "al confirmar", con el aviso de que no elimina la ventana de 20–400 ms. Ocultar no equivale a excluir (2.3). Desarrollo: [ADR-0003](adr/0003-auto-ocultado.md) | **Aprobada como decisión documental** el 2026-12-17 (ADR-0003, decimosexta versión). Sin implementar ni validar en el equipo | Validación técnica (ADR-0003) |
 | D16 | **Nueva.** Dimensiones obligatorias de la matriz para `compatible` | Obligatorias: Hyprland, XDPH, modo y aplicación (observables) y sesión, que debe estar identificada (`desconocida` impide `compatible`). Registradas: versión y backend de la app; si faltan no impiden aplicar la fila, si se conocen y no coinciden sí lo impiden. Versión mayor sin evidencia: `advertencia`. **Todo esto es una propuesta, no una decisión aprobada** | Pendiente de inspección de PipeWire (hecha: ver 2.2) | Comprobar el `app_id` y la inferencia por PID con Brave, Zoom y Discord; cómo distinguir sesión real de anidada |
 | D17 | **Nueva.** Ocultar al abrir el selector | Opción experimental, desactivada, solo si se prueba con XDPH 1.5 y con varias apps | —. Tercera revisión: Mantener desactivado y experimental | Prueba |
 
