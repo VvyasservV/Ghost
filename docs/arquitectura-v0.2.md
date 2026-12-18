@@ -137,10 +137,10 @@ Cada dimensión se clasifica según cómo la conoce Ghost en tiempo de ejecució
 | Hyprland | 0.56.2 | Observable | `hyprctl version` |
 | XDPH | 1.4.1 | Observable | Versión del paquete (`rpm -q`) o `--version` del binario |
 | Modo | `window` | Observable | Evento `screencastv2` |
-| Aplicación | `firefox` | Observable | Cliente del nodo consumidor (`Stream/Input/Video`). `application.name` y `application.process.binary` los declara la propia app; `pipewire.access.portal.app_id` (`org.mozilla.firefox`) lo asigna el portal. Se exige que el `app_id` y el binario sean coherentes. Pendiente: comprobar cómo deduce el portal el `app_id` en apps que no son Flatpak |
-| Versión de la aplicación | 160 | Inferible | PipeWire no la expone. PID del cliente (`application.process.id`) → `/proc/PID/exe` → `rpm -qf` (`firefox-160.0-1.fc45`). Solo con paquetes RPM; Flatpak y AppImage necesitan otra vía |
-| Backend de la aplicación | Wayland | Inferible | PipeWire no lo expone. `window.x11.display` **no sirve**: aparece también en XDPH, que es nativo de Wayland (es la variable `DISPLAY`). PID del cliente → `hyprctl clients` → `xwayland`. En apps multiproceso el proceso del cliente puede no tener ventana: entonces queda no disponible |
-| Sesión | real (Zenbook, DRM) / anidada | Inferible, por comprobar | No sale de PipeWire ni de la configuración de Ghost. Candidata: el nombre o el tipo de las salidas de Hyprland (`eDP-1` frente a una salida anidada); sin verificar |
+| Aplicación | `firefox` | Observable | Cliente del nodo consumidor enlazado al nodo del portal de la sesión. Debe estar en nivel `identificada` (ADR-0004, D16c): conexión abierta por el portal, `app_id` del portal y proceso de la app con binario o sandbox coherentes con una ficha confirmada. `application.name` y `application.process.binary` los declara la propia app y nunca identifican por sí solos |
+| Versión de la aplicación | 160 | Inferible | PipeWire no la expone. RPM: proceso de la app → `/proc/PID/exe` → `rpm -qf` (`firefox-160.0-1.fc45`). Flatpak: `flatpak info` con el commit comprobado. AppImage y otras: `no_disponible` (ADR-0004, D16c) |
+| Backend de la aplicación | Wayland | Inferible | PipeWire no lo expone. `window.x11.display` **no sirve**: aparece también en XDPH, que es nativo de Wayland (es la variable `DISPLAY`). Ventanas cuyo `pid` está en la cadena de padres de la misma app (ADR-0004, D16c); sin ventana, `no_disponible`; ventanas con backend distinto, `contradictorio` |
+| Sesión | real (Zenbook, DRM) / anidada | Inferible, validada técnicamente en este entorno | `hyprctl status`: `drm` → `real`, `wayland` → `anidada`, otro valor o fallo → `desconocida` (ADR-0004, D16d). El nombre de las salidas no sirve |
 | Sitio o reunión | Meet | No disponible | Ghost no lo conoce ni debe intentarlo |
 | Ruta interna de captura de la app | — | No disponible | — |
 | Resultado: `ghost_visible` | `no` | — | — |
@@ -159,14 +159,16 @@ Grados de evidencia:
 | `codigo` | Comportamiento deducido del código fuente |
 | `ninguna` | — |
 
-**Regla de búsqueda.** Se distinguen dos situaciones: un dato **no disponible** y un dato **disponible pero distinto**.
+**Regla de búsqueda** (propuesta D16, ADR-0004). Todas las dimensiones son obligatorias: Hyprland, XDPH, modo, aplicación (identificada), sesión, versión y backend de la app. Cada dato de la transmisión está conocido, `no_disponible` o `contradictorio`:
 
-| Dimensión | Si no está disponible | Si está disponible y no coincide con la fila |
-| --- | --- | --- |
-| Obligatoria (propuesta D16: Hyprland, XDPH, modo, aplicación, sesión) | La fila no se aplica | La fila no se aplica |
-| Registrada (propuesta D16: versión y backend de la app) | La fila puede aplicarse; el dato faltante se registra con la valoración | La fila no se aplica: Firefox 160 en Wayland nunca valida Firefox en XWayland |
+| Estado del dato | Efecto sobre una fila |
+| --- | --- |
+| Conocido y coincide | La dimensión no impide aplicarla |
+| Conocido y no coincide | No se aplica: Firefox 160 en Wayland nunca valida Firefox en XWayland ni Firefox 161 |
+| `no_disponible` | No se aplica |
+| `contradictorio` | No se aplica, y se registra el motivo |
 
-Además, `sesion = desconocida` cuenta como no disponible, y como la sesión es obligatoria, impide `compatible`. Una versión mayor de la aplicación distinta de la de la fila es "disponible y distinta": la fila no se aplica y el resultado es `advertencia` mientras no haya evidencia para esa versión. No hay herencia entre aplicaciones, versiones del portal, backends ni sesiones.
+`no_disponible` y `contradictorio` se registran por separado, pero los dos impiden aplicar la fila. Toda fila declara todas sus dimensiones; una fila sin versión o sin backend no es válida. `sesion = desconocida` cuenta como no disponible e impide `compatible`. Sin fila aplicable, `ghost_visible` y `efecto_visual` son `desconocido` y el nivel es `advertencia` mientras no haya evidencia para esa combinación. No hay herencia entre aplicaciones, versiones del portal, backends ni sesiones.
 
 **Filas iniciales:**
 
@@ -179,6 +181,8 @@ Además, `sesion = desconocida` cuenta como no disponible, y como la sesión es 
 | 0.56.2 | — | `wf-recorder` | `region` | real | desconocido | `desconocido` | `ninguna` (P0c lo detectó; el video no se abrió) |
 | 0.57.2 | 1.5.0 | Firefox | `workspace` | anidada | no | `omitido_sin_hueco` | `laboratorio`, P0b |
 | 0.57.2 | 1.5.0 | cualquiera | `monitor`, `region` | real | — | `omitido_con_hueco` (esperado) | `codigo`, P0b |
+
+**Estado de estas filas (ADR-0004).** Ninguna declara todavía todas las dimensiones de la regla de búsqueda (versión y backend de la app con su origen, sesión con la señal de D16d), así que **hoy ninguna se aplica**. Las de Firefox se volverán a registrar en las pruebas de receptor de D16. Las de 0.57.2 (`laboratorio` y `codigo`, con "cualquiera" como app) solo documentan lo esperado y no son filas aplicables. Las de `grim` y `wf-recorder` describen capturas por screencopy: son documentación de lo medido, no filas aplicables, porque el Observer no puede identificar la herramienta (ADR-0004).
 
 **Salida: `Valoracion`.**
 
