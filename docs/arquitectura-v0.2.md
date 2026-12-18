@@ -56,7 +56,7 @@ Todos los mensajes llevan `version` (entero; esta es la 1) y marcas `t_mono_ms` 
 | `hyprland_observado_desde` | instante `CLOCK_BOOTTIME` | Desde cuándo el socket2 de la instancia actual está conectado sin interrupción. Ídem |
 | `pipewire_observado_desde` | instante `CLOCK_BOOTTIME` | Desde cuándo la suscripción al registro de PipeWire está activa sin interrupción. Ídem |
 | `observacion_continua_desde` | instante `CLOCK_BOOTTIME` | Continuidad conjunta: el más reciente de los dos anteriores. Ídem |
-| `entorno` | `{version_hyprland, version_xdph, sesion: real\|anidada\|desconocida}` | Para la búsqueda en la matriz. `sesion` es `desconocida` mientras no haya un método comprobado para distinguirla (8); nunca se supone `real` |
+| `entorno` | `{version_hyprland, version_xdph, sesion: real\|anidada\|desconocida}` | Para la búsqueda en la matriz. `sesion` sale de `hyprctl status` con la señal validada técnicamente para Fedora 45 + Hyprland 0.56.2 en este equipo (`drm` → `real`, `wayland` → `anidada`; ADR-0004, D16d); cualquier otro caso, `desconocida`. Nunca se supone `real` |
 | `parametros` | `{gracia_ms, histeresis_ms}` | Valores vigentes (D12). La Policy los usa tal cual; no tiene copias propias (ADR-0003, E1) |
 | `causa` | texto corto | Para registro y depuración |
 
@@ -67,9 +67,10 @@ Todos los mensajes llevan `version` (entero; esta es la 1) y marcas `t_mono_ms` 
 | `nombre` | observado | `node.name` del nodo consumidor y `application.name` de su cliente (los declara la app) | Puede registrarse |
 | `binario` | observado | `application.process.binary` del cliente (lo declara la app) | Puede registrarse |
 | `app_id_portal` | observado o `no_disponible` | `pipewire.access.portal.app_id` del cliente (lo asigna el portal) | Puede registrarse |
-| `pid` | observado | `application.process.id` del cliente | **Solo en memoria**: nunca en registros ni mensajes persistentes |
-| `version_app` | inferido o `no_disponible` | `pid` → `/proc/PID/exe` → `rpm -qf` | Puede registrarse |
-| `backend` | inferido o `no_disponible` (`wayland`, `xwayland`) | `pid` → `hyprctl clients` → `xwayland`; `no_disponible` si el proceso no tiene ventana | Puede registrarse |
+| `pid` | observado | Proceso de la app: `application.process.id` (lo declara la app), aceptado solo si su binario o su sandbox coinciden con la ficha del `app_id`; en un Flatpak se resuelve por `NSpid`. `pipewire.sec.pid` (lo da el núcleo) es el proceso del portal y solo confirma que la conexión pasó por él (ADR-0004, D16c). Toda lectura de `/proc` se ata al par (PID, instante de arranque) | **Solo en memoria**: nunca en registros ni mensajes persistentes |
+| `version_app` | inferido, `no_disponible` | RPM: `/proc/PID/exe` → `rpm -qf`. Flatpak: `flatpak info`, si el `app-commit` de la instancia coincide con el instalado. `no_disponible` si la app se actualizó estando abierta (ADR-0004, D16c) | Puede registrarse |
+| `backend` | inferido, `no_disponible` o `contradictorio` (`wayland`, `xwayland`) | Ventanas de `hyprctl clients` cuyo `pid` está en la cadena de padres de la misma app (ADR-0004, D16c) | Puede registrarse |
+| `identificacion` | `identificada`, `parcial`, `contradictoria`, `no_identificada` | Niveles de ADR-0004, D16c. Solo `identificada` permite buscar filas | Puede registrarse (sin el PID) |
 
 **Observaciones parciales.** Si una fuente falla, el observador conserva lo que sabe de la otra en lugar de descartarlo:
 
