@@ -180,7 +180,7 @@ Grados de evidencia:
 | 0.56.2 | — | `grim` | región | real | desconocido | `desconocido` | `ninguna` |
 | 0.56.2 | — | `wf-recorder` | `region` | real | desconocido | `desconocido` | `ninguna` (P0c lo detectó; el video no se abrió) |
 | 0.57.2 | 1.5.0 | Firefox | `workspace` | anidada | no | `omitido_sin_hueco` | `laboratorio`, P0b |
-| 0.57.2 | 1.5.0 | cualquiera | `monitor`, `region` | real | — | `omitido_con_hueco` (esperado) | `codigo`, P0b |
+| 0.57.2 | 1.5.0 | cualquiera | `monitor`, `region` | real | — | `omitido_con_hueco` (esperado sin parche; con el parche de P0d, `monitor` da `omitido_sin_hueco`: `receptor`, P0d H4) | `codigo`, P0b |
 
 **Estado de estas filas (ADR-0004).** Ninguna declara todavía todas las dimensiones de la regla de búsqueda (versión y backend de la app con su origen, sesión con la señal de D16d), así que **hoy ninguna se aplica**. Las de Firefox se volverán a registrar en las pruebas de receptor de D16. Las de 0.57.2 (`laboratorio` y `codigo`, con "cualquiera" como app) solo documentan lo esperado y no son filas aplicables. Las de `grim` y `wf-recorder` describen capturas por screencopy: son documentación de lo medido, no filas aplicables, porque el Observer no puede identificar la herramienta (ADR-0004).
 

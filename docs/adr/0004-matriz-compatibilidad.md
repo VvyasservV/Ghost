@@ -2,8 +2,8 @@
 
 - Estado: **propuesta.** No es una decisión aprobada ni autoriza implementar nada.
 - Fecha: 2026-12-17
-- Versión del borrador: novena (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36 y las pruebas de receptor R1–R6, del 2026-12-17 y 2026-12-18)
-- Relacionada: `docs/arquitectura-v0.2.md` (2.1 `Consumidor` y `entorno`, 2.2 `MatrizCompatibilidad`, 8, D16), ADR-0003 (D15a usa la evidencia de esta matriz), `docs/pruebas/P0a.md` (parte 3, preparada)
+- Versión del borrador: décima (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36, las pruebas de receptor R1–R6 y P0d, del 2026-12-17 y 2026-12-18)
+- Relacionada: `docs/arquitectura-v0.2.md` (2.1 `Consumidor` y `entorno`, 2.2 `MatrizCompatibilidad`, 8, D16), ADR-0003 (D15a usa la evidencia de esta matriz), `docs/pruebas/P0a.md` (parte 3, preparada), `docs/pruebas/P0d.md` (parche para compartir el monitor sin hueco)
 
 ## Alcance
 
@@ -341,9 +341,23 @@ Mientras llega el evento, el detector está en `portal_sin_actividad` (`indeterm
 
 Leído en el código de Hyprland 0.56.2 (`src/managers/screenshare/ScreenshareFrame.cpp`, `renderMonitor`): para compartir un monitor o una región, Hyprland copia la imagen ya compuesta de la pantalla (con Ghost incluido) y luego dibuja un rectángulo negro sobre cada superficie con `no_screen_share`. Lo que había detrás ya no está en esa imagen, así que no puede mostrarse sin volver a renderizar. Al compartir una ventana se renderiza solo esa ventana, y por eso no queda hueco. El código de 0.57.2 hace lo mismo: actualizar Hyprland no lo cambia.
 
-**Compartir un workspace en 0.57.2 sí omite a Ghost sin hueco, según el código.** `renderWorkspace` no copia la imagen compuesta: vuelve a renderizar el workspace para la captura, y en ese render `CRenderContext::shouldRenderContent` salta las ventanas y capas con `no_screen_share` (`src/render/Renderer.cpp`, `Context.cpp`). Con el modo que incluye las capas del escritorio, el receptor ve el workspace casi como la pantalla completa, pero sin Ghost y sin recuadro. Límites: solo existe con Hyprland 0.57 y XDPH 1.5, que no están instalados ni autorizados; se comparte un workspace, así que si cambias de workspace el receptor sigue viendo el compartido; y es evidencia de `codigo` (más el laboratorio anidado de P0b), no de `receptor`.
+**Compartir un workspace en 0.57.2 sí omite a Ghost sin hueco, según el código.** `renderWorkspace` no copia la imagen compuesta: vuelve a renderizar el workspace para la captura, y en ese render `CRenderContext::shouldRenderContent` salta las ventanas y capas con `no_screen_share` (`src/render/Renderer.cpp`, `Context.cpp`). Con el modo que incluye las capas del escritorio, el receptor ve el workspace casi como la pantalla completa, pero sin Ghost y sin recuadro. Límites: solo existe con Hyprland 0.57 y XDPH 1.5, que el sistema usaba cuando se escribió esto (desde P0d, 0.57.2 parcheado está instalado); se comparte un workspace, así que si cambias de workspace el receptor sigue viendo el compartido; y es evidencia de `codigo` (más el laboratorio anidado de P0b), no de `receptor`.
 
-Existe un PR abierto en Hyprland, [#11572](https://github.com/hyprwm/Hyprland/pull/11572), que dibuja la captura en un segundo destino de render (MRT) sin las superficies excluidas, en lugar del recuadro negro, y vuelve al recuadro si la GPU no lo admite. A 2026-12-18 sigue abierto, sin fusionar y con conflictos. Si se fusiona, hay que repetir R2, R4 y R6 con la versión que lo incluya; mientras tanto, compartir una ventana es la única forma comprobada de que Ghost no aparezca ni deje hueco.
+Existe un PR abierto en Hyprland, [#11572](https://github.com/hyprwm/Hyprland/pull/11572), que dibuja la captura en un segundo destino de render (MRT) sin las superficies excluidas, en lugar del recuadro negro, y vuelve al recuadro si la GPU no lo admite. A 2026-12-18 sigue abierto, sin fusionar y con conflictos. Si se fusiona, hay que repetir R2, R4 y R6 con la versión que lo incluya.
+
+### Compartir el monitor sin hueco con un parche (P0d, 2026-12-18)
+
+Un parche a Hyprland 0.57.2 hace que compartir un monitor vuelva a dibujar la escena en modo captura, igual que la captura de workspace, en lugar de copiar la imagen y pintar recuadros. Detalle, pruebas y migración en `docs/pruebas/P0d.md`.
+
+- Laboratorio anidado: `monitor` con el parche → `omitido_sin_hueco`; sin el parche → recuadro negro (control).
+- **Hardware real, Meet en Firefox, receptor iPhone (H4, parche v2): `omitido_sin_hueco`**, con la terminal y el panel de capa visibles en local.
+- Por autorización del usuario, el sistema quedó migrado a `hyprland-0.57.2-5.ghostp0d2` (COPR `sdegler`, XDPH 1.5.0, bloqueado con `versionlock`), con el parche activado en `env.lua`.
+
+Consecuencias para esta matriz:
+
+- El entorno del equipo ya no es Hyprland 0.56.2 + XDPH 1.4.1. Por D16a, las seis filas registradas (R1–R6) **no se aplican al sistema actual**; quedan como evidencia de la combinación anterior.
+- La combinación nueva tiene una dimensión que la matriz no contempla: el parche (un binario de Hyprland distinto al publicado). La versión de Hyprland por sí sola no la distingue de un 0.57.2 sin parche.
+- Solo hay evidencia de `receptor` para Firefox/Meet en `monitor`. `window` en el sistema nuevo se observó (H2) pero sin registro formal, y Zoom y Discord están sin probar.
 
 ## Relación con D15
 
@@ -355,6 +369,7 @@ Terminar D16 no deja a Ghost listo para ocultarse automáticamente. D16 aporta l
 2. Brave y el estado `sin_ficha`: si se acepta, A35 debería exigir celdas distintas de `pendiente` solo para las apps con ficha.
 3. Orden nodo-evento: revisar la confirmación de D15b, la cifra de exposición inicial y la sección 4.1 de la arquitectura con el orden "nodo primero" (Zoom y Discord).
 4. Arquitectura 2.2: sustituir las filas iniciales por las seis filas registradas.
+5. Sistema migrado a 0.57.2 con el parche (P0d): cómo representar el parche en las dimensiones de una fila (por ejemplo, el `release` del paquete o una dimensión `parche`), y repetir R1–R6 en la combinación nueva para registrar sus filas. D16d también se comprobó en 0.56.2; en 0.57.2 la sesión real da `backend: drm`, pero la anidada solo se observó en el laboratorio de P0d.
 
 ## Posturas de la revisión del 2026-12-17
 
