@@ -1,0 +1,54 @@
+{
+  "nodos_portal": 2,
+  "consumidores": [
+    {
+      "app_id": "us.zoom.Zoom",
+      "application.name": "zoom",
+      "binario_declarado": "zoom",
+      "hay_sec_pid": true,
+      "hay_pid_declarado": true,
+      "pid_coinciden": false,
+      "origen": {
+        "estado": "vivo",
+        "exe": "/usr/libexec/xdg-desktop-portal",
+        "es_portal": true
+      },
+      "exe": "/app/extra/zoom/zoom",
+      "flatpak": {
+        "name": "us.zoom.Zoom",
+        "commit_leido": true,
+        "instance_id_leido": true
+      },
+      "version": {
+        "valor": "7.2.5.6661",
+        "origen": "inferido"
+      },
+      "backend": {
+        "resultado": "xwayland",
+        "niveles": 2,
+        "eslabones": [
+          "mismo sandbox",
+          "mismo sandbox",
+          "corte: sandbox distinto"
+        ],
+        "clases": [
+          "zoom"
+        ]
+      },
+      "nivel_si_se_confirma_la_ficha": "coherente con la ficha provisional"
+    }
+  ],
+  "celda": {
+    "id": "S3",
+    "app": "Zoom",
+    "modo": "monitor",
+    "hyprland": "0.57.2-5.ghostp0d2 (parche P0d v2, activo)",
+    "xdph": "1.5.0",
+    "sesion": "real (hyprctl status: drm)",
+    "resultado_receptor": "omitido_sin_hueco",
+    "condicion_4_local": "si",
+    "evidencia": "receptor (iPhone, informado por el usuario)",
+    "nota": "en el iphone no se ve ghost ni hueco",
+    "fecha": "2026-12-19"
+  }
+}
