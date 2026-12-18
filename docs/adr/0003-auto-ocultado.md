@@ -44,7 +44,7 @@ Todo lo que sigue aplica solo si el usuario activó el auto-ocultado (D3).
 | Valoración | ¿Activa el auto-ocultado por defecto? |
 | --- | --- |
 | `efecto_visual = omitido_con_hueco` con evidencia `receptor` aplicable a esa combinación de transmisión por el portal (hoy: `monitor` con Firefox 160 en 0.56.2) | Sí |
-| `captura_sin_portal` confirmada: el Observer la detecta y sigue activa al vencer la gracia, con cualquier evidencia o sin ella (hoy: `grim` de monitor con `captura_local`; `grim` de región y `wf-recorder` sin fila) | **No** por defecto. **Sí** con el ajuste avanzado "ocultar también ante capturas persistentes sin portal detectables" (D15b) |
+| `captura_sin_portal` confirmada: el Observer la detecta y sigue activa al vencer la gracia. El Observer no puede saber qué herramienta de screencopy la hace, así que su valoración es siempre `desconocido`: la medición de `grim` de monitor de P0a (`captura_local`) es documentación, no una fila aplicable (ADR-0004) | **No** por defecto. **Sí** con el ajuste avanzado "ocultar también ante capturas persistentes sin portal detectables" (D15b) |
 | `efecto_visual = omitido_sin_hueco` con evidencia `receptor` (hoy: Firefox 160 + `window`) | No |
 | `efecto_visual = desconocido`, `nivel = indeterminado` u observación parcial | **No** (respeta D2). Solo con el ajuste avanzado "ocultar ante la duda" |
 | `efecto_esperado` de una fila `laboratorio` o `codigo` | No: lo esperado no cuenta como evidencia. Solo con "ocultar ante la duda" |
@@ -86,7 +86,7 @@ Esta definición es técnica: dice cuándo el Observer sabe qué clase de captur
 | Transmisión por el portal confirmada (`transmitiendo`, `fase = confirmada`) | Que una app captura por el portal | Si es una reunión (el consumidor es auxiliar) |
 | Exclusión de Ghost demostrada | Que en esa combinación un receptor independiente no vio a Ghost (`receptor`) o la herramienta no lo capturó (`captura_local`) | `captura_local` no dice qué recibe un tercero: no tiene el mismo grado de certeza que `receptor` |
 
-Por eso, con "al confirmar", una captura sin portal confirmada **no** oculta a Ghost por defecto, aunque tenga evidencia `captura_local` de `omitido_con_hueco`. Razones:
+Por eso, con "al confirmar", una captura sin portal confirmada **no** oculta a Ghost por defecto, aunque P0a midiera que `grim` de monitor deja su hueco (`captura_local`). Razones:
 
 1. **Los 2 s de gracia no protegen.** Una grabación sin portal incluiría a Ghost (o su hueco) durante ese intervalo, así que ocultarlo después no cumple el requisito de que no aparezca.
 2. **Una captura persistente no es una transmisión.** Puede ser una grabación local; el Observer detecta actividad de captura, no un destinatario remoto.
@@ -267,6 +267,7 @@ Son los criterios con los que se comprobará la implementación cuando se autori
 | Quién espera la gracia | La Policy, con el instante del evento 1 y la gracia que publica el Observer |
 | Capturas persistentes sin portal | Ajuste avanzado "ocultar también ante capturas persistentes sin portal detectables", desactivado por defecto, limitado a lo que el Observer detecta (decisión de producto, 2026-12-17) |
 | Ajustes avanzados por perfil | Sí, con la precedencia de D15f y una instantánea por actividad |
+| Filas de screencopy (ajuste de redacción tras ADR-0004, 2026-12-17) | Las mediciones de `grim` y `wf-recorder` son documentación, no filas aplicables: el Observer no identifica la herramienta de una captura sin portal. Sin cambio de comportamiento: por defecto no oculta, y el ajuste avanzado actúa sin mirar la matriz |
 | Salida manual con un hueco de observación (antes: "cobertura incompleta") | "Reactivar el auto-ocultado", **aprobado como decisión de producto** (2026-12-17) con cinco condiciones: no cambia la cobertura, no confirma ausencia, no se salta D15a, se distingue de "Mostrar" y no sobrevive a estados indeterminados ni reinicios |
 
 ## Qué no demuestra esta aprobación

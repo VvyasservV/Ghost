@@ -189,7 +189,7 @@ Grados de evidencia:
 | Campo | Valores | Notas |
 | --- | --- | --- |
 | `nivel` | `sin_transmision_detectada`, `compatible`, `advertencia`, `pausada`, `indeterminado` | |
-| `ghost_visible` | `no`, `si`, `desconocido` | Solo `no` o `si` con una fila `receptor` o `captura_local` aplicable |
+| `ghost_visible` | `no`, `si`, `desconocido` | Solo `no` o `si` con una fila `receptor` aplicable (las filas `captura_local` son documentación, no aplicables) |
 | `efecto_visual` | `visible`, `omitido_sin_hueco`, `omitido_con_hueco`, `desconocido` | Ídem. Invariante: `ghost_visible = si` ⇔ `visible`; `no` ⇔ `omitido_*`; `desconocido` ⇔ `desconocido` |
 | `efecto_esperado` | mismos valores, o vacío | Lo que sugieren filas `laboratorio` o `codigo`. Se puede mostrar como "esperado, sin verificar"; nunca cuenta como verificado |
 | `evidencia` | `{grado, fuente}` de la fila usada, o `ninguna` | |
@@ -200,7 +200,7 @@ Grados de evidencia:
 
 Reglas:
 - Solo una fila de transmisión con evidencia `receptor` puede producir `nivel = compatible`, y solo con `confianza = completa` y `fase = confirmada`.
-- Las filas `captura_local` describen capturas por screencopy: fijan `ghost_visible` y `efecto_visual` de esa herramienta, pero nunca dan `compatible`.
+- Las filas `captura_local` documentan lo que produjo una herramienta de screencopy (P0a caso 1). No son aplicables: una captura sin portal no tiene consumidor de PipeWire, así que el Observer no sabe qué herramienta la hace y la valoración es siempre `desconocido` (ADR-0004).
 - Con `confianza = parcial` el nivel es como mucho `advertencia`; con `nula`, `indeterminado`.
 - `efecto_visual = omitido_con_hueco` es `advertencia` aunque Ghost no se vea: el hueco negro delata que hay algo.
 
@@ -346,8 +346,7 @@ La columna "Auto-ocultado por defecto" aplica D15a de [ADR-0003](adr/0003-auto-o
 | `monitor`, `region` sin fila aplicable (hoy: Brave, Zoom, Discord; `region` en general) | `advertencia` | `desconocido` | Indicador visible | Nada | "Ante la duda" o "cualquier transmisión": ocultar |
 | Varios tipos | El peor de ellos | El peor | Según el peor | Ocultar si alguno de los tipos cumple D15a | Según el peor |
 | `pendiente` | Sin cambio de nivel visible | — | Nada | Ver 4.1 | Ver 4.1 |
-| `captura_sin_portal` con fila aplicable `omitido_con_hueco` (hoy: `grim` de monitor, `captura_local`) | `advertencia` | los de la fila | Indicador "captura sin portal" (no "transmisión"); las más cortas que la gracia solo se registran | Nada: `captura_local` no es evidencia de receptor y la gracia ya dejó 2 s de exposición (ADR-0003, D15b) | "Capturas persistentes sin portal detectables": ocultar al vencer la gracia si sigue activa |
-| `captura_sin_portal` sin fila aplicable (hoy: `grim` de región, `wf-recorder`) | `advertencia` | `desconocido` | Igual | Nada | "Capturas persistentes sin portal detectables" o "ante la duda": ocultar al vencer la gracia si sigue activa |
+| `captura_sin_portal` (cualquier herramienta de screencopy: el Observer no puede identificarla, así que no hay fila aplicable; ADR-0004) | `advertencia` | `desconocido` | Indicador "captura sin portal" (no "transmisión"); las más cortas que la gracia solo se registran | Nada: sin evidencia de receptor y la gracia ya dejó 2 s de exposición (ADR-0003, D15b) | "Capturas persistentes sin portal detectables" o "ante la duda": ocultar al vencer la gracia si sigue activa |
 | `portal_sin_actividad` | `indeterminado` | `desconocido` | Indicador "estado desconocido" | Nada (D2) | "Ante la duda": ocultar |
 | `sesion_sin_confirmar`, `portal_sin_confirmar` | `advertencia` | `desconocido` | Indicador "señal parcial" | Nada: una observación parcial no basta | "Ante la duda": ocultar si el tipo conocido es `monitor`/`region` |
 | `pausada` | `pausada` | los del último tipo | Mantener el estado actual de Ghost | Mantener oculto si ya lo estaba | Igual |
