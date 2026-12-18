@@ -170,19 +170,24 @@ Grados de evidencia:
 
 `no_disponible` y `contradictorio` se registran por separado, pero los dos impiden aplicar la fila. Toda fila declara todas sus dimensiones; una fila sin versión o sin backend no es válida. `sesion = desconocida` cuenta como no disponible e impide `compatible`. Sin fila aplicable, `ghost_visible` y `efecto_visual` son `desconocido` y el nivel es `advertencia` mientras no haya evidencia para esa combinación. No hay herencia entre aplicaciones, versiones del portal, backends ni sesiones.
 
-**Filas iniciales:**
+**Filas registradas** (ADR-0004, aprobado el 2026-12-19). Todas declaran las dimensiones de D16a; las del sistema actual son las de 0.57.2:
 
-| Hyprland | XDPH | App | Modo | Sesión | `ghost_visible` | `efecto_visual` | Evidencia |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 0.56.2 | 1.4.1 | Firefox 160 (Wayland) | `window` | real | no | `omitido_sin_hueco` | `receptor`, P0a caso 4 |
-| 0.56.2 | 1.4.1 | Firefox 160 (Wayland) | `monitor` | real | no | `omitido_con_hueco` | `receptor`, P0a caso 3 |
-| 0.56.2 | — | `grim` | `monitor` (screencopy) | real | no | `omitido_con_hueco` | `captura_local`, P0a caso 1 (píxeles medidos en la imagen de `grim`) |
-| 0.56.2 | — | `grim` | región | real | desconocido | `desconocido` | `ninguna` |
-| 0.56.2 | — | `wf-recorder` | `region` | real | desconocido | `desconocido` | `ninguna` (P0c lo detectó; el video no se abrió) |
-| 0.57.2 | 1.5.0 | Firefox | `workspace` | anidada | no | `omitido_sin_hueco` | `laboratorio`, P0b |
-| 0.57.2 | 1.5.0 | cualquiera | `monitor`, `region` | real | — | `omitido_con_hueco` (esperado sin parche; con el parche de P0d, `monitor` da `omitido_sin_hueco`: `receptor`, P0d H4) | `codigo`, P0b |
+| Hyprland (paquete) | Parche | XDPH | App (`app_id`) | Versión | Backend | Sesión | Modo | `ghost_visible` | `efecto_visual` | Evidencia |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Firefox (`org.mozilla.firefox`) | 160 | `wayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, S1 |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Firefox (`org.mozilla.firefox`) | 160 | `wayland` | `real` | `monitor` | `no` | `omitido_sin_hueco` | `receptor`, P0d H4 |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Zoom (`us.zoom.Zoom`) | 7.2.5.6661 | `xwayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, S2 |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Zoom (`us.zoom.Zoom`) | 7.2.5.6661 | `xwayland` | `real` | `monitor` | `no` | `omitido_sin_hueco` | `receptor`, S3 |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Discord (`com.discordapp.Discord`) | 1.0.172 | `wayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, S4 |
+| 0.57.2-5.ghostp0d2 | `activo` | 1.5.0 | Discord (`com.discordapp.Discord`) | 1.0.172 | `wayland` | `real` | `monitor` | `no` | `omitido_sin_hueco` | `receptor`, S5 |
+| 0.56.2-4 | `ausente` | 1.4.1 | Firefox (`org.mozilla.firefox`) | 160 | `wayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, R1 |
+| 0.56.2-4 | `ausente` | 1.4.1 | Firefox (`org.mozilla.firefox`) | 160 | `wayland` | `real` | `monitor` | `no` | `omitido_con_hueco` | `receptor`, R2 |
+| 0.56.2-4 | `ausente` | 1.4.1 | Zoom (`us.zoom.Zoom`) | 7.2.5.6661 | `xwayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, R3 |
+| 0.56.2-4 | `ausente` | 1.4.1 | Zoom (`us.zoom.Zoom`) | 7.2.5.6661 | `xwayland` | `real` | `monitor` | `no` | `omitido_con_hueco` | `receptor`, R4 |
+| 0.56.2-4 | `ausente` | 1.4.1 | Discord (`com.discordapp.Discord`) | 1.0.172 | `wayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, R5 |
+| 0.56.2-4 | `ausente` | 1.4.1 | Discord (`com.discordapp.Discord`) | 1.0.172 | `wayland` | `real` | `monitor` | `no` | `omitido_con_hueco` | `receptor`, R6 |
 
-**Estado de estas filas (ADR-0004).** Ninguna declara todavía todas las dimensiones de la regla de búsqueda (versión y backend de la app con su origen, sesión con la señal de D16d), así que **hoy ninguna se aplica**. Las de Firefox se volverán a registrar en las pruebas de receptor de D16. Las de 0.57.2 (`laboratorio` y `codigo`, con "cualquiera" como app) solo documentan lo esperado y no son filas aplicables. Las de `grim` y `wf-recorder` describen capturas por screencopy: son documentación de lo medido, no filas aplicables, porque el Observer no puede identificar la herramienta (ADR-0004).
+**Documentación, no filas aplicables:** las capturas por screencopy (`grim` en `monitor` dejó `omitido_con_hueco` en 0.56.2, `captura_local`, P0a caso 1; `grim` en región y `wf-recorder` sin evidencia), porque el Observer no puede identificar la herramienta; y compartir `workspace` en 0.57.2 sin parche (`omitido_sin_hueco`, `laboratorio`, P0b).
 
 **Salida: `Valoracion`.**
 
@@ -484,7 +489,7 @@ Hasta entonces, la matriz marca esas filas como `laboratorio` o `codigo`, y la p
 | D13 | Cancelación de eco | Pendiente | Esperar P2c. Tercera revisión: Pendiente de P2c | P2c |
 | D14 | Formato del IPC | JSON por líneas, versionado | Razonable para empezar. Tercera revisión: Aprobar | — |
 | D15 | **Nueva.** Momento del auto-ocultado (solo si el usuario lo activa) | Elegible; propuesta inicial "al confirmar", con el aviso de que no elimina la ventana de 20–400 ms. Ocultar no equivale a excluir (2.3). Desarrollo: [ADR-0003](adr/0003-auto-ocultado.md) | **Aprobada como decisión documental** el 2026-12-17 (ADR-0003, decimosexta versión). Sin implementar ni validar en el equipo | Validación técnica (ADR-0003) |
-| D16 | **Nueva.** Dimensiones obligatorias de la matriz para `compatible` | Todas obligatorias: Hyprland, XDPH, modo, aplicación (nivel `identificada`), sesión, versión y backend de la app. Un dato `no_disponible` o `contradictorio` impide aplicar la fila, igual que uno que no coincide; toda fila declara todas sus dimensiones. Versión nueva sin evidencia: `desconocido` y `advertencia`, con el antecedente solo como texto (opción C). **Todo esto es una propuesta, no una decisión aprobada** | Inspección de PipeWire hecha (ver 2.2); sesión validada técnicamente (`drm` frente a `wayland`, ADR-0004 D16d) | Desarrollo: [ADR-0004](adr/0004-matriz-compatibilidad.md) (propuesta). Paso 2 hecho (A36, 2026-12-17): fichas confirmadas de Firefox, Zoom y Discord; Brave sin `app_id`, sin ficha. Pendiente: las pruebas de receptor |
+| D16 | **Nueva.** Dimensiones obligatorias de la matriz para `compatible` | Todas obligatorias: Hyprland, XDPH, modo, aplicación (nivel `identificada`), sesión, versión y backend de la app. Un dato `no_disponible` o `contradictorio` impide aplicar la fila, igual que uno que no coincide; toda fila declara todas sus dimensiones. Versión nueva sin evidencia: `desconocido` y `advertencia`, con el antecedente solo como texto (opción C). Dimensión "Parche de captura" añadida tras P0d. **Aprobada como decisión documental el 2026-12-19** | Inspección de PipeWire hecha (ver 2.2); sesión validada técnicamente (`drm` frente a `wayland`, ADR-0004 D16d) | Desarrollo: [ADR-0004](adr/0004-matriz-compatibilidad.md) (aprobado). A36 (2026-12-17): fichas confirmadas de Firefox, Zoom y Discord; Brave `sin_ficha`. Receptor: R1–R6 (0.56.2) y S1–S5 más P0d H4 (0.57.2 con parche), filas en 2.2. Pendiente: revisar D15b con el orden nodo-evento (ADR-0003) |
 | D17 | **Nueva.** Ocultar al abrir el selector | Opción experimental, desactivada, solo si se prueba con XDPH 1.5 y con varias apps | —. Tercera revisión: Mantener desactivado y experimental | Prueba |
 
 ## 10. Cambios de la segunda versión
