@@ -1,0 +1,46 @@
+--- a/src/managers/screenshare/ScreenshareFrame.cpp	2026-12-18 00:38:59.235833756 -0600
++++ b/src/managers/screenshare/ScreenshareFrame.cpp	2026-12-18 00:38:59.247833177 -0600
+@@ -196,12 +196,34 @@
+         m_callback(RESULT_NOT_COPIED);
+ }
+ 
++// Ghost P0d (prueba de concepto): con GHOST_NOSCREENSHARE_RERENDER=1, compartir un monitor
++// vuelve a dibujar la escena en modo captura (sin superficies no_screen_share) en lugar de
++// copiar la imagen compuesta y pintar recuadros negros. Sin la variable, nada cambia.
++static bool ghostRerenderMonitorShare() {
++    static const bool ENABLED = [] {
++        const char* env = getenv("GHOST_NOSCREENSHARE_RERENDER");
++        return env && std::string_view{env} == "1";
++    }();
++    return ENABLED;
++}
++
+ void CScreenshareFrame::renderMonitor(Render::CRenderContext& ctx) {
+     if ((m_session->m_type != SHARE_MONITOR && m_session->m_type != SHARE_REGION) || done())
+         return;
+ 
+     const auto PMONITOR = m_session->monitor();
+ 
++    if (m_session->m_type == SHARE_MONITOR && ghostRerenderMonitorShare() && PMONITOR) {
++        // ctx.m_renderingCapture ya es true (beginCopy): renderLayer y renderWindow saltan no_screen_share.
++        const auto NOW = Time::steadyNow();
++        g_pHyprRenderer->renderAllClientsForWorkspace(ctx, PMONITOR, PMONITOR->m_activeWorkspace, NOW, Render::eSceneMode::MONITOR);
++        if (m_overlayCursor) {
++            CRegion damage{0, 0, m_bufferSize.x, m_bufferSize.y};
++            Pointer::mgr()->renderSoftwareCursorsFor(ctx, PMONITOR, NOW, damage, Pointer::mgr()->untransformedPosition() - PMONITOR->m_position, true, true);
++        }
++        return;
++    }
++
+     auto       TEXTURE = ctx.m_data.pMonitor->resources()->getMirrorTexture();
+     if (!TEXTURE) {
+         LOG(Log::ERR, "Invalid source texture");
+@@ -461,7 +483,7 @@
+     auto& ctx = g_pHyprRenderer->context();
+     ctx.m_data.outFB->setImageDescription(NColorManagement::DEFAULT_SRGB_IMAGE_DESCRIPTION);
+     ctx.m_data.blockScreenShader = true;
+-    ctx.m_renderingCapture       = WORKSPACE;
++    ctx.m_renderingCapture       = WORKSPACE || (m_session->m_type == SHARE_MONITOR && ghostRerenderMonitorShare());
+     ctx.m_blockSurfaceFeedback   = WORKSPACE;
+     return true;
+ }

@@ -1,0 +1,65 @@
+--- a/src/managers/screenshare/ScreenshareFrame.cpp	2026-12-18 00:38:59.235833756 -0600
++++ b/src/managers/screenshare/ScreenshareFrame.cpp	2026-12-18 01:33:24.749094298 -0600
+@@ -196,12 +196,34 @@
+         m_callback(RESULT_NOT_COPIED);
+ }
+ 
++// Ghost P0d (prueba de concepto): con GHOST_NOSCREENSHARE_RERENDER=1, compartir un monitor
++// vuelve a dibujar la escena en modo captura (sin superficies no_screen_share) en lugar de
++// copiar la imagen compuesta y pintar recuadros negros. Sin la variable, nada cambia.
++static bool ghostRerenderMonitorShare() {
++    static const bool ENABLED = [] {
++        const char* env = getenv("GHOST_NOSCREENSHARE_RERENDER");
++        return env && std::string_view{env} == "1";
++    }();
++    return ENABLED;
++}
++
+ void CScreenshareFrame::renderMonitor(Render::CRenderContext& ctx) {
+     if ((m_session->m_type != SHARE_MONITOR && m_session->m_type != SHARE_REGION) || done())
+         return;
+ 
+     const auto PMONITOR = m_session->monitor();
+ 
++    if (m_session->m_type == SHARE_MONITOR && ghostRerenderMonitorShare() && PMONITOR) {
++        // ctx.m_renderingCapture ya es true (beginCopy): renderLayer y renderWindow saltan no_screen_share.
++        const auto NOW = Time::steadyNow();
++        g_pHyprRenderer->renderAllClientsForWorkspace(ctx, PMONITOR, PMONITOR->m_activeWorkspace, NOW, Render::eSceneMode::MONITOR);
++        if (m_overlayCursor) {
++            CRegion damage{0, 0, m_bufferSize.x, m_bufferSize.y};
++            Pointer::mgr()->renderSoftwareCursorsFor(ctx, PMONITOR, NOW, damage, Pointer::mgr()->untransformedPosition() - PMONITOR->m_position, true, true);
++        }
++        return;
++    }
++
+     auto       TEXTURE = ctx.m_data.pMonitor->resources()->getMirrorTexture();
+     if (!TEXTURE) {
+         LOG(Log::ERR, "Invalid source texture");
+@@ -441,8 +463,10 @@
+ 
+ bool CScreenshareFrame::beginCopy(SP<Render::IFramebuffer> framebuffer) {
+     const bool             WORKSPACE = m_session->m_type == SHARE_WORKSPACE;
++    // Ghost P0d v2: el monitor redibujado necesita los mismos recursos de escena (desenfoque) que un workspace.
++    const bool             SCENE = WORKSPACE || (m_session->m_type == SHARE_MONITOR && ghostRerenderMonitorShare());
+     Render::SRenderOptions options;
+-    if (WORKSPACE) {
++    if (SCENE) {
+         if (!m_session->m_sceneResources)
+             m_session->m_sceneResources = makeShared<Render::CSceneResources>(g_pHyprRenderer->createFB("workspace capture blur"),
+                                                                               Render::SSceneBufferDescription{
+@@ -455,13 +479,13 @@
+     // beginRender may replace scene damage. Preserve the client's export damage.
+     CRegion damage = m_damage;
+     if (!g_pHyprRenderer->beginRender(m_session->monitor(), damage, framebuffer ? Render::RENDER_MODE_FULL_FAKE : Render::RENDER_MODE_TO_BUFFER, framebuffer ? nullptr : m_buffer,
+-                                      framebuffer, !WORKSPACE, options))
++                                      framebuffer, !SCENE, options))
+         return false;
+ 
+     auto& ctx = g_pHyprRenderer->context();
+     ctx.m_data.outFB->setImageDescription(NColorManagement::DEFAULT_SRGB_IMAGE_DESCRIPTION);
+     ctx.m_data.blockScreenShader = true;
+-    ctx.m_renderingCapture       = WORKSPACE;
++    ctx.m_renderingCapture       = SCENE;
+     ctx.m_blockSurfaceFeedback   = WORKSPACE;
+     return true;
+ }
