@@ -2,7 +2,7 @@
 
 - Estado: **propuesta.** No es una decisión aprobada ni autoriza implementar nada.
 - Fecha: 2026-12-17
-- Versión del borrador: octava (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia y la prueba 1 de A36, del 2026-12-17)
+- Versión del borrador: novena (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36 y las pruebas de receptor R1–R6, del 2026-12-17 y 2026-12-18)
 - Relacionada: `docs/arquitectura-v0.2.md` (2.1 `Consumidor` y `entorno`, 2.2 `MatrizCompatibilidad`, 8, D16), ADR-0003 (D15a usa la evidencia de esta matriz), `docs/pruebas/P0a.md` (parte 3, preparada)
 
 ## Alcance
@@ -63,7 +63,7 @@ Firefox y Brave sacan una versión mayor cada cuatro semanas. Si cada versión m
 | --- | --- |
 | A. Una fila por versión mayor | Lo más estricto. Obliga a repetir la prueba con cada versión mayor, unas 13 veces al año por navegador |
 | B. Fila válida desde la versión probada en adelante, hasta que una prueba la contradiga | Menos trabajo, pero da por buena una versión que nadie probó: contradice la regla de no rellenar datos desconocidos |
-| C. Opción A, con un aviso que distinga "versión nueva, sin probar" de "sin evidencia" (propuesta) | El nivel sigue siendo `advertencia`, pero la UI dice que la versión anterior sí estaba probada |
+| C. Opción A, con un aviso que distinga "versión nueva, sin probar" de "sin evidencia" (**aprobada por el usuario el 2026-12-18**, paso 3 de D16f) | El nivel sigue siendo `advertencia`, pero la UI dice que la versión anterior sí estaba probada |
 
 **Propuesta: opción C** (postura de la revisión del 2026-12-17). Sin herencia implícita:
 
@@ -228,6 +228,7 @@ Estados de una celda. Solo los tres últimos son resultados observados, y solo e
 | `pendiente` | La prueba no se ha hecho | Sin fila: `desconocido` |
 | `no_ofrecido` | La app no ofrece ese modo | Sin fila: `desconocido`. Si aun así aparece una transmisión de ese modo, se valora como sin fila |
 | `no_comparte_por_portal` | La app ofrece el modo pero no pudo iniciarlo por el portal | Sin fila: `desconocido` |
+| `sin_ficha` | La app no se puede identificar (D16c), así que ninguna fila suya podría aplicarse | Sin fila: `desconocido`. Hoy: Brave, sin `app_id`. Propuesta (pregunta abierta 2) |
 | `captura_propia_sin_portal` | La captura no pasa por el mecanismo evaluado (la pestaña de Brave; una app en XWayland que captura por X11) | Sin fila: `desconocido`. Ghost no aparece por construcción, pero eso no prueba la regla |
 | `visible` | El receptor ve a Ghost | Fila con `ghost_visible = si` |
 | `omitido_con_hueco` | El receptor no ve a Ghost, pero sí su hueco | Fila con `ghost_visible = no`, nivel `advertencia` |
@@ -237,18 +238,29 @@ La ausencia de un modo nunca se convierte en un resultado favorable.
 
 | App | `window` | `monitor` | `region` (secundaria) | `workspace` |
 | --- | --- | --- | --- | --- |
-| Firefox 160 (RPM) | `omitido_sin_hueco`, `receptor`, P0a caso 4 | `omitido_con_hueco`, `receptor`, P0a caso 3 | `pendiente` | `no_ofrecido` en 0.56.2 |
-| Brave 1.100 (RPM) | `pendiente` | `pendiente` | `pendiente` | `no_ofrecido` en 0.56.2 |
-| Zoom 7.2.5 (Flatpak) | `pendiente` | `pendiente` | `pendiente` | `no_ofrecido` en 0.56.2 |
-| Discord 1.0.172 (Flatpak) | `pendiente` | `pendiente` | `pendiente` | `no_ofrecido` en 0.56.2 |
+| Firefox 160 (RPM, Wayland) | `omitido_sin_hueco`, `receptor`, R1 (antes P0a caso 4) | `omitido_con_hueco`, `receptor`, R2 (antes P0a caso 3) | `pendiente` | `no_ofrecido` en 0.56.2 |
+| Brave 1.100 (RPM) | `sin_ficha` | `sin_ficha` | `sin_ficha` | `no_ofrecido` en 0.56.2 |
+| Zoom 7.2.5 (Flatpak, XWayland) | `omitido_sin_hueco`, `receptor`, R3 | `omitido_con_hueco`, `receptor`, R4 | `pendiente` | `no_ofrecido` en 0.56.2 |
+| Discord 1.0.172 (Flatpak, Wayland) | `omitido_sin_hueco`, `receptor`, R5 | `omitido_con_hueco`, `receptor`, R6 | `pendiente` | `no_ofrecido` en 0.56.2 |
 
 Compartir `workspace` solo existe con XDPH 1.5 y Hyprland 0.57 (P0b).
 
-**Hoy no se aplica ninguna fila, tampoco las de Firefox:** su ficha ya está confirmada, pero sus filas de P0a no declaran todas las dimensiones de D16a con el método de D16c (backend y versión con su origen, sesión con la señal de D16d). Se volverán a registrar en las pruebas de receptor (paso 4).
+**Filas registradas (pruebas de receptor, 2026-12-18).** Las seis declaran todas las dimensiones de D16a, con el método de D16c y la sesión de D16d:
+
+| Hyprland | XDPH | App (`app_id`, tipo) | Versión | Backend | Sesión | Modo | `ghost_visible` | `efecto_visual` | Evidencia |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.56.2 | 1.4.1 | Firefox (`org.mozilla.firefox`, RPM) | 160 | `wayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, R1 |
+| 0.56.2 | 1.4.1 | Firefox (`org.mozilla.firefox`, RPM) | 160 | `wayland` | `real` | `monitor` | `no` | `omitido_con_hueco` | `receptor`, R2 |
+| 0.56.2 | 1.4.1 | Zoom (`us.zoom.Zoom`, Flatpak) | 7.2.5.6661 | `xwayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, R3 |
+| 0.56.2 | 1.4.1 | Zoom (`us.zoom.Zoom`, Flatpak) | 7.2.5.6661 | `xwayland` | `real` | `monitor` | `no` | `omitido_con_hueco` | `receptor`, R4 |
+| 0.56.2 | 1.4.1 | Discord (`com.discordapp.Discord`, Flatpak) | 1.0.172 | `wayland` | `real` | `window` | `no` | `omitido_sin_hueco` | `receptor`, R5 |
+| 0.56.2 | 1.4.1 | Discord (`com.discordapp.Discord`, Flatpak) | 1.0.172 | `wayland` | `real` | `monitor` | `no` | `omitido_con_hueco` | `receptor`, R6 |
+
+Con la regla de D16a, las filas de `window` (R1, R3, R5) podrían dar `compatible` y las de `monitor` (R2, R4, R6), `advertencia`, siempre con la app `identificada` y las condiciones de la arquitectura (2.2). Las de `monitor` son las que activan el auto-ocultado por defecto (ADR-0003, D15a). Nada de esto se aplica mientras el ADR sea una propuesta y no exista implementación.
 
 **Filas de capturas por screencopy (`grim`, `wf-recorder`).** Una captura sin portal no tiene consumidor de PipeWire, así que el Observer no sabe qué herramienta la hace: la aplicación nunca puede estar `identificada`, y con la regla de D16a esas filas nunca se aplican. Una `captura_sin_portal` siempre se valora `desconocido`. Esto no cambia el comportamiento aprobado en ADR-0003: por defecto, una captura sin portal no oculta a Ghost con ninguna evidencia, y el ajuste avanzado actúa sin mirar la matriz. Pero sí deja sin uso la fila `captura_sin_portal` "con fila aplicable" de la sección 4 de la arquitectura y el ejemplo "hoy: `grim` de monitor" de ADR-0003 (D15a). Decidido (2026-12-17): las filas de screencopy son documentación de lo medido (P0a caso 1), no filas aplicables. La sección 4 de la arquitectura y el ejemplo de ADR-0003 (D15a) ya están ajustados, sin cambio de comportamiento.
 
-**`region`, cobertura secundaria** (postura de la revisión). Entra en la matriz, pero no bloquea la aprobación de D16: una celda `region` en `pendiente` no impide aprobar el ADR, mientras que las de `window` y `monitor` sí deben tener un estado distinto de `pendiente`.
+**`region`, cobertura secundaria** (postura de la revisión; **aprobada por el usuario el 2026-12-18**, paso 3 de D16f). Entra en la matriz, pero no bloquea la aprobación de D16: una celda `region` en `pendiente` no impide aprobar el ADR, mientras que las de `window` y `monitor` sí deben tener un estado distinto de `pendiente`.
 
 ### D16f: orden de trabajo y protocolo
 
@@ -258,8 +270,8 @@ Orden (postura de la revisión), para no hacer pruebas cuyo resultado no se pued
 | --- | --- | --- |
 | 1 | Cerrar D16d: `hyprctl status` en la sesión real y en una anidada | **Validado técnicamente (2026-12-17):** `drm` frente a `wayland`; pendiente de aceptación documental |
 | 2 | Cerrar D16c: una transmisión de ventana por app para rellenar las fichas y verificar los puntos "por verificar" | Fichas completas y nivel `identificada` comprobado en las cuatro apps, o el motivo por el que no. **Hecho el 2026-12-17:** Firefox, Zoom y Discord `identificada` con ficha confirmada; Brave sin `app_id`, sin ficha |
-| 3 | Aprobar D16b (C) y el alcance de `region` | Reglas cerradas |
-| 4 | Ejecutar las pruebas de receptor, empezando por Firefox (referencia) y siguiendo con Brave, Zoom y Discord | Matriz rellenada |
+| 3 | Aprobar D16b (C) y el alcance de `region` | Reglas cerradas. **Hecho el 2026-12-18:** las dos aprobadas por el usuario. El ADR sigue siendo una propuesta en conjunto |
+| 4 | Ejecutar las pruebas de receptor, empezando por Firefox (referencia) y siguiendo con Brave, Zoom y Discord | Matriz rellenada. **Hecho el 2026-12-18 para `window` y `monitor`** (R1–R6, abajo). Brave no se probó porque no tiene ficha. `region` queda `pendiente` (secundaria) |
 | 5 | Revisar A29–A37 | Valorar la aprobación documental |
 
 Los pasos 1 y 2 necesitan una transmisión real o la sesión anidada, así que cada uno pide antes tu autorización.
@@ -293,10 +305,45 @@ Necesita tu participación, el iPhone, una reunión propia en Zoom y una segunda
 | A31 | Identificación, con registros sintéticos: cada nivel de D16c sale en su caso: `identificada` con `pipewire.sec.pid` en el portal, `app_id`, PID declarado y binario o sandbox coherentes con una ficha confirmada; `parcial` sin `pipewire.sec.pid`, sin `app_id`, sin PID declarado, con un PID de Flatpak que no se resuelve a un único proceso, con ficha solo provisional o con un proceso terminado durante la lectura; `contradictoria` con `app_id` del portal y `pipewire.sec.pid` fuera del portal, con `app_id` y binario de fichas distintas y con un instante de arranque que cambia durante la lectura. Versión y backend nunca salen del proceso del portal. Una identidad no sobrevive a que su par (PID, instante) termine. Solo `identificada` aplica una fila. Versión: `(deleted)` o commits de Flatpak distintos dan `no_disponible`, y entonces no se aplica ninguna fila. Backend: un padre con otro binario (RPM) u otro `instance-id` (Flatpak) corta la cadena; dos ventanas en la cadena con `xwayland` distinto dan `contradictorio`; nunca se toma una ventana por su clase. Consumidores: solo cuentan los enlazados al nodo del portal de la sesión; un grabador enlazado y no identificado da `desconocido`; una app no enlazada no cambia nada |
 | A32 | Sesión: `hyprctl status` da `drm` y `real` en el Zenbook y `wayland` y `anidada` en una sesión anidada de 0.56.2; si devuelve `drm` en la anidada, la señal se rechaza; si falla, o con otra versión de Hyprland, `desconocida`, y entonces ninguna fila da `compatible` |
 | A33 | Una app sin fila (cualquier app fuera de la matriz) da `ghost_visible = desconocido` y `efecto_visual = desconocido` |
-| A34 | Las celdas `pendiente`, `no_ofrecido`, `no_comparte_por_portal` y `captura_propia_sin_portal` nunca producen `compatible`, `omitido_*` ni una ocultación por D15a |
-| A35 | Cada celda de `window` y `monitor` de las cuatro apps tiene un estado distinto de `pendiente` antes de proponer la aprobación; `region` puede quedar `pendiente` |
+| A34 | Las celdas `pendiente`, `no_ofrecido`, `no_comparte_por_portal`, `sin_ficha` y `captura_propia_sin_portal` nunca producen `compatible`, `omitido_*` ni una ocultación por D15a |
+| A35 | Cada celda de `window` y `monitor` de las cuatro apps tiene un estado distinto de `pendiente` antes de proponer la aprobación (2026-12-18: cumplido para Firefox, Zoom y Discord; Brave, `sin_ficha`, pendiente de la pregunta abierta 2); `region` puede quedar `pendiente` |
 | A36 | Identificación real (paso 2): con las cuatro apps instaladas, cada una compartiendo una ventana, el nivel es `identificada` y la ficha queda completa; si alguna no llega, se documenta el dato que falta o que contradice, y esa app no tiene filas hasta resolverlo. Prueba 1 (Firefox, 2026-12-17): con la regla anterior salió `contradictoria`, porque `pipewire.sec.pid` era `xdg-desktop-portal`; motivó la octava versión (`evidencia/A36/firefox-regla-anterior.json`). Repetida con la regla nueva: origen en el portal, `app_id` `org.mozilla.firefox`, proceso de la app `/usr/lib64/firefox/firefox` (resolución directa), versión 160.0, backend `wayland`; coherente con la ficha provisional (`evidencia/A36/firefox.json`). Prueba 2 (Brave, 2026-12-17): origen en el portal, pero `app_id` vacío; proceso `/opt/brave.com/brave/brave`, versión 1.100.59, backend `wayland`. Queda `parcial` y sin filas (`evidencia/A36/brave.json`). Prueba 3 (Zoom, 2026-12-17): origen en el portal, `app_id` `us.zoom.Zoom`, proceso de la app resuelto por `NSpid` (`/app/extra/zoom/zoom`, sandbox `us.zoom.Zoom`), versión 7.2.5.6661 (commit coincidente), backend `xwayland` tras subir dos niveles dentro del sandbox; coherente con la ficha provisional (`evidencia/A36/zoom.json`). Prueba 4 (Discord, 2026-12-17): comparte por el portal; `app_id` `com.discordapp.Discord`, proceso resuelto por `NSpid` (`/app/discord/Discord`), versión 1.0.172, backend `wayland` tras subir tres niveles dentro del sandbox; coherente con la ficha provisional (`evidencia/A36/discord.json`) |
 | A37 | Versión y backend obligatorios, con registros sintéticos: Firefox `identificada`, versión 160 conocida y backend `no_disponible` no aplica la fila de Firefox en Wayland ni una de Firefox en XWayland, y da `desconocido` con el texto "backend no disponible"; lo mismo con backend `contradictorio` (con su propio texto) y con versión `no_disponible` y backend conocido. Una fila de la matriz sin versión o sin backend se rechaza al cargarla |
+
+## Resultados de las pruebas de receptor (2026-12-18)
+
+Protocolo del paso 4, con autorización del usuario. Superficies simuladas de Ghost: una terminal `kitty --class ghost-p0a` (ventana) y el panel del prototipo P1 (`ghost-p1-qs`, capa), con las dos reglas temporales de P0a parte 2 aplicadas en memoria con `hyprctl eval`. Receptor: un iPhone, con otra cuenta en Meet y Discord y la app de Zoom. Por cada celda: recolector de A36 (identidad, versión y backend), detector de P0c (tipo de sesión, sin títulos) y lo que el usuario vio en el iPhone y en su pantalla. Informes en `evidencia/D16-receptor/`; las capturas del iPhone se quedan fuera del repositorio.
+
+| Celda | App | Modo | iPhone | Pantalla local |
+| --- | --- | --- | --- | --- |
+| R1 | Firefox | `window` | Se ve la ventana compartida; ni Ghost ni hueco | Ghost visible y usable |
+| R2 | Firefox | `monitor` | Recuadros negros en la terminal y en el panel | Ídem |
+| R3 | Zoom | `window` | Como R1 | Ídem |
+| R4 | Zoom | `monitor` | Como R2. Se pasó de `window` a `monitor` sin cortar la transmisión; el detector lo registró como cambio de tipo | Ídem |
+| R5 | Discord | `window` | Como R1 | Ídem |
+| R6 | Discord | `monitor` | Como R2 | Ídem |
+
+Reversión al terminar: superficies cerradas, reglas desactivadas por nombre y comprobado con una terminal nueva de la misma clase (`no_screen_share = false`, sin flotar). Ningún archivo de configuración tocado.
+
+### Orden entre el nodo del portal y el evento de Hyprland
+
+P0a y P0c solo habían visto el evento `screencastv2>>1` antes que el nodo del portal (20–400 ms). En R1–R6 apareció también el orden contrario:
+
+| Celda | Orden | Diferencia aproximada |
+| --- | --- | --- |
+| R1, R2 (Firefox) | Evento primero | Entre 2 y 200 ms |
+| R3 (Zoom, `window`) | **Nodo primero** | 70 ms |
+| R5, R6 (Discord) | **Nodo primero** | Entre 1,2 y 1,5 s |
+
+Mientras llega el evento, el detector está en `portal_sin_actividad` (`indeterminado`). Esto afecta a supuestos de ADR-0003 y de la sección 4.1 de la arquitectura: la confirmación "al aparecer el nodo" da por hecho que el evento llegó antes, y la cifra de exposición inicial (20–400 ms) no cubre este orden. Queda como pregunta abierta 3; ADR-0003 no se ha tocado.
+
+### Por qué compartir el monitor deja hueco
+
+Leído en el código de Hyprland 0.56.2 (`src/managers/screenshare/ScreenshareFrame.cpp`, `renderMonitor`): para compartir un monitor o una región, Hyprland copia la imagen ya compuesta de la pantalla (con Ghost incluido) y luego dibuja un rectángulo negro sobre cada superficie con `no_screen_share`. Lo que había detrás ya no está en esa imagen, así que no puede mostrarse sin volver a renderizar. Al compartir una ventana se renderiza solo esa ventana, y por eso no queda hueco. El código de 0.57.2 hace lo mismo: actualizar Hyprland no lo cambia.
+
+**Compartir un workspace en 0.57.2 sí omite a Ghost sin hueco, según el código.** `renderWorkspace` no copia la imagen compuesta: vuelve a renderizar el workspace para la captura, y en ese render `CRenderContext::shouldRenderContent` salta las ventanas y capas con `no_screen_share` (`src/render/Renderer.cpp`, `Context.cpp`). Con el modo que incluye las capas del escritorio, el receptor ve el workspace casi como la pantalla completa, pero sin Ghost y sin recuadro. Límites: solo existe con Hyprland 0.57 y XDPH 1.5, que no están instalados ni autorizados; se comparte un workspace, así que si cambias de workspace el receptor sigue viendo el compartido; y es evidencia de `codigo` (más el laboratorio anidado de P0b), no de `receptor`.
+
+Existe un PR abierto en Hyprland, [#11572](https://github.com/hyprwm/Hyprland/pull/11572), que dibuja la captura en un segundo destino de render (MRT) sin las superficies excluidas, en lugar del recuadro negro, y vuelve al recuadro si la GPU no lo admite. A 2026-12-18 sigue abierto, sin fusionar y con conflictos. Si se fusiona, hay que repetir R2, R4 y R6 con la versión que lo incluya; mientras tanto, compartir una ventana es la única forma comprobada de que Ghost no aparezca ni deje hueco.
 
 ## Relación con D15
 
@@ -304,9 +351,10 @@ Terminar D16 no deja a Ghost listo para ocultarse automáticamente. D16 aporta l
 
 ## Preguntas abiertas
 
-1. D16b: confirmar la opción C, sin herencia implícita.
-2. D16d: aceptar la señal `backend` con el resultado de la comprobación (`drm` en la real, `wayland` en la anidada).
-3. D16f: cuándo hacer las pruebas de receptor y con qué cuentas (Zoom y Discord). El paso 2 ya está hecho.
+1. D16d: aceptar la señal `backend` con el resultado de la comprobación (`drm` en la real, `wayland` en la anidada).
+2. Brave y el estado `sin_ficha`: si se acepta, A35 debería exigir celdas distintas de `pendiente` solo para las apps con ficha.
+3. Orden nodo-evento: revisar la confirmación de D15b, la cifra de exposición inicial y la sección 4.1 de la arquitectura con el orden "nodo primero" (Zoom y Discord).
+4. Arquitectura 2.2: sustituir las filas iniciales por las seis filas registradas.
 
 ## Posturas de la revisión del 2026-12-17
 
@@ -320,6 +368,7 @@ Terminar D16 no deja a Ghost listo para ocultarse automáticamente. D16 aporta l
 | D16d (segunda revisión) | Validado técnicamente para Fedora 45 + Hyprland 0.56.2 en este equipo; pendiente de aceptación documental |
 | D16c (segunda revisión) | Antes de transmitir, definir cuándo una app está identificada y qué hacer si los datos faltan o no coinciden |
 | D16c (tercera revisión) | Identidad atada al par (PID, instante de arranque); fichas provisionales hasta A36 y sin adaptar la de Brave; versión `no_disponible` no aplica filas con versión; recorrido de padres solo dentro de la misma app y con `no_disponible` ante la duda; consumidor = enlazado al nodo del portal de la sesión |
+| Pruebas de receptor (2026-12-18) | R1–R6: `window` sin hueco y `monitor` con hueco en Firefox, Zoom y Discord. D16b (C) y `region` secundaria aprobadas. Nuevo: el nodo del portal puede llegar antes que el evento |
 | A36, prueba 1 (2026-12-17) | `pipewire.sec.pid` es el proceso del portal, no la app. Pasa a servir para confirmar el origen; la identidad sale del `app_id` más el PID declarado, comprobado contra la ficha. Flatpak: resolución por `NSpid`, comprobada con Zoom y Discord (pruebas 3 y 4) |
 | Coherencia (2026-12-17) | Revisión final de coherencia con la arquitectura: sin cambios conceptuales; ver la lista de la sección siguiente |
 | D16a (cuarta revisión) | La versión y el backend pasan a ser obligatorios; `no_disponible` y `contradictorio` se distinguen pero los dos impiden aplicar una fila; toda fila declara todas sus dimensiones |
