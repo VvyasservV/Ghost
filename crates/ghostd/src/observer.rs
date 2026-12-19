@@ -175,9 +175,29 @@ impl Observer {
         self.publicar_cambios(t, c)
     }
 
+    pub fn actualizar_entorno(&mut self, t: i64, entorno: Entorno) -> Option<Observacion> {
+        if self.hypr != Salud::Ok || self.entorno == entorno {
+            return None;
+        }
+        self.entorno = entorno;
+        self.publicar(t, "entorno de Hyprland".into(), None)
+    }
+
+    pub fn actualizar_parche(&mut self, t: i64, estado: &'static str) -> Option<Observacion> {
+        if self.hypr != Salud::Ok || self.entorno.parche_captura != "desconocido" || estado == "desconocido" {
+            return None;
+        }
+        self.entorno.parche_captura = estado;
+        self.publicar(t, "configreloaded".into(), None)
+    }
+
     pub fn salud_hyprland(&mut self, t: i64, s: Salud) -> Option<Observacion> {
         if s == self.hypr {
             return None;
+        }
+        // Una conexión nueva no puede heredar las filas de la instancia anterior.
+        if s != Salud::Ok {
+            self.entorno = Entorno::default();
         }
         self.hypr = s;
         self.hypr_desde = if s == Salud::Ok { Some(t) } else { None };
@@ -270,6 +290,43 @@ mod tests {
 
     fn obs() -> Observer {
         Observer::new([7; 32])
+    }
+
+    #[test]
+    fn reconectar_invalida_el_entorno_hasta_recibir_la_lectura_nueva() {
+        let mut o = obs();
+        let entorno = Entorno { parche_captura: "activo", sesion: "real", ..Entorno::default() };
+        o.salud_hyprland(1, Salud::Ok);
+        let lectura = o.actualizar_entorno(2, entorno.clone()).unwrap();
+        assert_eq!(lectura.entorno, entorno);
+        assert_eq!(lectura.hyprland_observado_desde, Some(1));
+        assert!(o.actualizar_entorno(3, entorno.clone()).is_none());
+        let desconexion = o.salud_hyprland(4, Salud::Desconectado).unwrap();
+        assert_eq!(desconexion.entorno, Entorno::default());
+        assert!(o.actualizar_entorno(5, entorno).is_none());
+        assert_eq!(o.salud_hyprland(6, Salud::Ok).unwrap().entorno, Entorno::default());
+    }
+
+    #[test]
+    fn a56_publica_una_sola_vez_el_parche_al_corregir_la_configuracion() {
+        let mut o = obs();
+        o.salud_hyprland(0, Salud::Ok);
+        o.salud_pipewire(1, Salud::Ok);
+        assert!(o.actualizar_parche(2, "desconocido").is_none());
+        let actual = o.actualizar_parche(3, "activo").unwrap();
+        assert_eq!(actual.entorno.parche_captura, "activo");
+        assert_eq!(actual.estado, Estado::SinTransmision);
+        assert_eq!(actual.observacion_continua_desde, Some(1));
+        assert!(o.actualizar_parche(4, "ausente").is_none());
+        assert_eq!(o.ultima().unwrap().entorno.parche_captura, "activo");
+    }
+
+    #[test]
+    fn una_respuesta_con_el_socket_desconectado_no_cambia_el_entorno() {
+        let mut o = obs();
+        o.salud_hyprland(0, Salud::Desconectado);
+        assert!(o.actualizar_parche(1, "activo").is_none());
+        assert_eq!(o.entorno.parche_captura, "desconocido");
     }
 
     #[test]

@@ -19,6 +19,9 @@ pub const NODO_PORTAL: &str = "xdg-desktop-portal-hyprland";
 pub enum Ev {
     Hypr(String),
     HyprSalud(Salud),
+    ConfigRecargada,
+    EntornoLeido(u64, Entorno),
+    ConsultaParche(u64, &'static str),
     /// Nodos del portal y clientes enlazados, sin identificar (los PID solo viven en memoria).
     Pw(BTreeSet<u32>, Vec<ClientePw>),
     Identidad(ClientePw, Consumidor),
@@ -52,7 +55,14 @@ pub fn hilo_hyprland(tx: Sender<Ev>) {
                 }
                 for linea in BufReader::new(s).lines() {
                     let Ok(l) = linea else { break };
-                    if l.starts_with("screencastv2>>") && tx.send(Ev::Hypr(l)).is_err() {
+                    let evento = if l.starts_with("configreloaded>>") {
+                        Ev::ConfigRecargada
+                    } else if l.starts_with("screencastv2>>") {
+                        Ev::Hypr(l)
+                    } else {
+                        continue;
+                    };
+                    if tx.send(evento).is_err() {
                         return;
                     }
                 }
@@ -181,13 +191,65 @@ pub fn portal(objetos: &HashMap<u64, Value>) -> (BTreeSet<u32>, Vec<ClientePw>) 
 }
 
 fn salida(cmd: &str, args: &[&str]) -> Option<String> {
-    let o = Command::new(cmd).args(args).env("LC_ALL", "C").stderr(Stdio::null()).output().ok()?;
+    let o = Command::new("timeout").args(["-k", "1s", "2s", cmd]).args(args).env("LC_ALL", "C").stderr(Stdio::null()).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
-/// Entorno para la matriz. `parche_captura` sigue R-A (ADR-0004): con el parche v2 no hay
-/// señal de la instancia observada, así que nunca da `activo`.
-pub fn leer_entorno() -> Entorno {
+/// V3a solo aporta el estado del parche. Las sesiones no vinculan nodos del portal.
+fn consultar_parche() -> Option<String> {
+    let sig = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;
+    if sig.is_empty() {
+        return None;
+    }
+    salida("hyprctl", &["-j", "ghostcaptura"])
+}
+
+fn estado_parche(respuesta: Option<&str>, original_verificado: bool) -> &'static str {
+    // En el compositor original hyprctl puede devolver éxito y texto plano.
+    if respuesta == Some("unknown request") && original_verificado {
+        return "ausente";
+    }
+    #[derive(serde::Deserialize)]
+    struct Consulta<'a> {
+        version: u32,
+        #[serde(borrow)]
+        parche: Parche<'a>,
+        #[serde(rename = "sesiones")]
+        _sesiones: Vec<serde::de::IgnoredAny>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Parche<'a> {
+        redibujado: &'a str,
+    }
+    let consulta = respuesta.and_then(|r| serde_json::from_str::<Consulta>(r).ok());
+    match consulta.filter(|v| v.version == 1).map(|v| v.parche.redibujado) {
+        Some("activo") => "activo",
+        Some("inactivo") => "ausente",
+        _ => "desconocido",
+    }
+}
+
+/// La primera solicitud de cada conexión lee todo el entorno. Al agrupar recargas
+/// pendientes nunca se pierde esa lectura. Solo este hilo espera a rpm y a hyprctl.
+pub fn hilo_consulta(rx: std::sync::mpsc::Receiver<u64>, tx: Sender<Ev>) {
+    let mut leida = None;
+    while let Ok(mut generacion) = rx.recv() {
+        while let Ok(ultima) = rx.try_recv() {
+            generacion = ultima;
+        }
+        let respuesta = if leida == Some(generacion) {
+            Ev::ConsultaParche(generacion, estado_parche(consultar_parche().as_deref(), false))
+        } else {
+            leida = Some(generacion);
+            Ev::EntornoLeido(generacion, leer_entorno())
+        };
+        if tx.send(respuesta).is_err() {
+            break;
+        }
+    }
+}
+
+fn leer_entorno() -> Entorno {
     let qf = "%{VERSION}-%{RELEASE}";
     let version_hyprland = salida("rpm", &["-q", "--qf", qf, "hyprland"]);
     let version_xdph = salida("rpm", &["-q", "--qf", "%{VERSION}", "xdg-desktop-portal-hyprland"]);
@@ -199,10 +261,12 @@ pub fn leer_entorno() -> Entorno {
         Some("wayland") => "anidada",
         _ => "desconocida",
     };
-    let parche_captura = match &version_hyprland {
-        Some(v) if !v.contains("ghostp0d") && binario_es_el_instalado() => "ausente",
-        _ => "desconocido",
-    };
+    let respuesta = consultar_parche();
+    let original = version_hyprland.as_deref().is_some_and(|v| !v.contains("ghostp0d"));
+    let verificado = binario_es_el_instalado();
+    let parche_captura = estado_parche(respuesta.as_deref(), original && verificado);
+    // El RPM instalado puede cambiar mientras sigue viva la instancia anterior.
+    let version_hyprland = version_hyprland.filter(|_| verificado);
     Entorno { version_hyprland, version_xdph, parche_captura, sesion }
 }
 
@@ -220,9 +284,9 @@ fn binario_es_el_instalado() -> bool {
     if en_ejecucion.dev() != instalado.dev() || en_ejecucion.ino() != instalado.ino() {
         return false;
     }
-    match Command::new("rpm").args(["-V", "hyprland"]).env("LC_ALL", "C").stderr(Stdio::null()).output() {
-        Ok(o) => binario_verificado(o.status.success(), &String::from_utf8_lossy(&o.stdout)),
-        Err(_) => false,
+    match Command::new("timeout").args(["-k", "1s", "5s", "rpm", "-V", "hyprland"]).env("LC_ALL", "C").stderr(Stdio::null()).output() {
+        Ok(o) if matches!(o.status.code(), Some(0 | 1)) => binario_verificado(o.status.success(), &String::from_utf8_lossy(&o.stdout)),
+        _ => false,
     }
 }
 
@@ -249,6 +313,25 @@ pub fn binario_verificado(exito: bool, salida: &str) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn v3a_solo_lee_el_estado_de_la_version_conocida() {
+        for (valor, esperado) in [("activo", "activo"), ("inactivo", "ausente"), ("sin_fijar", "desconocido"), ("otro", "desconocido")] {
+            let v = json!({"version":1,"parche":{"redibujado":valor},"sesiones":[{"id":7,"tipo":"monitor","monitor":"eDP-1","compartiendo":true}]});
+            assert_eq!(estado_parche(Some(&v.to_string()), false), esperado);
+        }
+    }
+
+    #[test]
+    fn a57_orden_ausente_solo_confirma_un_original_verificado() {
+        assert_eq!(estado_parche(Some("unknown request"), true), "ausente");
+        assert_eq!(estado_parche(Some("unknown request"), false), "desconocido");
+        for respuesta in [None, Some(""), Some("ok"), Some("{}"), Some(r#"{"version":2,"parche":{"redibujado":"activo"},"sesiones":[]}"#),
+            Some(r#"{"version":1,"parche":{"redibujado":"activo"}}"#),
+            Some(r#"{"version":1,"parche":{"redibujado":"activo","redibujado":"inactivo"},"sesiones":[]}"#)] {
+            assert_eq!(estado_parche(respuesta, true), "desconocido");
+        }
+    }
 
     #[test]
     fn rpm_v_inconcluyente_no_confirma_el_binario() {

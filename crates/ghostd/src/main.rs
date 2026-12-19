@@ -348,8 +348,6 @@ fn main() {
             ptx
         },
     };
-    core.observer.entorno = fuentes::leer_entorno();
-    log(&format!("entorno: {}", serde_json::to_string(&core.observer.entorno).unwrap()));
     log(&format!("ajustes: {}", serde_json::to_string(&core.decision.ajustes).unwrap()));
     log(&format!("escuchando en {}", ruta_ipc().display()));
     {
@@ -359,7 +357,9 @@ fn main() {
         std::thread::spawn(move || fuentes::hilo_pipewire(t));
     }
     core.ui.lanzar();
-    drop(tx);
+    let (consulta, solicitudes) = channel();
+    std::thread::spawn(move || fuentes::hilo_consulta(solicitudes, tx));
+    let mut conexion = 0u64;
     loop {
         let proximo = [core.observer.proxima_revision(), core.decision.proximo()].into_iter().flatten().min();
         let espera = proximo.map(|t| Duration::from_millis((t - reloj::ahora_ms()).max(0) as u64)).unwrap_or(Duration::from_secs(3600));
@@ -384,9 +384,28 @@ fn main() {
                 let o = core.observer.evento_hyprland(t, &l);
                 core.observaciones(o);
             }
+            Ev::ConfigRecargada => {
+                if core.observer.entorno.parche_captura == "desconocido" {
+                    let _ = consulta.send(conexion);
+                }
+            }
+            Ev::EntornoLeido(origen, entorno) => {
+                if origen == conexion {
+                    log(&format!("entorno: {}", serde_json::to_string(&entorno).unwrap()));
+                    let o = core.observer.actualizar_entorno(t, entorno);
+                    core.observaciones(o.into_iter().collect());
+                }
+            }
+            Ev::ConsultaParche(origen, estado) => {
+                if origen == conexion {
+                    let o = core.observer.actualizar_parche(t, estado);
+                    core.observaciones(o.into_iter().collect());
+                }
+            }
             Ev::HyprSalud(s) => {
+                conexion += 1;
                 if s == observer::Salud::Ok {
-                    core.observer.entorno = fuentes::leer_entorno();
+                    let _ = consulta.send(conexion);
                 }
                 let o = core.observer.salud_hyprland(t, s);
                 core.observaciones(o.into_iter().collect());

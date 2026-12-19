@@ -292,6 +292,16 @@ mod tests {
     }
 
     #[test]
+    fn v3_activo_no_hereda_evidencia_del_v2() {
+        let mut e = e057("activo");
+        e.version_hyprland = Some("0.57.2-6.ghostp0d3.fc45".into());
+        let v = valorar(&transmitiendo("window", firefox(true), e), &Matriz::incluida());
+        assert_eq!(v.nivel, Nivel::Advertencia);
+        assert_eq!(v.efecto_visual, "desconocido");
+        assert!(v.evidencia.is_none());
+    }
+
+    #[test]
     fn parche_desconocido_no_aplica_filas() {
         let o = transmitiendo("window", firefox(true), e057("desconocido"));
         let v = valorar(&o, &Matriz::incluida());
