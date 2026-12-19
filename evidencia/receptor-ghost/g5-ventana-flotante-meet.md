@@ -12,4 +12,6 @@ El usuario compartió la pantalla completa con Meet en Firefox y miró el result
 
   Tras quitar las formas del panel, desactivar el icono de los bordes mientras Ghost se ve y sustituir el arrastre de Hyprland por uno propio, el usuario confirmó que en el iPhone el cursor ya no cambia y que Ghost sigue sin verse.
 
-Observación manual sin grabación ni informe del recolector R-B. No acredita compatibilidad formal. Siguen sin probar el foco al hacer clic en el panel y el comportamiento con una aplicación a pantalla completa.
+Observación manual sin grabación ni informe del recolector R-B. No acredita compatibilidad formal.
+
+Sin transmisión, el usuario comprobó después que pulsar «Detalles» no quita el foco a la ventana en la que escribe y que Ghost sigue encima del navegador a pantalla completa.

@@ -26,4 +26,4 @@ Lo que cambia:
 - **Tamaño y posición.** La ventana fija su tamaño mínimo y máximo al del contenido: 360 px plegada y hasta 600 px de ancho con el chat. Ghost guarda la posición, el tema y la opacidad en `$XDG_CONFIG_HOME/ghost/ui.conf`, que es la configuración prevista en el ADR-0005, y devuelve la ventana dentro de la pantalla si queda fuera.
 - **Aspecto.** Fondo translúcido sin desenfoque y opacidad ajustable, con temas claro, oscuro y automático.
 
-La exclusión de la captura con la ventana flotante quedó probada en vivo ([G5](../../evidencia/receptor-ghost/g5-ventana-flotante-meet.md)). El foco al hacer clic en el panel y el comportamiento con una aplicación a pantalla completa siguen sin probar. La nota cambia la forma de la superficie, no la decisión de usar Qt y QML.
+La exclusión de la captura con la ventana flotante quedó probada en vivo ([G5](../../evidencia/receptor-ghost/g5-ventana-flotante-meet.md)). El usuario comprobó además que pulsar el panel no quita el foco a la ventana en la que escribe y que Ghost sigue encima de una aplicación a pantalla completa. La nota cambia la forma de la superficie, no la decisión de usar Qt y QML.
