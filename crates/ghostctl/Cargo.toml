@@ -1,0 +1,9 @@
+[package]
+name = "ghostctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Cliente de línea de órdenes de ghostd (atajos de Hyprland)"
+
+[dependencies]
+serde_json.workspace = true

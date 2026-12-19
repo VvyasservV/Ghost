@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "origen": "ADR-0004, aprobado el 2026-12-19; filas de la arquitectura 2.2",
+  "filas": [
+    {
+      "hyprland": "0.57.2-5.ghostp0d2",
+      "parche_captura": "activo",
+      "xdph": "1.5.0",
+      "app_id": "org.mozilla.firefox",
+      "version_app": "160",
+      "backend": "wayland",
+      "sesion": "real",
+      "modo": "window",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_sin_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "S1"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.57.2-5.ghostp0d2",
+      "parche_captura": "activo",
+      "xdph": "1.5.0",
+      "app_id": "org.mozilla.firefox",
+      "version_app": "160",
+      "backend": "wayland",
+      "sesion": "real",
+      "modo": "monitor",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_sin_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "P0d H4"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.57.2-5.ghostp0d2",
+      "parche_captura": "activo",
+      "xdph": "1.5.0",
+      "app_id": "us.zoom.Zoom",
+      "version_app": "7.2.5.6661",
+      "backend": "xwayland",
+      "sesion": "real",
+      "modo": "window",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_sin_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "S2"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.57.2-5.ghostp0d2",
+      "parche_captura": "activo",
+      "xdph": "1.5.0",
+      "app_id": "us.zoom.Zoom",
+      "version_app": "7.2.5.6661",
+      "backend": "xwayland",
+      "sesion": "real",
+      "modo": "monitor",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_sin_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "S3"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.57.2-5.ghostp0d2",
+      "parche_captura": "activo",
+      "xdph": "1.5.0",
+      "app_id": "com.discordapp.Discord",
+      "version_app": "1.0.172",
+      "backend": "wayland",
+      "sesion": "real",
+      "modo": "window",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_sin_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "S4"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.57.2-5.ghostp0d2",
+      "parche_captura": "activo",
+      "xdph": "1.5.0",
+      "app_id": "com.discordapp.Discord",
+      "version_app": "1.0.172",
+      "backend": "wayland",
+      "sesion": "real",
+      "modo": "monitor",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_sin_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "S5"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.56.2-4",
+      "parche_captura": "ausente",
+      "xdph": "1.4.1",
+      "app_id": "org.mozilla.firefox",
+      "version_app": "160",
+      "backend": "wayland",
+      "sesion": "real",
+      "modo": "window",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_sin_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "R1"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.56.2-4",
+      "parche_captura": "ausente",
+      "xdph": "1.4.1",
+      "app_id": "org.mozilla.firefox",
+      "version_app": "160",
+      "backend": "wayland",
+      "sesion": "real",
+      "modo": "monitor",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_con_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "R2"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.56.2-4",
+      "parche_captura": "ausente",
+      "xdph": "1.4.1",
+      "app_id": "us.zoom.Zoom",
+      "version_app": "7.2.5.6661",
+      "backend": "xwayland",
+      "sesion": "real",
+      "modo": "window",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_sin_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "R3"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.56.2-4",
+      "parche_captura": "ausente",
+      "xdph": "1.4.1",
+      "app_id": "us.zoom.Zoom",
+      "version_app": "7.2.5.6661",
+      "backend": "xwayland",
+      "sesion": "real",
+      "modo": "monitor",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_con_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "R4"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.56.2-4",
+      "parche_captura": "ausente",
+      "xdph": "1.4.1",
+      "app_id": "com.discordapp.Discord",
+      "version_app": "1.0.172",
+      "backend": "wayland",
+      "sesion": "real",
+      "modo": "window",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_sin_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "R5"
+      },
+      "prueba_repetida_rb": false
+    },
+    {
+      "hyprland": "0.56.2-4",
+      "parche_captura": "ausente",
+      "xdph": "1.4.1",
+      "app_id": "com.discordapp.Discord",
+      "version_app": "1.0.172",
+      "backend": "wayland",
+      "sesion": "real",
+      "modo": "monitor",
+      "ghost_visible": "no",
+      "efecto_visual": "omitido_con_hueco",
+      "evidencia": {
+        "grado": "receptor",
+        "fuente": "R6"
+      },
+      "prueba_repetida_rb": false
+    }
+  ]
+}

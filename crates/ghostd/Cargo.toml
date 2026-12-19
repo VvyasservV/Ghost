@@ -1,0 +1,13 @@
+[package]
+name = "ghostd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Núcleo de Ghost: Observer, Policy y estado de visibilidad (primer corte)"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+libc = "0.2"
+hmac = "0.12"
+sha2 = "0.10"
