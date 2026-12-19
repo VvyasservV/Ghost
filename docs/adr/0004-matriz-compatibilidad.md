@@ -2,7 +2,7 @@
 
 - Estado: **aprobada como decisión documental el 2026-12-19** (ver "Decisiones de la aprobación"). No autoriza implementar nada.
 - Fecha: 2026-12-17
-- Versión del borrador: undécima (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36, las pruebas de receptor R1–R6, P0d y las pruebas S1–S5, del 2026-12-17 al 2026-12-19). Tras la aprobación: R-B aprobada y R-A propuesta (ver "Revisiones tras la aprobación")
+- Versión del borrador: undécima (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36, las pruebas de receptor R1–R6, P0d y las pruebas S1–S5, del 2026-12-17 al 2026-12-19). Tras la aprobación: R-B y R-A aprobadas (ver "Revisiones tras la aprobación")
 - Relacionada: `docs/arquitectura-v0.2.md` (2.1 `Consumidor` y `entorno`, 2.2 `MatrizCompatibilidad`, 8, D16), ADR-0003 (D15a usa la evidencia de esta matriz), `docs/pruebas/P0a.md` (parte 3, preparada), `docs/pruebas/P0d.md` (parche para compartir el monitor sin hueco)
 
 ## Alcance
@@ -35,7 +35,7 @@ D16 decide qué hace falta para que una fila de la matriz se aplique a una trans
 | Dimensión | Clase | Papel | Cómo la conoce Ghost |
 | --- | --- | --- | --- |
 | Hyprland | Observable | Obligatoria | Versión y *release* del paquete (`rpm -q hyprland`). `hyprctl version` no basta: un binario parcheado da la misma versión y el mismo commit que el original |
-| Parche de captura (P0d) | Inferible | Obligatoria | `activo` si el paquete es un *release* `ghostp0d` y Ghost hereda `GHOST_NOSCREENSHARE_RERENDER=1` del compositor (Hyprland lo exporta con `hl.env` a los procesos que lanza); `ausente` si el paquete no es `ghostp0d` o la variable no está; `desconocido` si no se puede comprobar. Propuesta del 2026-12-19. **Revisión propuesta tras la aprobación:** la ausencia de la variable deja de dar `ausente` (ver "Revisiones tras la aprobación", R-A) |
+| Parche de captura (P0d) | Inferible | Obligatoria | Según R-A (aprobada el 2026-12-19): `activo` solo con una señal de la instancia observada que dé el valor efectivo del parche (consulta del parche v3; el v2 nunca da `activo`); `ausente` solo si el paquete no es un *release* `ghostp0d` y se comprobó que el binario en ejecución es el instalado; `desconocido` en todo lo demás. La variable heredada por Ghost ya no decide. Sustituye la regla aprobada con el ADR, que daba `activo` con el *release* y la variable |
 | XDPH | Observable | Obligatoria | Versión del paquete (`rpm -q`) |
 | Modo | Observable | Obligatoria | Evento `screencastv2` |
 | Aplicación | Observable | Obligatoria | Nivel `identificada` de D16c: conexión abierta por el portal, `app_id` del portal y proceso de la app con binario o sandbox coherentes con una ficha confirmada. Cualquier otro nivel cuenta como no disponible |
@@ -400,7 +400,7 @@ Revisiones surgidas de la revisión externa del resumen del periodo. Estado de c
 
 | Revisión | Estado |
 | --- | --- |
-| R-A: detección del parche | **Propuesta** (segunda versión). Mientras no se acepte, rige el texto aprobado de D16a |
+| R-A: detección del parche | **Aprobada como decisión documental** (2026-12-19, segunda versión). Sustituye la regla aprobada de D16a |
 | R-B: evidencia repetible para `compatible` al compartir el monitor | **Aprobada como decisión documental** (2026-12-19) |
 
 ### R-A: detección del parche
@@ -423,7 +423,7 @@ Revisiones surgidas de la revisión externa del resumen del periodo. Estado de c
 
 **El falso `activo` que la primera versión permitía.** El parche fija su valor la primera vez que se comparte un monitor. Si en ese momento la variable no estaba (valor guardado `false`), y después se añade con `hl.env` y se recarga la configuración, un `ghostd` lanzado desde ese momento hereda `1` aunque el compositor siga sin redibujar. Ninguna señal externa distingue ese caso: el valor efectivo del parche v2 no se puede leer desde fuera.
 
-**Regla propuesta (segunda versión):**
+**Regla aprobada (segunda versión):**
 
 | Valor | Cuándo |
 | --- | --- |
