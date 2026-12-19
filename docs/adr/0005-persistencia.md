@@ -1,8 +1,8 @@
 # ADR-0005: persistencia local (D10)
 
-- Estado: **propuesta.** No es una decisión aprobada ni autoriza implementar nada.
+- Estado: **aprobado como decisión documental** por el usuario el 2026-12-19, en su quinta versión. No autoriza implementar nada; las pruebas A38–A47 siguen sin ejecutar.
 - Fecha: 2026-12-19
-- Versión del borrador: cuarta. Incorpora las respuestas de la revisión externa a las seis preguntas del primer borrador, aclara el fallo del llavero y el borrado, y cierra el historial en memoria sin llavero y el reintento de borrado de la clave (ver "Cambios").
+- Versión: quinta. Incorpora las respuestas de la revisión externa a las seis preguntas del primer borrador, aclara el fallo del llavero y el borrado, cierra el historial en memoria sin llavero y el reintento de borrado de la clave, y marca por generación cuándo se eliminaron los archivos (ver "Cambios").
 - Relacionada: `docs/arquitectura-v0.2.md` (0, principio 6; 2.1; 2.5 "Registro"; 6; D10), ADR-0001 (procesos), ADR-0002 (claves en Secret Service, uso por evento `Fin`), ADR-0003 (configuración por niveles, D15f), `docs/GHOST_CONTEXT.md` (5.7 "Privacidad"; post-its, teleprompter, "Historial y contexto")
 
 ## Alcance
@@ -214,3 +214,5 @@ Cuarta versión (relevo de Codex, 2026-12-19):
 Quinta versión (relevo de Codex, 2026-12-19):
 
 - D10g: el registro marca por generación cuándo se eliminaron sus archivos. Desde esa marca, el reintento solo borra la clave y nunca toca `historial/`, que un historial nuevo puede reutilizar. Un historial nuevo exige la marca en todas las generaciones pendientes. A45(d) reabre el historial nuevo y lee una entrada; A45(e), interrupción antes de escribir la marca.
+
+Aprobación: el usuario aprueba la quinta versión como decisión documental el 2026-12-19. No autoriza implementar.
