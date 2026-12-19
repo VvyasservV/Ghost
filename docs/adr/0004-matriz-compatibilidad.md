@@ -2,7 +2,7 @@
 
 - Estado: **aprobada como decisión documental el 2026-12-19** (ver "Decisiones de la aprobación"). No autoriza implementar nada.
 - Fecha: 2026-12-17
-- Versión del borrador: undécima (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36, las pruebas de receptor R1–R6, P0d y las pruebas S1–S5, del 2026-12-17 al 2026-12-19). Tras la aprobación: R-B aprobada (ver "Revisiones tras la aprobación")
+- Versión del borrador: undécima (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36, las pruebas de receptor R1–R6, P0d y las pruebas S1–S5, del 2026-12-17 al 2026-12-19). Tras la aprobación: R-B aprobada y R-A propuesta (ver "Revisiones tras la aprobación")
 - Relacionada: `docs/arquitectura-v0.2.md` (2.1 `Consumidor` y `entorno`, 2.2 `MatrizCompatibilidad`, 8, D16), ADR-0003 (D15a usa la evidencia de esta matriz), `docs/pruebas/P0a.md` (parte 3, preparada), `docs/pruebas/P0d.md` (parche para compartir el monitor sin hueco)
 
 ## Alcance
@@ -35,7 +35,7 @@ D16 decide qué hace falta para que una fila de la matriz se aplique a una trans
 | Dimensión | Clase | Papel | Cómo la conoce Ghost |
 | --- | --- | --- | --- |
 | Hyprland | Observable | Obligatoria | Versión y *release* del paquete (`rpm -q hyprland`). `hyprctl version` no basta: un binario parcheado da la misma versión y el mismo commit que el original |
-| Parche de captura (P0d) | Inferible | Obligatoria | `activo` si el paquete es un *release* `ghostp0d` y Ghost hereda `GHOST_NOSCREENSHARE_RERENDER=1` del compositor (Hyprland lo exporta con `hl.env` a los procesos que lanza); `ausente` si el paquete no es `ghostp0d` o la variable no está; `desconocido` si no se puede comprobar. Propuesta del 2026-12-19 |
+| Parche de captura (P0d) | Inferible | Obligatoria | `activo` si el paquete es un *release* `ghostp0d` y Ghost hereda `GHOST_NOSCREENSHARE_RERENDER=1` del compositor (Hyprland lo exporta con `hl.env` a los procesos que lanza); `ausente` si el paquete no es `ghostp0d` o la variable no está; `desconocido` si no se puede comprobar. Propuesta del 2026-12-19. **Revisión propuesta tras la aprobación:** la ausencia de la variable deja de dar `ausente` (ver "Revisiones tras la aprobación", R-A) |
 | XDPH | Observable | Obligatoria | Versión del paquete (`rpm -q`) |
 | Modo | Observable | Obligatoria | Evento `screencastv2` |
 | Aplicación | Observable | Obligatoria | Nivel `identificada` de D16c: conexión abierta por el portal, `app_id` del portal y proceso de la app con binario o sandbox coherentes con una ficha confirmada. Cualquier otro nivel cuenta como no disponible |
@@ -328,7 +328,7 @@ Reversión al terminar: superficies cerradas, reglas desactivadas por nombre y c
 
 ### Orden entre el nodo del portal y el evento de Hyprland
 
-P0a y P0c solo habían visto el evento `screencastv2>>1` antes que el nodo del portal (20–400 ms). En R1–R6 apareció también el orden contrario:
+P0a y P0c habían visto casi siempre el evento `screencastv2>>1` antes que el nodo del portal (20–400 ms); P0c vio una vez el nodo 37 ms antes (`docs/pruebas/P0c.md`, hallazgo 3) y lo trató como un paso breve. En R1–R6 el orden contrario apareció con más frecuencia y con esperas más largas:
 
 | Celda | Orden | Diferencia aproximada |
 | --- | --- | --- |
@@ -400,7 +400,44 @@ Revisiones surgidas de la revisión externa del resumen del periodo. Estado de c
 
 | Revisión | Estado |
 | --- | --- |
+| R-A: detección del parche | **Propuesta** (segunda versión). Mientras no se acepte, rige el texto aprobado de D16a |
 | R-B: evidencia repetible para `compatible` al compartir el monitor | **Aprobada como decisión documental** (2026-12-19) |
+
+### R-A: detección del parche
+
+**Problema.** La regla aprobada de D16a da `ausente` si Ghost no hereda `GHOST_NOSCREENSHARE_RERENDER=1`. Pero la variable de Ghost no es la del compositor:
+
+- Si `ghostd` arranca como servicio de systemd de usuario, su entorno viene del gestor de systemd, no de Hyprland. Puede faltar la variable aunque el parche esté activo, o estar presente por configuración de systemd aunque el compositor tenga otro estado.
+- El parche v2 lee la variable **una sola vez**, la primera vez que se comparte un monitor, y guarda el resultado (`static const bool ENABLED`, `evidencia/P0d/ghost-p0d-v2.patch`). Si después cambia `hl.env` y se recarga la configuración, el compositor sigue con el valor del primer uso.
+- El paquete instalado puede no ser el binario en ejecución: si se actualiza o se revierte el RPM sin reiniciar la sesión, `rpm -q` describe el binario nuevo y el compositor sigue con el anterior.
+
+**Señales disponibles hoy, sin cambiar el sistema** (comprobado en solo lectura el 2026-12-19):
+
+| Señal | Qué demuestra | Límite |
+| --- | --- | --- |
+| *Release* del paquete (`rpm -q hyprland`) | Procedencia: si el binario instalado contiene el código del parche | No dice si es el binario en ejecución ni si está activado |
+| `/proc/<PID de Hyprland>/exe` | Si el archivo que ejecuta el compositor fue sustituido después de arrancar: el enlace termina en `(deleted)` | **No confirma la identidad.** Que no termine en `(deleted)` no demuestra que el binario en ejecución sea el del paquete instalado (pudo cambiarse por otras vías). Haría falta comparar el binario en ejecución con el instalado, por ejemplo el `st_dev`/`st_ino` de `/proc/PID/exe` con los de `/usr/bin/Hyprland` y la suma de verificación con la del RPM (`rpm -V`). Sin esa comprobación, la señal solo sirve para detectar una sustitución |
+| Variable en el entorno de Ghost | El valor que Hyprland exportó con `hl.env`, **solo si** Ghost desciende del proceso del compositor (lanzado con `exec-once` o desde un proceso que lanzó Hyprland) | No refleja el valor ya guardado por el parche si la configuración cambió después del primer uso |
+| `/proc/<PID de Hyprland>/environ` | Nada útil: muestra el entorno con que arrancó el proceso, sin los cambios de `hl.env` | Descartada |
+| `hyprctl eval` | Nada: ejecuta Lua en el compositor pero devuelve solo `ok`, sin el valor | Descartada (probado con `os.getenv`) |
+
+**El falso `activo` que la primera versión permitía.** El parche fija su valor la primera vez que se comparte un monitor. Si en ese momento la variable no estaba (valor guardado `false`), y después se añade con `hl.env` y se recarga la configuración, un `ghostd` lanzado desde ese momento hereda `1` aunque el compositor siga sin redibujar. Ninguna señal externa distingue ese caso: el valor efectivo del parche v2 no se puede leer desde fuera.
+
+**Regla propuesta (segunda versión):**
+
+| Valor | Cuándo |
+| --- | --- |
+| `activo` | **Solo con una señal de la instancia observada** que dé el valor efectivo del parche (la consulta de la versión 3, abajo). Con el parche v2 no se puede obtener: v2 nunca produce `activo` |
+| `ausente` | Desactivación comprobada: el paquete instalado no es un *release* `ghostp0d` **y** se comprobó que el binario en ejecución es el instalado (identidad de archivo y suma de verificación, no solo la ausencia de `(deleted)`) |
+| `desconocido` | Todo lo demás, incluido el parche v2 en cualquier estado: su valor efectivo es incierto |
+
+Consecuencia inmediata: con el parche v2, las filas de 0.57.2 `activo` (S1–S5, H4) siguen registradas pero ninguna se aplica, y la Policy da la valoración conservadora (sin fila aplicable). El auto-ocultado por defecto tampoco se activa por ellas. Para que esas filas sirvan, hace falta la versión 3 del parche.
+
+Consecuencia para la implementación: con la versión 3, que `ghostd` sea un servicio de systemd o un hijo del compositor deja de importar, porque la señal ya no depende de su entorno.
+
+**Señal fiable propuesta (requiere autorización, no está hecha):** que el propio compositor exponga su estado efectivo, el mismo valor que guardó el parche, en una consulta de la instancia observada, y que Ghost la repita al detectar `instancia_nueva`. Sería una versión 3 del parche (por ejemplo, una salida en `hyprctl` o un archivo en el directorio de la instancia en `$XDG_RUNTIME_DIR/hypr/`). Con ella: `activo` o `ausente` según lo que diga el compositor; `desconocido` si la consulta falla o no existe. El *release* del paquete queda como dato de procedencia.
+
+**La versión del paquete sigue siendo obligatoria.** Un parche v3 cambiaría el *release* del RPM, y la versión de Hyprland es una dimensión obligatoria de D16a que se toma del paquete. Un `activo` del compositor v3 no hace aplicables las filas registradas con `0.57.2-5.ghostp0d2`: harían falta filas nuevas para el paquete exacto, con la evidencia de R-B obtenida en ese paquete.
 
 ### R-B: evidencia repetible para `compatible` al compartir el monitor
 
