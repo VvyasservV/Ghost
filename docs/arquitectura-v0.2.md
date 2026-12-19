@@ -90,7 +90,7 @@ Todos los mensajes llevan `version` (entero; esta es la 1) y marcas `t_mono_ms` 
 
 **Cobertura (`capacidades()`).** Lista estática de lo que observa (`screencopy de Hyprland`, `portal de Hyprland`) y de lo que **no** puede observar (`KMS/DRM directo`, `cámara o hardware externo`, `otra máquina`, `apps que no usen Hyprland ni el portal`). La UI la muestra en la pantalla de privacidad; la política la usa para no afirmar de más.
 
-**Parámetros.** `gracia` = 2 s, `histéresis` = 1,5 s (provisionales, de P0c). La gracia es el plazo máximo para clasificar una sesión como "sin portal"; la confirmación llega antes en cuanto aparece el nodo (entre 20 y 400 ms en P0a y P0c).
+**Parámetros.** `gracia` = 2 s, `histéresis` = 1,5 s (provisionales, de P0c). La gracia es el plazo máximo para clasificar una sesión como "sin portal"; la confirmación llega antes en cuanto aparece el nodo (entre 20 y 400 ms en P0a y P0c). Revisión propuesta, sin aprobar ([ADR-0003](adr/0003-auto-ocultado.md), R-D15b): si el nodo llega antes que el evento (Discord, Zoom en `window`), la sesión nace confirmada con el evento 1.
 
 **Arranque, reinicio y reanudación.** Al arrancar, tras un reinicio del Observer y tras reanudar el equipo de una suspensión, el Observer publica `inicializando` con `confianza = nula` y no publica `sin_transmision` hasta reconciliar sus fuentes:
 
@@ -371,7 +371,7 @@ Una transmisión no espera a que Ghost la confirme. Por eso la política separa 
 | --- | --- | --- | --- |
 | 0. Selector abierto | Ventana `hyprland-share-picker` abierta (visto en P0c, prueba 4) | Que el usuario va a elegir qué compartir; no qué ni si lo hará | Nada (opción D17) |
 | 1. Detección provisional | Evento `screencastv2>>1` | Tipo y que hay una captura; no si es transmisión o `grim` | Nada visible |
-| 2. Confirmación | Aparece el nodo del portal: entre 20 y 400 ms después del evento (a veces antes) | Que es una captura por el portal | Indicador |
+| 2. Confirmación | Aparece el nodo del portal: entre 20 y 400 ms después del evento, o antes que el evento (hasta 1,5 s con Discord; ver R-D15b en ADR-0003, propuesta) | Que es una captura por el portal | Indicador |
 | 3. Clasificación sin portal | Vence la gracia (2 s) sin nodo | Que es screencopy sin portal; la sesión pasa a `fase = confirmada` si sigue activa | Indicador si sigue activa |
 
 Con el auto-ocultado activado, el usuario elige el momento (decisión D15):

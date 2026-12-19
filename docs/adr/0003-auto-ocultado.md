@@ -2,7 +2,7 @@
 
 - Estado: **aprobada como decisión documental** (por el usuario, el 2026-12-17, sobre la decimosexta versión). Aprueba D15a–D15f. No autoriza implementar nada ni da por validado el comportamiento en el equipo (ver "Pendiente de validación técnica").
 - Fecha: 2026-12-17
-- Versión: decimosexta (incorpora las quince revisiones del 2026-12-17)
+- Versión: decimosexta (incorpora las quince revisiones del 2026-12-17). Tras la aprobación se añade una revisión propuesta de D15b, R-D15b, sin aprobar (orden nodo-evento y apps con fila desde ADR-0004)
 - Relacionada: `docs/arquitectura-v0.2.md` (D2, D3, D4, D5, D12, D15, D17; secciones 2.1, 2.2, 2.3, 2.5 y 4.1), ADR-0001
 
 ## Alcance: qué controla y qué no
@@ -269,6 +269,88 @@ Son los criterios con los que se comprobará la implementación cuando se autori
 | Ajustes avanzados por perfil | Sí, con la precedencia de D15f y una instantánea por actividad |
 | Filas de screencopy (ajuste de redacción tras ADR-0004, 2026-12-17) | Las mediciones de `grim` y `wf-recorder` son documentación, no filas aplicables: el Observer no identifica la herramienta de una captura sin portal. Sin cambio de comportamiento: por defecto no oculta, y el ajuste avanzado actúa sin mirar la matriz |
 | Salida manual con un hueco de observación (antes: "cobertura incompleta") | "Reactivar el auto-ocultado", **aprobado como decisión de producto** (2026-12-17) con cinco condiciones: no cambia la cobertura, no confirma ausencia, no se salta D15a, se distingue de "Mostrar" y no sobrevive a estados indeterminados ni reinicios |
+
+## Revisión propuesta tras la aprobación: orden nodo-evento (R-D15b, 2026-12-19)
+
+Pendiente desde la aprobación de ADR-0004 (decisión 3). **No cambia lo aprobado** hasta que el usuario la acepte; mientras tanto, rige el texto de arriba. Cambia la definición de "confirmar" de la ruta por el portal, la cifra de exposición inicial y las menciones a apps sin fila. No cambia D15a, D15c, D15d, D15f ni las excepciones E1 y E2. Versión: tercera (incorpora dos revisiones externas del 2026-12-19).
+
+### Qué cambió en los datos
+
+- **El nodo del portal puede llegar antes que el evento de Hyprland.** P0c ya lo había visto una vez, con 37 ms (`docs/pruebas/P0c.md`, hallazgo 3), y lo trató como un paso breve por `portal_sin_actividad`. R1–R6 (0.56.2) y S1–S5 (0.57.2 parcheado) muestran que no es raro ni breve: Firefox, evento primero (2 a 200 ms); Zoom compartiendo ventana, nodo primero (70 ms, R3); Discord, nodo primero (1,2 a 1,5 s, R5 y R6, y de nuevo en S4 y S5). Mientras el nodo espera al evento, el Observer está en `portal_sin_actividad` (`indeterminado`).
+- **Zoom y Discord ya tienen filas** (ADR-0004): `window` sin hueco en los dos sistemas; `monitor` con hueco en 0.56.2 y sin hueco en 0.57.2 con el parche `activo`. La única app sin fila del entorno prioritario es Brave (`sin_ficha`).
+
+### Ninguna señal vincula un nodo con una sesión de Hyprland
+
+El evento `screencastv2` da el tipo y el nombre de lo capturado; el nodo del portal da el consumidor. Nada en ninguno de los dos identifica al otro. **Toda asociación entre un nodo y una sesión es temporal**: también la del orden evento primero que aprobó D15b ("aparece el nodo dentro de la gracia"). Por eso las reglas de abajo valen para los dos órdenes.
+
+Una pareja nodo-evento puede ser una transmisión o una coincidencia: un nodo preparado (Discord antes de empezar) y un `grim`, o un evento de screencopy y el nodo de una app que acaba de abrir el portal.
+
+### Estados de la asociación
+
+| `asociacion` | Cuándo | Qué hace la Policy |
+| --- | --- | --- |
+| `temporal` | En el instante de asociar hay un solo candidato de cada lado: un nodo sin sesión y una sesión sin nodo. Se evalúa en ese instante (con el evento 1 si el nodo esperaba; con el nodo si el evento iba primero) y no depende de lo que llegue después | Aplica la fila del consumidor de ese nodo, como en el D15b aprobado |
+| `incierta` | Al asociar hay más de un candidato en algún lado (dos nodos esperando, o dos sesiones sin nodo), o la pareja se rompe después por evidencia (ver "Pareja rota") | `nivel = indeterminado`, `efecto_visual = desconocido`, **no aplica ninguna fila**. Indicador "estado desconocido". Con "ocultar ante la duda", lo que D15a dice para `indeterminado` |
+
+Reglas:
+
+- **Una asociación `incierta` no vuelve a `temporal` durante la sesión afectada.** Que un candidato desaparezca no confirma el que queda: no hay señal que diga que el que se fue era el sobrante. El Observer conserva los consumidores de todos los candidatos (como pide D16e para los datos que no coinciden) y la fila sigue sin aplicarse hasta que la sesión termina.
+- **Un evento 1 posterior no cambia una asociación ya hecha.** Si llega con una sesión ya asociada, es una sesión nueva: sigue su propio camino (otro nodo, captura superpuesta o captura sin portal). Así se evita la contradicción de la versión anterior, que confirmaba con el evento y a la vez exigía que no llegara otro durante la gracia.
+- **Una pausa no rompe la asociación.** En 0.56.2, compartir una ventana alterna 0/1 con pausas de 100 a 400 ms (P0c, hallazgo 1). Un evento 0 seguido de un 1 dentro de la histéresis (1,5 s), con el nodo vivo, es la misma sesión y conserva su asociación.
+
+**Pareja rota.** Si la sesión termina (un evento 0 no seguido de un 1 dentro de la histéresis) antes de la gracia y el nodo sigue vivo sin otra sesión, el Observer la reclasifica como captura breve (nota `captura_superpuesta`): la asociación pasa a `incierta` para esa sesión, y el nodo vuelve a `portal_sin_actividad`, disponible para una asociación nueva. El evento real de la app crea después una sesión nueva, que se asocia según la tabla.
+
+Si con esa pareja ya hubo una ocultación confirmada (con "al confirmar" y una fila que oculte), rige D4: **la ocultación no se revierte sola** porque la captura fuera breve. Los 200 ms de `grim` describen la captura, no la duración de la ocultación. Con "restaurar al terminar", se restaura al terminar la actividad como siempre.
+
+### Qué informa el Observer mientras el nodo espera
+
+- `portal_sin_actividad`, con `confianza` según la salud de las fuentes, consumidores del nodo identificados como siempre (D16c), y **sin** tipo ni sesión.
+- La Policy lo valora `indeterminado`. Por defecto muestra el indicador "estado desconocido", como dice la arquitectura (sección 4, fila `portal_sin_actividad`), y no activa el auto-ocultado (D2). Con "ocultar ante la duda", se aplica lo que D15a ya dice para `indeterminado`; esta revisión no lo cambia.
+- No hay plazo: un nodo puede esperar indefinidamente (una app que preparó el portal y no empezó, o una transmisión pausada). Solo su desaparición o un evento cambian el estado.
+
+### Confirmación y órdenes
+
+| Orden | Qué publica el Observer | Cuándo pasa a `fase = confirmada` |
+| --- | --- | --- |
+| Evento primero | Evento 1 → sesión `provisional` | Al aparecer el nodo, dentro de la gracia (2 s), con la asociación que dé la tabla |
+| Nodo primero | Nodo sin sesión → `portal_sin_actividad` | Con el evento 1: la sesión nace confirmada, con la asociación que dé la tabla, en una sola observación, sin una `provisional` intermedia |
+| Evento sin nodo | Evento 1 → `provisional` | Al vencer la gracia, como captura sin portal si sigue activa. Sin cambios |
+| Nodo sin evento | `portal_sin_actividad` mientras exista el nodo | Nunca. Si el nodo desaparece sin evento, `sin_transmision` |
+
+Con el nodo primero, "al primer indicio" y "al confirmar" coinciden. Como el Observer publica una sola observación, la Policy evalúa una vez y emite como mucho una orden; si una implementación publicara igualmente una `provisional` y la confirmada casi a la vez, la regla de la arquitectura (2.2: no se emite una orden si hay una pendiente con la misma acción) evita la segunda. E1 no se aplica en este orden, porque el nodo ya existe cuando llega el evento.
+
+### Intervalo evento–confirmación
+
+Sustituye la cifra "20 a 400 ms" en D15a ("Cómo se presenta al usuario"), D15b ("Qué es confirmar") y la arquitectura (2.1 "Parámetros" y 4.1):
+
+| Orden | Intervalo evento–confirmación | Fuente |
+| --- | --- | --- |
+| Evento primero | De unos milisegundos a 400 ms | P0a, P0c, R1, R2 |
+| Nodo primero | 0 ms: la confirmación llega con el evento | P0c (37 ms), R3, R5, R6, S4, S5 |
+
+Este intervalo no es la exposición. La exposición empieza con el primer fotograma transmitido, que no se ha medido en ningún orden. **Inferido, no verificado:** que en el orden nodo primero no se transmiten fotogramas antes del evento de Hyprland. XDPH obtiene la imagen del compositor, así que en principio no hay fotogramas sin una sesión de captura en Hyprland, pero no se ha comprobado. Hasta medirlo (A55), el texto al usuario dice "en los primeros instantes", sin cifra para este orden.
+
+### Menciones a corregir si se acepta
+
+- D15a, "Consecuencia que conviene conocer": "hoy Brave, Zoom y Discord" pasa a "hoy Brave". Con el sistema migrado, compartir el monitor desde Zoom o Discord tiene filas `omitido_sin_hueco` (que, con la revisión R-A de ADR-0004, no se aplican mientras el parche sea `desconocido`); en 0.56.2, `omitido_con_hueco`.
+- E2, primer caso: "(Brave, Zoom, Discord)" pasa a "(hoy, Brave)".
+- A19: el ejemplo "hoy, Firefox 160 en 0.56.2" pasa a "hoy, Firefox, Zoom y Discord en 0.56.2", y "Con Brave, Zoom o Discord (sin fila en la matriz)" pasa a "Con Brave (sin fila)".
+- "Contexto", "Datos medidos": se añaden los nodos primero de R3, R5, R6, S4 y S5 junto al de 37 ms que ya figura.
+- Arquitectura, sección 4, fila "`monitor`, `region` sin fila aplicable": "hoy: Brave, Zoom, Discord" pasa a "hoy: Brave; `region` en general".
+- Arquitectura, 2.1: campo nuevo `asociacion` (`temporal`, `incierta`) por sesión, y su regla en la Policy (2.2).
+
+### Pruebas propuestas
+
+| # | Criterio |
+| --- | --- |
+| A48 | Registros sintéticos, orden evento primero (nodo a 20, 200 y 400 ms): la sesión pasa de `provisional` a `confirmada` con `asociacion = temporal`; con "al confirmar" y una valoración que oculta, una sola orden `ocultar` |
+| A49 | Orden nodo primero (nodo 37 ms, 70 ms, 1,2 s y 1,5 s antes del evento): mientras espera, `portal_sin_actividad` y ninguna orden por defecto; con el evento 1, una sola observación `confirmada`, `asociacion = temporal`, y una sola orden con "al confirmar" o "al primer indicio". Ninguna observación `provisional` para esa sesión |
+| A50 | Nodo sin evento durante 60 s: `portal_sin_actividad` todo el tiempo, sin órdenes por defecto; al desaparecer el nodo, `sin_transmision` |
+| A51 | Evento sin nodo: comportamiento de siempre (captura sin portal al vencer la gracia; E1 con "al primer indicio") |
+| A52 | Asociación: (a) dos nodos esperando y un evento 1: `incierta`, `nivel = indeterminado`, ninguna fila y ninguna orden por defecto; cuando un nodo desaparece, **sigue** `incierta` hasta que la sesión termina, con los consumidores de los dos candidatos; (b) evento primero con dos sesiones sin nodo y un nodo: igual; (c) un evento 1 que llega después de una asociación `temporal` no la cambia y abre su propia sesión; (d) nodo esperando y `grim`: asociación `temporal` en el evento, pareja rota al terminar antes de la gracia (`captura_superpuesta`, la sesión pasa a `incierta`, el nodo vuelve a esperar) y, con el evento real, sesión nueva `temporal`; (e) si en (d) hubo ocultación confirmada, sigue oculta después de la captura breve (D4); (f) sesión asociada con un 0 de 300 ms seguido de un 1 y el nodo vivo: misma sesión, asociación sin cambios, sin pareja rota |
+| A53 | En vivo, con Discord compartiendo `monitor`: el registro del Observer muestra el nodo antes del evento y una sola observación confirmada. Verifica el orden de las señales y la confirmación única, no el primer fotograma. Requiere autorización |
+| A54 | En vivo, **orden entre el evento y el estado `running`**: con Discord y con Firefox, instante del evento de Hyprland frente al instante en que el nodo del portal pasa a `running`, leído en solo lectura. El estado del nodo no es la entrega de un búfer: no mide el primer fotograma. Requiere autorización |
+| A55 | En vivo, **primer fotograma**: registrar el primer búfer con imagen válida que entrega el nodo del portal y la emisión del evento de Hyprland en el mismo reloj, o con relojes correlacionados y su error conocido. Solo con contenido sintético en pantalla y sin guardar la imagen (basta su marca de tiempo y que no esté vacía). El método exacto (consumidor de prueba o perfilador de PipeWire) se propone antes de ejecutarla. La grabación de R-B comprueba lo que vio el receptor, no este instante. Requiere autorización |
 
 ## Qué no demuestra esta aprobación
 
