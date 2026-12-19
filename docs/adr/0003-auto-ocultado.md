@@ -2,7 +2,7 @@
 
 - Estado: **aprobada como decisión documental** (por el usuario, el 2026-12-17, sobre la decimosexta versión). Aprueba D15a–D15f. No autoriza implementar nada ni da por validado el comportamiento en el equipo (ver "Pendiente de validación técnica").
 - Fecha: 2026-12-17
-- Versión: decimosexta (incorpora las quince revisiones del 2026-12-17). Tras la aprobación se añade una revisión propuesta de D15b, R-D15b, sin aprobar (orden nodo-evento y apps con fila desde ADR-0004)
+- Versión: decimosexta (incorpora las quince revisiones del 2026-12-17). Tras la aprobación se añade la revisión R-D15b de D15b (orden nodo-evento y apps con fila desde ADR-0004), aprobada como decisión documental el 2026-12-19 con la opción B
 - Relacionada: `docs/arquitectura-v0.2.md` (D2, D3, D4, D5, D12, D15, D17; secciones 2.1, 2.2, 2.3, 2.5 y 4.1), ADR-0001
 
 ## Alcance: qué controla y qué no
@@ -33,7 +33,7 @@ Decisiones que esta política respeta:
 | D5 | Pausar la IA es independiente del auto-ocultado |
 | D12 | Gracia (2 s) e histéresis (1,5 s) del Observer, provisionales |
 
-Datos medidos (P0a, P0c): el nodo del portal aparece entre 20 y 400 ms después del evento `screencastv2>>1` (una vez, 37 ms antes); `grim` produce eventos de 12 a 200 ms sin nodo; el selector de XDPH se puede observar como ventana `hyprland-share-picker`, y cancelarlo no deja otro rastro.
+Datos medidos (P0a, P0c, R1–R6, S1–S5): con Firefox, el nodo del portal aparece entre 2 y 400 ms después del evento `screencastv2>>1`; el nodo llega **antes** del evento en P0c (37 ms), con Zoom compartiendo ventana (70 ms, R3) y con Discord (1,2 a 1,5 s, R5, R6, S4 y S5) (R-D15b); `grim` produce eventos de 12 a 200 ms sin nodo; el selector de XDPH se puede observar como ventana `hyprland-share-picker`, y cancelarlo no deja otro rastro.
 
 ## Propuesta
 
@@ -43,7 +43,7 @@ Todo lo que sigue aplica solo si el usuario activó el auto-ocultado (D3).
 
 | Valoración | ¿Activa el auto-ocultado por defecto? |
 | --- | --- |
-| `efecto_visual = omitido_con_hueco` con evidencia `receptor` aplicable a esa combinación de transmisión por el portal (hoy: `monitor` con Firefox 160 en 0.56.2) | Sí |
+| `efecto_visual = omitido_con_hueco` con evidencia `receptor` aplicable a esa combinación de transmisión por el portal (hoy: `monitor` con Firefox, Zoom y Discord en 0.56.2) | Sí |
 | `captura_sin_portal` confirmada: el Observer la detecta y sigue activa al vencer la gracia. El Observer no puede saber qué herramienta de screencopy la hace, así que su valoración es siempre `desconocido`: la medición de `grim` de monitor de P0a (`captura_local`) es documentación, no una fila aplicable (ADR-0004) | **No** por defecto. **Sí** con el ajuste avanzado "ocultar también ante capturas persistentes sin portal detectables" (D15b) |
 | `efecto_visual = omitido_sin_hueco` con evidencia `receptor` (hoy: Firefox 160 + `window`) | No |
 | `efecto_visual = desconocido`, `nivel = indeterminado` u observación parcial | **No** (respeta D2). Solo con el ajuste avanzado "ocultar ante la duda" |
@@ -51,13 +51,13 @@ Todo lo que sigue aplica solo si el usuario activó el auto-ocultado (D3).
 
 "Ocultar en cualquier transmisión" se refiere a las transmisiones por el portal; las capturas sin portal solo se cubren con "ocultar también ante capturas persistentes sin portal detectables".
 
-Consecuencia que conviene conocer: compartir el monitor desde una app sin fila en la matriz (hoy Brave, Zoom y Discord) da `desconocido` y **no** oculta a Ghost por defecto, aunque probablemente deje hueco. Es el precio de no inventar evidencia.
+Consecuencia que conviene conocer: compartir el monitor desde una app sin fila en la matriz (hoy Brave) da `desconocido` y **no** oculta a Ghost por defecto, aunque probablemente deje hueco. Es el precio de no inventar evidencia. Con el sistema migrado, compartir el monitor desde Zoom o Discord tiene filas `omitido_sin_hueco`, que no se aplican mientras el parche sea `desconocido` (ADR-0004, R-A); en 0.56.2, `omitido_con_hueco`.
 
 **Cómo se presenta al usuario.** Al activar el auto-ocultado, la pantalla de configuración explica, sin pedir más decisiones:
 
 1. Ghost se oculta cuando hay evidencia aplicable de que la captura dejaría un hueco con su forma.
 2. Ante estados desconocidos o indeterminados no se oculta.
-3. Hay un margen de 20 a 400 ms, entre el inicio de una transmisión por el portal y su confirmación, en el que Ghost sigue visible (D15b). Las capturas sin portal (grabaciones locales por screencopy) no lo ocultan por defecto.
+3. En los primeros instantes de una transmisión por el portal, antes de confirmarla, Ghost sigue visible (D15b y R-D15b; el primer fotograma no se ha medido). Las capturas sin portal (grabaciones locales por screencopy) no lo ocultan por defecto.
 
 "Ocultar ante la duda", "ocultar en cualquier transmisión" y "ocultar también ante capturas persistentes sin portal detectables" **no** se preguntan en el primer uso. Son ajustes avanzados, desactivados por defecto, cada uno con el texto de sus consecuencias: más ocultaciones, incluidas algunas innecesarias; en el caso de "ocultar ante la duda", ocultarse también cuando una fuente del Observer falla; en el de las capturas sin portal, lo que dice D15b.
 
@@ -75,7 +75,7 @@ Consecuencia que conviene conocer: compartir el monitor desde una app sin fila e
 
 | Ruta de la captura | Cuándo se confirma | Margen con Ghost visible |
 | --- | --- | --- |
-| Por el portal | Aparece el nodo del portal | 20 a 400 ms (P0a, P0c) |
+| Por el portal | Aparece el nodo del portal, o llega el evento si el nodo ya esperaba (R-D15b) | Evento primero: de unos milisegundos a 400 ms; nodo primero: 0 ms (intervalo evento–confirmación, no la exposición) |
 | Sin portal (screencopy) | Vence la gracia (2 s) y la sesión sigue activa | La gracia completa, 2 s |
 
 Esta definición es técnica: dice cuándo el Observer sabe qué clase de captura es. **No** decide por sí sola que Ghost se oculte. Confirmar una captura persistente no es lo mismo que confirmar que Ghost se está transmitiendo a otras personas:
@@ -177,7 +177,7 @@ E1 nunca restaura una ocultación manual ni una automática confirmada. Si el us
 
 **Excepción E2 a D4: confirmación que no cumple D15a.** Con "al primer indicio", Ghost se oculta con el evento 1 de tipo `monitor`/`region`, antes de saber qué captura es. Si la sesión se confirma y su valoración **no** cumple D15a con los ajustes efectivos de la actividad (D15f), la ocultación provisional se revierte. Casos de hoy:
 
-- una transmisión por el portal desde una app sin fila en la matriz (Brave, Zoom, Discord): `desconocido`, que por defecto no activa el auto-ocultado;
+- una transmisión por el portal desde una app sin fila en la matriz (hoy, Brave): `desconocido`, que por defecto no activa el auto-ocultado;
 - una grabación larga sin portal, que por defecto no lo activa (D15b), salvo con el ajuste "ocultar también ante capturas persistentes sin portal detectables".
 
 Condiciones, todas necesarias:
@@ -245,7 +245,7 @@ Son los criterios con los que se comprobará la implementación cuando se autori
 
 | # | Criterio |
 | --- | --- |
-| A19 | Con D15a por defecto: compartir una ventana con evidencia `receptor` no oculta a Ghost; compartir el monitor oculta a Ghost **solo** si la combinación tiene una valoración `omitido_con_hueco` con evidencia aplicable (hoy, Firefox 160 en 0.56.2). Con Brave, Zoom o Discord (sin fila en la matriz), compartir el monitor no lo oculta salvo con "ocultar ante la duda", y la valoración sigue siendo `desconocido` con ese ajuste activado |
+| A19 | Con D15a por defecto: compartir una ventana con evidencia `receptor` no oculta a Ghost; compartir el monitor oculta a Ghost **solo** si la combinación tiene una valoración `omitido_con_hueco` con evidencia aplicable (hoy, Firefox, Zoom y Discord en 0.56.2). Con Brave (sin fila), compartir el monitor no lo oculta salvo con "ocultar ante la duda", y la valoración sigue siendo `desconocido` con ese ajuste activado |
 | A20 | Tras una anulación manual, ninguna sesión de la misma actividad vuelve a ocultar a Ghost: sesiones simultáneas (ventana + monitor), el fin de una mientras sigue la otra, una sesión en `pausada`, un paso por `indeterminado` y un reinicio del Observer (identificadores nuevos). Caso específico: reiniciar el Observer durante una transmisión por el portal; mientras está en `inicializando` la anulación no desaparece, y tras reconciliar recupera la transmisión por su nodo. Tras ese reinicio, aunque el Observer publique `sin_transmision` con `confianza = completa`, la anulación sigue porque hubo un hueco de observación durante la actividad, y solo termina con "Reactivar el auto-ocultado" o con el atajo de ocultar; un cambio de instancia de Hyprland no la levanta. Caso PipeWire: durante una actividad con anulación, PipeWire se desconecta con el socket2 conectado; en ese intervalo empieza y termina una captura por el portal; PipeWire reconecta y el nodo ya no existe. Aunque el Observer publique `sin_transmision` con las dos fuentes sanas, la anulación sigue, porque `pipewire_observado_desde` y con ella la continuidad conjunta son posteriores al inicio de la actividad. Sin hueco en ninguna fuente, cuando el Observer informa `sin_transmision` con `confianza = completa`, la actividad termina y una sesión nueva sí puede ocultarlo |
 | A21 | Con "restaurar al terminar" desactivado, una ocultación confirmada sigue tras `pausada`, `indeterminado` y `terminada`; una provisional se revierte por E1 o E2 cuando se cumplen sus condiciones; una manual nunca se revierte. Una superficie excluida de la lista del perfil nunca se oculta automáticamente |
 | A22 | Al primer indicio, con capturas breves (`grim` de monitor y de región, y otra herramienta de screencopy disponible): se miden `t_ocultar` (evento 1 → todas las superficies desmapeadas) y `t_restaurar` (vencimiento de la gracia sin nodo → todas las superficies de nuevo mapeadas y dibujadas). Objetivo provisional de `t_restaurar`: 300 ms, así que la ausencia total esperada es de unos 2,3 s desde el evento 1. La ventana activa no cambia y el selector de captura, si está abierto, no pierde el foco ni se cierra. `grim` no representa todas las capturas breves posibles |
@@ -270,9 +270,9 @@ Son los criterios con los que se comprobará la implementación cuando se autori
 | Filas de screencopy (ajuste de redacción tras ADR-0004, 2026-12-17) | Las mediciones de `grim` y `wf-recorder` son documentación, no filas aplicables: el Observer no identifica la herramienta de una captura sin portal. Sin cambio de comportamiento: por defecto no oculta, y el ajuste avanzado actúa sin mirar la matriz |
 | Salida manual con un hueco de observación (antes: "cobertura incompleta") | "Reactivar el auto-ocultado", **aprobado como decisión de producto** (2026-12-17) con cinco condiciones: no cambia la cobertura, no confirma ausencia, no se salta D15a, se distingue de "Mostrar" y no sobrevive a estados indeterminados ni reinicios |
 
-## Revisión propuesta tras la aprobación: orden nodo-evento (R-D15b, 2026-12-19)
+## Revisión tras la aprobación: orden nodo-evento (R-D15b, aprobada el 2026-12-19)
 
-Pendiente desde la aprobación de ADR-0004 (decisión 3). **No cambia lo aprobado** hasta que el usuario la acepte; mientras tanto, rige el texto de arriba. Cambia la definición de "confirmar" de la ruta por el portal, la cifra de exposición inicial y las menciones a apps sin fila. No cambia D15a, D15c, D15d, D15f ni las excepciones E1 y E2. Versión: cuarta (incorpora tres revisiones externas del 2026-12-19; la cuarta vuelve `incierta` la asociación ante un segundo evento 1 dentro de la gracia, añade A52(g) para el evento real tras un `grim` y registra la opción B: `temporal` no basta para `compatible`).
+Pendiente desde la aprobación de ADR-0004 (decisión 3). **Aprobada por el usuario como decisión documental el 2026-12-19**, con la opción B; prevalece sobre el texto de arriba donde difieran, y las menciones de la lista "Menciones corregidas" ya están aplicadas. No autoriza implementar; A48–A55 siguen sin ejecutar. Cambia la definición de "confirmar" de la ruta por el portal, la cifra de exposición inicial y las menciones a apps sin fila. No cambia D15a, D15c, D15d, D15f ni las excepciones E1 y E2. Versión: cuarta (incorpora tres revisiones externas del 2026-12-19; la cuarta vuelve `incierta` la asociación ante un segundo evento 1 dentro de la gracia, añade A52(g) para el evento real tras un `grim` y registra la opción B: `temporal` no basta para `compatible`).
 
 ### Qué cambió en los datos
 
@@ -342,7 +342,7 @@ Sustituye la cifra "20 a 400 ms" en D15a ("Cómo se presenta al usuario"), D15b 
 
 Este intervalo no es la exposición. La exposición empieza con el primer fotograma transmitido, que no se ha medido en ningún orden. **Inferido, no verificado:** que en el orden nodo primero no se transmiten fotogramas antes del evento de Hyprland. XDPH obtiene la imagen del compositor, así que en principio no hay fotogramas sin una sesión de captura en Hyprland, pero no se ha comprobado. Hasta medirlo (A55), el texto al usuario dice "en los primeros instantes", sin cifra para este orden.
 
-### Menciones a corregir si se acepta
+### Menciones corregidas al aprobarla
 
 - D15a, "Consecuencia que conviene conocer": "hoy Brave, Zoom y Discord" pasa a "hoy Brave". Con el sistema migrado, compartir el monitor desde Zoom o Discord tiene filas `omitido_sin_hueco` (que, con la revisión R-A de ADR-0004, no se aplican mientras el parche sea `desconocido`); en 0.56.2, `omitido_con_hueco`.
 - E2, primer caso: "(Brave, Zoom, Discord)" pasa a "(hoy, Brave)".
@@ -351,7 +351,7 @@ Este intervalo no es la exposición. La exposición empieza con el primer fotogr
 - Arquitectura, sección 4, fila "`monitor`, `region` sin fila aplicable": "hoy: Brave, Zoom, Discord" pasa a "hoy: Brave; `region` en general".
 - Arquitectura, 2.1: campo nuevo `asociacion` (`temporal`, `incierta`) por sesión, y su regla en la Policy (2.2). En 2.2, `temporal` sin señal de vínculo limita `nivel` a `advertencia`.
 
-### Pruebas propuestas
+### Pruebas propuestas (sin ejecutar)
 
 | # | Criterio |
 | --- | --- |
