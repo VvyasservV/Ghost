@@ -95,3 +95,4 @@ El retraso y los pocos fotogramas por segundo aparecen también al compartir una
 
 - `evidencia/P0d/resultados.txt`: L1–L4 y H1–H4, con lo que informó el usuario.
 - `evidencia/P0d/ghost-p0d.patch` y `ghost-p0d-v2.patch`.
+- `evidencia/P0d/ghost-p0d-v3.patch` (RPM 0.57.2-6.ghostp0d3, ADR-0006) y [`notas-v3.md`](../../evidencia/P0d/notas-v3.md): dos correcciones que el v3 añade fuera del ADR (sesiones de región en píxeles escalados y fin de las sesiones cuando su cliente se desconecta), y por qué el parche conserva un comentario que dice «v2».
