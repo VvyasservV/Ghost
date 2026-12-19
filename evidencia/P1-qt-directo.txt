@@ -1,0 +1,17 @@
+directo pantalla completa 2
+visible [(360, 73)] foco estable True
+detalles 258
+oculta [] foco estable True
+visible [(360, 258)] foco estable True
+oculta [] foco estable True
+visible [(360, 258)] foco estable True
+visible [(360, 73)] foco estable True
+relanzamiento visible OK
+oculta [] foco estable True
+oculta [] foco estable True
+visible [(360, 73)] foco estable True
+relanzamiento oculto OK
+oculta [] foco estable True
+visible [(360, 73)] foco estable True
+visible [(360, 73)] foco estable True
+reconexión con contador reiniciado OK

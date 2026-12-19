@@ -1,6 +1,6 @@
 // P1 variante C: Qt 6 / QML + layer-shell-qt (paquete de KDE).
 // Ejecución (requiere layer-shell-qt instalado):
-//   QT_WAYLAND_SHELL_INTEGRATION=layer-shell QML_XHR_ALLOW_FILE_READ=1 qml6 panel.qml
+//   QT_WAYLAND_SHELL_INTEGRATION=layer-shell QML_XHR_ALLOW_FILE_READ=1 qml-qt6 panel.qml
 // Control: ctl.txt junto a este archivo, con "clickthrough=0|1" y "teclado=0|1".
 // (QML puro no recibe señales Unix; en Ghost lo haría el núcleo por socket.)
 // Prototipo desechable: no es código de Ghost.
@@ -52,7 +52,7 @@ Window {
     }
 
     Timer {
-        interval: 200; running: true; repeat: true
+        interval: 500; running: true; repeat: true
         onTriggered: { reloj.text = Qt.formatTime(new Date(), "HH:mm:ss"); w.leerControl() }
     }
 }

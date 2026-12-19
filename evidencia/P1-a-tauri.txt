@@ -1,0 +1,6 @@
+2026-12-19 · Hyprland anidado, Fedora 45, Rust 1.100
+Tauri 2.12.7, gtk-layer-shell 0.8.2 con v0_6, gtk-layer-shell del sistema aislado 0.10.1.
+Compilación release completada. Se probaron win.show() y gtk_win.show_all().
+Con show_all(), Wayland registró get_layer_surface para ghost-p1-a, configure de 360 × 140 y ack_configure.
+El prototipo informó listo, pero hyprctl layers no mostró la capa en el plazo de 8 s de observación. La repetición con WEBKIT_DISABLE_DMABUF_RENDERER=1 tampoco produjo una capa visible.
+El entorno aislado no reproduce todos los servicios del escritorio. El resultado no demuestra incompatibilidad. Sin medición de rendimiento ni de interacción.

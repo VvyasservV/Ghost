@@ -1,0 +1,45 @@
+b pantalla completa 2
+capa ghost-p1-b 360 140 ms hasta consulta 269 foco True
+ventanas adicionales 0
+['Rss:              128516 kB', 'Pss:               73468 kB'] CPU % 0.17
+clic control 1 normal 0
+primer clic paso 0
+paso desplazado 2px 1
+fuera 1
+clic paso 1
+primer clic restaurado 1
+restaurado desplazado 2px 0
+fuera 1
+clic restaurado 0
+foco tras habilitar teclado True
+foco tras deshabilitar teclado True
+qs pantalla completa 2
+capa ghost-p1-qs 360 140 ms hasta consulta 269 foco False
+ventanas adicionales 1
+['Rss:              161532 kB', 'Pss:               71933 kB'] CPU % 0.27
+clic control 1 normal 0
+primer clic paso 0
+paso desplazado 2px 1
+fuera 1
+clic paso 1
+primer clic restaurado 1
+restaurado desplazado 2px 0
+fuera 1
+clic restaurado 0
+foco tras habilitar teclado False
+foco tras deshabilitar teclado False
+c pantalla completa 2
+capa ghost-p1-c 360 140 ms hasta consulta 175 foco True
+ventanas adicionales 0
+['Rss:              151024 kB', 'Pss:               88050 kB'] CPU % 0.3
+clic control 1 normal 0
+primer clic paso 0
+paso desplazado 2px 1
+fuera 1
+clic paso 1
+primer clic restaurado 1
+restaurado desplazado 2px 0
+fuera 1
+clic restaurado 0
+foco tras habilitar teclado True
+foco tras deshabilitar teclado True

@@ -75,16 +75,13 @@ fn construir(app: &gtk::Application) {
 
     let click_through = Rc::new(Cell::new(false));
     let w = win.clone();
-    glib::unix_signal_add_local(libc::SIGUSR1, move || {
+    glib_unix::unix_signal_add_local(libc::SIGUSR1, move || {
         let nuevo = !click_through.get();
         click_through.set(nuevo);
         if let Some(surface) = w.surface() {
-            let region = if nuevo {
-                gtk::cairo::Region::create()
-            } else {
-                gtk::cairo::Region::create_rectangle(&gtk::cairo::RectangleInt::new(0, 0, ANCHO, ALTO))
-            };
-            surface.set_input_region(&region);
+            let region = nuevo.then(gtk::cairo::Region::create);
+            surface.set_input_region(region.as_ref());
+            w.queue_draw();
         }
         eprintln!("[p1-b] click-through={nuevo}");
         glib::ControlFlow::Continue
@@ -92,7 +89,7 @@ fn construir(app: &gtk::Application) {
 
     let teclado = Rc::new(Cell::new(false));
     let w2 = win.clone();
-    glib::unix_signal_add_local(libc::SIGUSR2, move || {
+    glib_unix::unix_signal_add_local(libc::SIGUSR2, move || {
         let nuevo = !teclado.get();
         teclado.set(nuevo);
         w2.set_keyboard_mode(if nuevo { KeyboardMode::OnDemand } else { KeyboardMode::None });

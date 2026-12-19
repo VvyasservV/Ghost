@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use gtk_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use tauri::{WebviewUrl, WebviewWindowBuilder};
+use gtk::prelude::WidgetExt;
 
 fn main() {
     tauri::Builder::default()
@@ -31,7 +32,7 @@ fn main() {
             gtk_win.set_keyboard_mode(KeyboardMode::None);
             gtk_win.set_anchor(Edge::Top, true);
             gtk_win.set_layer_shell_margin(Edge::Top, 12);
-            win.show()?;
+            gtk_win.show_all();
             eprintln!("[p1-a] pid={} listo", std::process::id());
 
             let click_through = Rc::new(Cell::new(false));
