@@ -312,7 +312,7 @@ Incluso con un solo candidato de cada lado, la pareja puede ser un `grim` y un n
 - **`nivel = compatible` exige además una señal que vincule el nodo con la sesión**, y sigue sujeto a D16 y R-B. Sin ella, la Policy da como mucho `nivel = advertencia`.
 - El `efecto_visual` y `ghost_visible` de la fila siguen disponibles para D15a, así que el auto-ocultado puede usarlos. La observación indica que su origen es una asociación temporal, y el indicador lo muestra como estimado. Es una elección consciente: un `grim` que coincida con un nodo preparado puede ocultar a Ghost, y la ocultación se queda por D4 hasta que el usuario lo muestre.
 
-Descartada, la opción A: que `temporal` bastara para `compatible`. Hoy no se conoce ninguna señal de vínculo, así que, mientras no aparezca, ninguna transmisión por el portal llega a `compatible`; se registra como trabajo pendiente (candidatos a investigar: un identificador de sesión del portal visible en Hyprland, o el parche v3). [ADR-0006](0006-parche-v3.md) (en revisión) descarta el PID como señal de vínculo y deja pendiente una señal por flujo, que exigiría parchear xdph.
+Descartada, la opción A: que `temporal` bastara para `compatible`. Hoy no se conoce ninguna señal de vínculo, así que, mientras no aparezca, ninguna transmisión por el portal llega a `compatible`; se registra como trabajo pendiente (candidatos a investigar: un identificador de sesión del portal visible en Hyprland, o el parche v3). [ADR-0006](0006-parche-v3.md) (aprobado el 2026-12-19) descarta el PID como señal de vínculo y deja pendiente una señal por flujo, que exigiría parchear xdph.
 
 ### Qué informa el Observer mientras el nodo espera
 

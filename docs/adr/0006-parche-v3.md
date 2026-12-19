@@ -1,6 +1,6 @@
 # ADR-0006: parche v3 de Hyprland, consulta de captura
 
-- Estado: **propuesta**, pendiente de revisión. No autoriza compilar, instalar ni cambiar el sistema.
+- Estado: **aprobado como decisión documental** por el usuario el 2026-12-19, en su tercera versión. No autoriza escribir el parche, compilarlo, instalarlo ni cambiar el sistema; las pruebas A56–A62 siguen sin ejecutar.
 - Fecha: 2026-12-19
 - Versión: tercera. Incorpora dos revisiones externas del 2026-12-19: el valor del parche se fija con la primera carga exitosa de la configuración, la consulta no da títulos, y el vínculo por PID queda pendiente (ver "Cambios").
 - Relacionada: ADR-0004 (D16a, R-A "Señal fiable propuesta", R-B), ADR-0003 (R-D15b, "Qué permite una asociación `temporal`"), `docs/pruebas/P0d.md`, `docs/arquitectura-v0.2.md` (2.1 Observer, campo `asociacion`; 2.2 Policy).
@@ -116,9 +116,9 @@ Sin cambios. Mientras falte el vínculo por flujo, la asociación queda en `temp
 - La consulta no da títulos de ventana ni PID de clientes. Las sesiones se siguen por un identificador opaco de la instancia.
 - Lo que da (tipo, monitor y estado de cada sesión, y el valor del parche) ya se podía deducir de los eventos de `screencastv2`.
 
-## Decisiones (posturas de la revisión externa del 2026-12-19)
+## Decisiones (aprobadas el 2026-12-19)
 
-Pendientes de la aprobación del usuario.
+Las cuatro posturas de la revisión externa, aprobadas por el usuario con el ADR.
 
 1. **Forma de la consulta:** orden JSON de `hyprctl` que solo lee el valor; el compositor lo fija al completar la primera carga exitosa y devuelve `sin_fijar` hasta entonces.
 2. **Clasificación anticipada por PID:** no. Se mantiene la regla actual de D15.

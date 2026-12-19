@@ -7,7 +7,7 @@
 | [0003](0003-auto-ocultado.md) | Política de auto-ocultado local (D15) | Aprobada como decisión documental (pendiente de validación técnica) |
 | [0004](0004-matriz-compatibilidad.md) | Matriz de compatibilidad del entorno prioritario (D16) | Aprobada como decisión documental (2026-12-19) |
 | [0005](0005-persistencia.md) | Persistencia local (D10) | Aprobada como decisión documental (2026-12-19) |
-| [0006](0006-parche-v3.md) | Parche v3 de Hyprland: consulta del estado efectivo del parche | Propuesta |
+| [0006](0006-parche-v3.md) | Parche v3 de Hyprland: consulta del estado efectivo del parche | Aprobada como decisión documental (2026-12-19) |
 
 Pendientes de ADR, a la espera de pruebas: toolkit de UI (P1), exclusión de captura y versión de Hyprland (P0a/P0b), proveedor por función (P4).
 
