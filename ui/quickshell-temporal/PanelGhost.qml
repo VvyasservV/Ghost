@@ -1,0 +1,1 @@
+../qt/PanelGhost.qml

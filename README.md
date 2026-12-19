@@ -2,7 +2,17 @@
 
 Copiloto de escritorio para reuniones, presentaciones y tareas técnicas. Primera plataforma: Fedora + Hyprland (ASUS Zenbook 14).
 
-**Estado: fase de pruebas y arquitectura.** Ghost todavía no tiene implementación. La arquitectura v0.2 no está aprobada.
+**En desarrollo.** El núcleo de Rust observa las capturas, evalúa la evidencia y controla la visibilidad. El panel usa [Qt Quick y QML](ui/qt/README.md) según [D9](docs/adr/0007-interfaz-qt.md). Quickshell queda como alternativa de transición.
+
+## Abrir el panel
+
+Desde la raíz del proyecto, ejecuta `./ghost` en tu sesión de Hyprland. El primer arranque compila en modo de desarrollo y mantiene el núcleo en primer plano. Necesita Rust, Cargo con las dependencias disponibles en caché, el entorno Qt indicado arriba, hyprctl y pw-dump. Si ya está en marcha con la interfaz conectada, el comando pide mostrarla.
+
+- **Detalles** muestra la aplicación cuando está identificada, el tipo de captura, el efecto previsto, el parche y el autoocultado.
+- **Ocultar** retira el panel local. Para recuperarlo ejecuta `./ghost` en otra terminal desde esta carpeta, o `ghostctl alternar` desde un atajo de Hyprland.
+- **Reactivar** aparece cuando el núcleo permite volver a activar el autoocultado.
+
+La visibilidad local y la exclusión en la transmisión son independientes. El lanzador no cambia la configuración de Hyprland. El panel es una ventana flotante de clase `ghost-ui` y necesita una regla propia (flotante, fijada, sin foco inicial y `no_screen_share`), configurada por separado; ver la nota del [ADR-0007](docs/adr/0007-interfaz-qt.md). Un parche activo no garantiza que el receptor deje de ver el panel.
 
 ## Organización
 

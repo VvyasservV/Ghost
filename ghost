@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Inicia Ghost o muestra el panel si el núcleo ya está en marcha.
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+: "${XDG_RUNTIME_DIR:?Abre Ghost desde tu sesión gráfica}"
+export CARGO_TARGET_DIR="$PWD/target"
+bin="$CARGO_TARGET_DIR/debug"
+if [[ -S "$XDG_RUNTIME_DIR/ghost/ghostd.sock" && -x "$bin/ghostctl" ]] &&
+   "$bin/ghostctl" estado >/dev/null 2>&1; then
+    exec "$bin/ghostctl" mostrar
+fi
+cargo build --workspace --locked --offline --quiet
+case "${GHOST_UI:-qt}" in
+    qt)
+        ui/qt/compilar.sh
+        exec "$bin/ghostd" --ui "$PWD/ui/qt/ejecutar.sh"
+        ;;
+    quickshell) exec "$bin/ghostd" --ui qs -p "$PWD/ui/quickshell-temporal" ;;
+    *) echo "GHOST_UI debe ser qt o quickshell" >&2; exit 2 ;;
+esac

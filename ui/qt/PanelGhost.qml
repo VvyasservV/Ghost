@@ -1,0 +1,366 @@
+import QtQuick
+import QtCore
+
+// Ghost no cambia la forma del cursor: el cursor sale en lo que se comparte, y una manita
+// sobre un panel invisible para el receptor delataría que hay algo ahí.
+
+Rectangle {
+    id: panel
+    required property var estado
+    signal solicitar(string orden)
+    property bool abierto: false
+    property bool chat: false
+    property bool reducirMovimiento: true
+    property Component conversacion: null
+    // Ancho que pide el panel: 360 px plegado; con el chat abierto, lo que pida el texto,
+    // hasta 600 px. Más allá, el texto se parte y la ventana crece en alto.
+    readonly property real anchoDeseado: chat && cargaChat.item ? Math.round(Math.min(600, Math.max(360, cargaChat.item.anchoDeseado + 32))) : 360
+    readonly property bool pausado: !!estado && estado.privacidad === "pausada"
+    readonly property var obs: estado ? estado.observacion : null
+    readonly property var valor: estado ? estado.valoracion : null
+    readonly property string mensaje: valor ? valor.mensaje_id : ""
+    readonly property bool reposo: mensaje === "sin_transmision_observable"
+    readonly property string aviso: estado ? motivo(estado.visibilidad) : ""
+    readonly property bool reactivar: !!(estado && estado.reactivar_disponible)
+    // Tema: "auto" sigue el esquema de color del sistema; "claro" u "oscuro" lo fijan.
+    property string tema: "auto"
+    readonly property bool claro: tema === "claro" || (tema === "auto" && Qt.styleHints.colorScheme === Qt.ColorScheme.Light)
+    readonly property color tinta: claro ? "#1c1c1e" : "#f4f4f1"
+    readonly property color suave: claro ? "#3a3a3c" : "#d4d4cf"
+    readonly property color lila: claro ? "#1c1c1e" : "#ecece8"
+    readonly property color contorno: claro ? "#66ffffff" : "#59000000"
+    readonly property color avisoColor: claro ? "#8a6514" : "#e3cfa3"
+    // Superficies sobre el fondo: blanco en el tema oscuro, negro en el claro.
+    function capa(a) { return claro ? Qt.rgba(0, 0, 0, a) : Qt.rgba(1, 1, 1, a) }
+    // Tema y opacidad se conservan entre sesiones.
+    Settings {
+        category: "panel"
+        property alias tema: panel.tema
+        property alias opacidad: panel.opacidad
+    }
+    // Fondo translúcido: lo de debajo debe verse (GHOST_CONTEXT, Notch flotante).
+    property real opacidad: 0.32
+    signal mover(real dx, real dy)
+    signal colocar(string donde)
+    signal arrastreInicio()
+    // En la variante de ventana flotante, el compositor mueve la ventana.
+    property bool moverPorSistema: false
+    readonly property bool arrastrando: asa.pressed
+    implicitHeight: cuerpo.height + 28
+    radius: 18
+    color: claro ? Qt.rgba(0.97, 0.97, 0.96, opacidad) : Qt.rgba(0.06, 0.06, 0.07, opacidad)
+    border.color: capa(0.18)
+
+    function efecto() {
+        if (!valor) return "Sin datos"
+        const sufijo = valor.efecto_estimado ? " (estimado)" : ""
+        switch (valor.efecto_visual) {
+        case "omitido_sin_hueco": return "Sin Ghost ni hueco" + sufijo
+        case "omitido_con_hueco": return "Hueco negro" + sufijo
+        default: return "Sin verificar"
+        }
+    }
+    function nivelColor(n) {
+        switch (n) {
+        case "compatible": return claro ? "#3d7a4c" : "#8fb89a"
+        case "advertencia": return claro ? "#8a6514" : "#d1b47e"
+        case "pausada": return claro ? "#3d5f85" : "#9db3cc"
+        case "sin_transmision_detectada": return claro ? "#6b6b66" : "#a9a9a4"
+        default: return claro ? "#9b3d35" : "#cf8f88"   // indeterminado o sin datos
+        }
+    }
+
+    function texto(id) {
+        // Textos por mensaje_id (la Policy no redacta textos).
+        switch (id) {
+        case "sin_transmision_observable": return "Sin captura detectada"
+        case "transmision_sin_confirmar": return "Captura iniciada, sin confirmar"
+        case "captura_sin_portal": return "Captura sin portal"
+        case "transmision_sin_evidencia": return "Compartiendo · Sin verificar"
+        case "transmision_advertencia": return "Compartiendo · Efecto estimado"
+        case "transmision_compatible": return "Compartiendo · Con evidencia"
+        case "transmision_version_nueva": return "Compartiendo · Versión sin probar"
+        case "transmision_pausada": return "Transmisión en pausa"
+        default: return "Estado desconocido"
+        }
+    }
+
+    function hora(t) {
+        if (!t) return ""
+        const d = new Date(t * 1000)
+        return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2)
+    }
+
+    // "Motivo al volver a mostrarse" (ADR-0003). Solo mientras Ghost está visible.
+    function motivo(v) {
+        if (!v || !v.motivo) return ""
+        const h = hora(v.motivo_desde)
+        switch (v.motivo) {
+        case "restaurada_e1": return "Me oculté 2 s a las " + h + " por una captura breve sin portal."
+        case "restaurada_e2": return "Me oculté a las " + h + " al empezar una captura. Vuelvo: no hay pruebas de que deje mi hueco."
+        case "restaurada_e2_sin_portal": return "Me oculté a las " + h + " al empezar una captura. Vuelvo: es una grabación sin portal."
+        case "restaurada_al_terminar": return "Me oculté durante una captura y vuelvo porque terminó (" + h + ")."
+        default: return ""
+        }
+    }
+
+    function consumidor(o) {
+        if (!o || !o.consumidores || !o.consumidores.length) return ""
+        return o.consumidores.map(c => {
+            const app = ({"org.mozilla.firefox":"Firefox", "us.zoom.Zoom":"Zoom", "com.discordapp.Discord":"Discord"})[c.app_id_portal]
+            const nombre = app || c.nombre || c.app_id_portal || "Aplicación desconocida"
+            if (c.identificacion !== "identificada")
+                return nombre + " · Identidad sin confirmar"
+            const backend = ({"wayland":"Wayland", "xwayland":"XWayland"})[c.backend]
+            return nombre + (c.version_app ? " " + c.version_app : "") + (backend ? " · " + backend : "")
+        }).join("\n")
+    }
+
+    component Etiqueta: Text {
+        color: panel.suave
+        // Contorno tenue para leer sobre cualquier fondo.
+        style: Text.Outline
+        styleColor: panel.contorno
+        font.pixelSize: 13
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+    }
+
+    component Dato: Row {
+        property string titulo
+        property string valor
+        width: parent.width
+        spacing: 8
+        Etiqueta { width: 100; text: parent.titulo }
+        Etiqueta { width: parent.width - 108; text: parent.valor; color: panel.tinta; horizontalAlignment: Text.AlignRight }
+    }
+
+    component Boton: Rectangle {
+        property string titulo
+        signal pulsado()
+        width: rotulo.implicitWidth + 22
+        height: 32
+        radius: 10
+        activeFocusOnTab: true
+        border.color: activeFocus ? panel.lila : "transparent"
+        Keys.onSpacePressed: pulsado()
+        Keys.onReturnPressed: pulsado()
+        scale: raton.pressed ? 0.97 : 1
+        Behavior on scale { enabled: !panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        color: raton.pressed ? panel.capa(0.3) : raton.containsMouse ? panel.capa(0.2) : panel.capa(0.12)
+        Accessible.role: Accessible.Button
+        Accessible.name: titulo
+        Accessible.onPressAction: pulsado()
+        Etiqueta {
+            id: rotulo
+            anchors.centerIn: parent
+            text: parent.titulo
+            color: panel.lila
+            font.weight: Font.DemiBold
+        }
+        MouseArea {
+            id: raton
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: parent.pulsado()
+        }
+    }
+
+    Column {
+        id: cuerpo
+        x: 16; y: 14
+        width: panel.width - 32
+        spacing: 12
+        Item {
+            width: parent.width
+            height: Math.max(42, resumen.height)
+            // Arrastrar la cabecera mueve el panel adonde no desvíe la mirada.
+            // La capa se mueve con retraso: se aplica como mucho cada 40 ms, para no
+            // sumar dos veces el mismo desplazamiento mientras el compositor lo aplica.
+            MouseArea {
+                id: asa
+                anchors.fill: parent
+                property real px: 0
+                property real py: 0
+                property real dx: 0
+                property real dy: 0
+                onPressed: m => { px = m.x; py = m.y; dx = 0; dy = 0; panel.arrastreInicio() }
+                onPositionChanged: m => { if (pressed && !panel.moverPorSistema) { dx = m.x - px; dy = m.y - py } }
+                onReleased: aplicar()
+                function aplicar() {
+                    if (dx === 0 && dy === 0) return
+                    panel.mover(dx, dy)
+                    dx = 0; dy = 0
+                }
+                Timer { interval: 40; repeat: true; running: asa.pressed; onTriggered: asa.aplicar() }
+            }
+            Canvas {
+                id: icono
+                width: 30; height: 32
+                Connections { target: panel; function onClaroChanged() { icono.requestPaint() } }
+                anchors.verticalCenter: parent.verticalCenter
+                onPaint: {
+                    const c = getContext("2d")
+                    c.fillStyle = panel.claro ? "#2a2a2a" : "#ecece8"
+                    c.beginPath()
+                    c.moveTo(3,28); c.lineTo(3,14)
+                    c.bezierCurveTo(3,-2,27,-2,27,14)
+                    c.lineTo(27,28); c.lineTo(21,24); c.lineTo(15,29)
+                    c.lineTo(9,24); c.closePath(); c.fill()
+                    c.fillStyle = panel.claro ? "#f4f4f1" : "#1a1a1a"
+                    c.beginPath(); c.roundedRect(10,11,3,6,1.5,1.5); c.fill()
+                    c.beginPath(); c.roundedRect(18,11,3,6,1.5,1.5); c.fill()
+                }
+            }
+            Column {
+                id: resumen
+                x: 42
+                width: parent.width - acciones.width - 50
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 3
+                Etiqueta { text: "Ghost"; color: panel.tinta; font.pixelSize: 17; font.weight: Font.DemiBold }
+                Row {
+                    spacing: 7
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 7; height: 7; radius: 4
+                        color: panel.valor ? panel.nivelColor(panel.valor.nivel) : panel.suave
+                    }
+                    Etiqueta {
+                        width: resumen.width - 14
+                        text: panel.valor ? panel.texto(panel.mensaje) : "Iniciando…"
+                    }
+                }
+            }
+            Row {
+                id: acciones
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                Boton {
+                    visible: !!panel.conversacion
+                    titulo: panel.chat ? "Cerrar" : "Chat"
+                    onPulsado: { panel.abierto = false; panel.chat = !panel.chat }
+                }
+                Boton {
+                    titulo: panel.abierto ? "Menos" : "Detalles"
+                    onPulsado: { panel.chat = false; panel.abierto = !panel.abierto }
+                }
+            }
+        }
+        Etiqueta {
+            width: parent.width
+            visible: !panel.abierto && text.length > 0
+            text: panel.valor && !panel.reposo && panel.valor.efecto_visual !== "desconocido" ? panel.efecto() : ""
+        }
+        Etiqueta {
+            visible: text.length > 0
+            width: parent.width
+            color: panel.avisoColor
+            text: panel.aviso
+        }
+        Row {
+            visible: panel.reactivar
+            spacing: 10
+            Etiqueta { width: parent.width - 10 - activar.width; anchors.verticalCenter: parent.verticalCenter; text: "Autoocultado suspendido" }
+            width: parent.width
+            Boton { id: activar; titulo: "Reactivar"; onPulsado: panel.solicitar("reactivar") }
+        }
+        Etiqueta {
+            width: parent.width
+            visible: panel.pausado && !panel.chat
+            text: "Privacidad en pausa" + (panel.conversacion ? " · Abre Chat para reanudar" : "")
+            color: panel.avisoColor
+        }
+        Loader {
+            id: cargaChat
+            width: parent.width
+            active: !!panel.conversacion
+            visible: panel.chat
+            sourceComponent: panel.conversacion
+        }
+        Column {
+            width: parent.width
+            visible: panel.abierto
+            spacing: 10
+            Rectangle { width: parent.width; height: 1; color: panel.capa(0.15) }
+            Dato {
+                titulo: "Aplicación"
+                valor: panel.obs ? panel.consumidor(panel.obs) : ""
+                visible: valor.length > 0
+            }
+            Dato {
+                titulo: "Captura"
+                visible: !!(panel.obs && panel.obs.tipos.length)
+                valor: visible ? panel.obs.tipos.map(t => ({monitor:"Pantalla", window:"Ventana", region:"Región", workspace:"Escritorio"})[t] || t).join(", ") : ""
+            }
+            Dato {
+                titulo: "En destino"
+                visible: !panel.reposo
+                valor: panel.efecto()
+            }
+            Dato {
+                titulo: "Parche"
+                valor: panel.obs ? ({"activo":"Activo", "ausente":"Inactivo"})[panel.obs.entorno.parche_captura] || "Desconocido" : "Sin datos"
+            }
+            Row {
+                width: parent.width
+                spacing: 6
+                Etiqueta {
+                    width: parent.width - menos.width - mas.width - 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Fondo " + Math.round(panel.opacidad * 100) + " %"
+                }
+                Boton { id: menos; titulo: "−"; onPulsado: panel.opacidad = Math.max(0.1, Math.round((panel.opacidad - 0.1) * 10) / 10) }
+                Boton { id: mas; titulo: "+"; onPulsado: panel.opacidad = Math.min(0.9, Math.round((panel.opacidad + 0.1) * 10) / 10) }
+            }
+            Row {
+                visible: !panel.moverPorSistema
+                width: parent.width
+                spacing: 6
+                Etiqueta {
+                    width: parent.width - arriba.width - centro.width - esquina.width - 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Posición"
+                }
+                Boton { id: arriba; titulo: "Arriba"; onPulsado: panel.colocar("arriba") }
+                Boton { id: centro; titulo: "Centro"; onPulsado: panel.colocar("centro") }
+                Boton { id: esquina; titulo: "Esquina"; onPulsado: panel.colocar("esquina") }
+            }
+            Row {
+                width: parent.width
+                spacing: 6
+                Etiqueta {
+                    width: parent.width - temaBoton.width - 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Tema"
+                }
+                Boton {
+                    id: temaBoton
+                    titulo: ({auto: "Automático", oscuro: "Oscuro", claro: "Claro"})[panel.tema]
+                    onPulsado: panel.tema = ({auto: "oscuro", oscuro: "claro", claro: "auto"})[panel.tema]
+                }
+            }
+            Dato {
+                titulo: "Autoocultado"
+                valor: !panel.estado ? "Sin datos" : panel.estado.ajustes.activado ? "Activado" : "Desactivado"
+            }
+            Etiqueta {
+                width: parent.width
+                text: panel.reposo ? "Algunas capturas pueden pasar inadvertidas."
+                    : "Ocultar el panel solo cambia lo que ves en tu pantalla."
+            }
+            Row {
+                width: parent.width
+                spacing: 10
+                Etiqueta {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - ocultar.width - 10
+                    text: "Para volver, ejecuta ./ghost"
+                    font.pixelSize: 12
+                }
+                Boton { id: ocultar; titulo: "Ocultar"; onPulsado: panel.solicitar("ocultar") }
+            }
+        }
+    }
+}

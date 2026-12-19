@@ -270,7 +270,7 @@ Ghost puede estar excluido de la captura y seguir visible para el usuario (es el
 
 **Errores.** `UiNoResponde` (se relanza), `SuperficieNoMapeable` (se registra; las demás siguen).
 
-**Dependencias.** Toolkit pendiente de P1; layer-shell o reglas de Hyprland; atajos `bind` de Hyprland que llaman a `ghostctl`.
+**Dependencias.** Qt Quick y QML (ADR-0007): ventana flotante con reglas de Hyprland, o capa con layer-shell-qt; atajos `bind` de Hyprland que llaman a `ghostctl`.
 
 ### 2.4 AI / Context Engine
 
@@ -485,7 +485,7 @@ Hasta entonces, la matriz marca esas filas como `laboratorio` o `codigo`, y la p
 | D6 | Capturas breves sin portal | Solo registrar | De acuerdo. Tercera revisión: Aprobar provisionalmente | — |
 | D7 | Tercera señal por procesos de captura | No implementar | De acuerdo: no es universal y puede dar falsos positivos. Tercera revisión: Aprobar | — |
 | D8 | Versión de Hyprland | Matriz versionada; decidir tras probar 0.57 | Matriz versionada; no migrar todavía. Tercera revisión: Aprobar: no migrar todavía | Prueba en hardware |
-| D9 | Toolkit de UI | Pendiente | Pendiente de P1. Tercera revisión: Pendiente de P1 | P1 |
+| D9 | Toolkit de UI | Qt Quick y QML | Aprobada en [ADR-0007](adr/0007-interfaz-qt.md) | P1 |
 | D10 | Persistencia del registro de capturas | **Cambiada:** nada persistente por defecto; un modo de diagnóstico explícito, con propósito declarado (depurar o reunir evidencia para la matriz) y retención por definir | No aprobar 7 días sin definir qué aporta. Tercera revisión: Aprobar la no persistencia por defecto; el modo de diagnóstico, en otra decisión | **Aprobada como decisión documental el 2026-12-19** (ADR-0005, quinta versión). Desarrollo de toda la persistencia, incluido el modo de diagnóstico: [ADR-0005](adr/0005-persistencia.md). Sin implementar |
 | D11 | Latencia de `ocultar` | 100 ms | Objetivo provisional, no garantía. Tercera revisión: Aprobar como objetivo provisional | P1 |
 | D12 | Gracia e histéresis | Fijas, revisables. El Observer las publica en cada observación y la Policy no tiene copias propias (ADR-0003) | Mantener provisionales. Tercera revisión: Aprobar provisionalmente | Uso real |
