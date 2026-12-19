@@ -301,7 +301,7 @@ Contratos de proveedores: ADR-0002 (`Transcriber`, `Generador`). Lo que añade e
   - El Core nunca entrega un vencimiento a la Policy sin hacer antes la comparación de relojes de ese mismo instante.
   - El Core pasa a `decidir` el campo `ultima_reanudacion`: el instante (`CLOCK_BOOTTIME`) de la última reanudación detectada, o `desconocida` si no puede descartar una suspensión (punto 3).
   - La Policy solo ejecuta una restauración de E1 o de E2 si `ultima_reanudacion` es conocida y además (a) es anterior al `t_evento1` de la sesión, o (b) ha recibido después de ella una observación reconciliada que ya no muestra sesiones ni nodo del portal. En los dos casos se exige además la continuidad conjunta de las dos fuentes desde `t_evento1` (`observacion_continua_desde` anterior a `t_evento1`; ADR-0003, E1): si el socket2 o la conexión con PipeWire se cerraron durante la suspensión, E1 no se aplica. En cualquier otro caso, Ghost sigue oculto.
-- **Registro:** local, sin títulos, sin contenido de audio ni de pantalla. Persistencia según D10.
+- **Registro:** local, sin títulos, sin contenido de audio ni de pantalla. Persistencia según D10 (ADR-0005).
 
 ## 3. Flujo entre módulos
 
@@ -406,8 +406,8 @@ En `indeterminado`, por defecto Ghost **no** se oculta solo (ocultarse durante u
 | Capture Observer | Eventos `screencastv2` (incluido el título de la ventana compartida, solo en memoria y el tiempo justo para calcular el HMAC); nodos y enlaces de PipeWire (nombre, binario y `app_id` del portal del consumidor; su PID solo en memoria, para inferir versión y backend); si se aprueba D17, la clase de la ventana del selector | Nada en disco por sí mismo | Nada |
 | Capture Policy | `Observacion`, matriz, configuración | Nada | Nada |
 | UI Controller | Estado de visibilidad, valoraciones, texto de IA | Posiciones y tamaños de superficies (configuración) | Nada |
-| AI / Context Engine | Audio de sistema y micrófono mientras la privacidad esté activa; capturas de pantalla solo si el usuario las pide | Transcripciones e historial solo si el usuario lo activa | Audio, transcripción, contexto y capturas autorizadas al proveedor configurado. **Nunca** el estado de captura |
-| Ghost Core | Todo lo que enruta | Según D10: por defecto nada persistente sobre capturas | Nada |
+| AI / Context Engine | Audio de sistema y micrófono mientras la privacidad esté activa; capturas de pantalla solo si el usuario las pide | Historial solo si el usuario lo activa, por perfil y cifrado (ADR-0005, D10b, D10c); uso agregado sin contenido (D10f). Al pausar la privacidad descarta el contexto volátil (D10h). Nunca audio ni capturas | Audio, transcripción, contexto y capturas autorizadas al proveedor configurado. **Nunca** el estado de captura |
+| Ghost Core | Todo lo que enruta | Configuración, registro técnico sin contenido y, si el usuario lo activa, diagnóstico (ADR-0005, D10a, D10d, D10e). Nada persistente sobre capturas por defecto | Nada |
 
 El HMAC con clave por arranque sustituye al SHA-256 sin clave de P0c: con un hash sin clave, un título corto se podría adivinar probando títulos comunes. Sus límites están en "Identificadores de sesión" (2.1).
 
@@ -483,7 +483,7 @@ Hasta entonces, la matriz marca esas filas como `laboratorio` o `codigo`, y la p
 | D7 | Tercera señal por procesos de captura | No implementar | De acuerdo: no es universal y puede dar falsos positivos. Tercera revisión: Aprobar | — |
 | D8 | Versión de Hyprland | Matriz versionada; decidir tras probar 0.57 | Matriz versionada; no migrar todavía. Tercera revisión: Aprobar: no migrar todavía | Prueba en hardware |
 | D9 | Toolkit de UI | Pendiente | Pendiente de P1. Tercera revisión: Pendiente de P1 | P1 |
-| D10 | Persistencia del registro de capturas | **Cambiada:** nada persistente por defecto; un modo de diagnóstico explícito, con propósito declarado (depurar o reunir evidencia para la matriz) y retención por definir | No aprobar 7 días sin definir qué aporta. Tercera revisión: Aprobar la no persistencia por defecto; el modo de diagnóstico, en otra decisión | Revisión |
+| D10 | Persistencia del registro de capturas | **Cambiada:** nada persistente por defecto; un modo de diagnóstico explícito, con propósito declarado (depurar o reunir evidencia para la matriz) y retención por definir | No aprobar 7 días sin definir qué aporta. Tercera revisión: Aprobar la no persistencia por defecto; el modo de diagnóstico, en otra decisión | Revisión. Desarrollo de toda la persistencia, incluido el modo de diagnóstico: [ADR-0005](adr/0005-persistencia.md) (propuesta) |
 | D11 | Latencia de `ocultar` | 100 ms | Objetivo provisional, no garantía. Tercera revisión: Aprobar como objetivo provisional | P1 |
 | D12 | Gracia e histéresis | Fijas, revisables. El Observer las publica en cada observación y la Policy no tiene copias propias (ADR-0003) | Mantener provisionales. Tercera revisión: Aprobar provisionalmente | Uso real |
 | D13 | Cancelación de eco | Pendiente | Esperar P2c. Tercera revisión: Pendiente de P2c | P2c |
