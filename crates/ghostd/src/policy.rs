@@ -3,7 +3,7 @@
 //! el auto-ocultado está desactivado por defecto (D3) y queda para otro corte.
 
 use crate::maquina::{Asociacion, Estado, Fase};
-use crate::observer::{Confianza, Observacion};
+use crate::observer::{Confianza, Consumidor, Observacion};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -73,6 +73,9 @@ pub struct Valoracion {
     pub mensaje_id: &'static str,
     pub acciones_permitidas: Vec<&'static str>,
     pub motivo: String,
+    /// D16b, opción C: última versión probada de esta combinación. Es información para el
+    /// usuario, no evidencia: no entra en la valoración ni en D15a.
+    pub version_probada_anterior: Option<String>,
     pub observacion_ref: i64,
 }
 
@@ -88,37 +91,62 @@ fn base(o: &Observacion, nivel: Nivel, mensaje_id: &'static str, motivo: &str) -
         mensaje_id,
         acciones_permitidas: vec![],
         motivo: motivo.into(),
+        version_probada_anterior: None,
         observacion_ref: o.t_mono_ms,
     }
 }
 
-/// Busca la fila que coincide en todas las dimensiones de D16a. Cualquier dato
-/// `no_disponible` (aquí, `None`) impide aplicarla.
-fn buscar<'a>(o: &Observacion, m: &'a Matriz, modo: &str) -> Result<&'a Fila, &'static str> {
-    if o.consumidores.len() != 1 {
-        return Err("sin un único consumidor del portal");
+/// La versión observada coincide con la de la fila si es igual o si la fila fija solo la
+/// versión mayor (`160` frente a `160.0`). `160` nunca valida `161` (D16b, opción C).
+fn misma_version(observada: &str, fila: &str) -> bool {
+    observada == fila || observada.strip_prefix(fila).is_some_and(|r| r.starts_with('.'))
+}
+
+/// Versión y release del paquete de Hyprland sin la etiqueta de la distribución (`.fc45`).
+/// Las filas fijan el release exacto: `0.56.2-4` no vale para `0.56.2-40` ni para `0.56.2-4.1`.
+fn sin_etiqueta_dist(v: &str) -> &str {
+    match v.rsplit_once('.') {
+        Some((resto, dist)) if dist.len() > 2 && dist.starts_with("fc") && dist[2..].bytes().all(|b| b.is_ascii_digit()) => resto,
+        _ => v,
     }
-    let c = &o.consumidores[0];
+}
+
+/// Compara versiones por componentes numéricos.
+fn menor(a: &str, b: &str) -> bool {
+    let n = |x: &str| x.split('.').map(|c| c.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    n(a) < n(b)
+}
+
+enum Busqueda<'a> {
+    Fila(&'a Fila),
+    /// Sin fila; con el antecedente de opción C si lo hay: información, no evidencia.
+    SinFila(&'static str, Option<String>),
+}
+
+/// Busca la fila que coincide en todas las dimensiones de D16a para un consumidor. Cualquier
+/// dato `no_disponible` (aquí, `None`) impide aplicarla.
+fn buscar<'a>(o: &Observacion, c: &Consumidor, m: &'a Matriz, modo: &str) -> Busqueda<'a> {
     if c.identificacion != "identificada" {
-        return Err("aplicación no identificada (D16c)");
+        return Busqueda::SinFila("aplicación no identificada (D16c)", None);
     }
-    let (Some(app), Some(ver), Some(be)) = (&c.app_id_portal, &c.version_app, &c.backend) else {
-        return Err("versión o backend de la app no disponibles");
+    let Some(app) = &c.app_id_portal else { return Busqueda::SinFila("aplicación no identificada (D16c)", None) };
+    let (Some(ver), Some(be)) = (&c.version_app, &c.backend) else {
+        return Busqueda::SinFila(if c.version_app.is_none() { "app identificada, versión no disponible" } else { "app identificada, backend no disponible" }, None);
     };
     let e = &o.entorno;
     let (Some(h), Some(x)) = (&e.version_hyprland, &e.version_xdph) else {
-        return Err("versión de Hyprland o XDPH no disponible");
+        return Busqueda::SinFila("versión de Hyprland o XDPH no disponible", None);
     };
     if e.sesion == "desconocida" || e.parche_captura == "desconocido" {
-        return Err("sesión o parche de captura desconocidos (D16d, R-A)");
+        return Busqueda::SinFila("sesión o parche de captura desconocidos (D16d, R-A)", None);
     }
-    m.filas
-        .iter()
-        .find(|f| {
-            h.starts_with(&f.hyprland) && *x == f.xdph && e.parche_captura == f.parche_captura && *app == f.app_id
-                && *ver == f.version_app && *be == f.backend && e.sesion == f.sesion && modo == f.modo
-        })
-        .ok_or("sin fila para esta combinación")
+    let entorno = |f: &Fila| sin_etiqueta_dist(h) == f.hyprland && *x == f.xdph && e.parche_captura == f.parche_captura && e.sesion == f.sesion;
+    let misma_combinacion = |f: &Fila| entorno(f) && *app == f.app_id && *be == f.backend && modo == f.modo;
+    if let Some(f) = m.filas.iter().find(|f| misma_combinacion(f) && misma_version(ver, &f.version_app)) {
+        return Busqueda::Fila(f);
+    }
+    let antecedente = m.filas.iter().filter(|f| misma_combinacion(f) && menor(&f.version_app, ver)).map(|f| f.version_app.clone()).max_by(|a, b| if menor(a, b) { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater });
+    Busqueda::SinFila(if antecedente.is_some() { "versión nueva, sin probar" } else { "sin fila para esta combinación" }, antecedente)
 }
 
 pub fn valorar(o: &Observacion, m: &Matriz) -> Valoracion {
@@ -158,41 +186,72 @@ fn valorar_transmision(o: &Observacion, m: &Matriz) -> Valoracion {
         return base(o, Nivel::Advertencia, "transmision_sin_evidencia", "varias sesiones a la vez");
     }
     let modo = &o.tipos[0];
-    match buscar(o, m, modo) {
-        Err(motivo) => base(o, Nivel::Advertencia, "transmision_sin_evidencia", motivo),
-        Ok(f) => {
-            let mut v = base(o, Nivel::Compatible, "transmision_compatible", "fila aplicable");
-            v.ghost_visible = match f.ghost_visible.as_str() {
-                "no" => "no",
-                "si" => "si",
-                _ => "desconocido",
-            };
-            v.efecto_visual = f.efecto_visual.clone();
-            v.evidencia = Some(EvidenciaUsada { grado: f.evidencia.grado.clone(), fuente: f.evidencia.fuente.clone() });
-            let tope = |n: Nivel, motivo: &str, v: &mut Valoracion| {
-                if n < v.nivel {
-                    v.nivel = n;
-                    v.motivo = motivo.into();
-                    v.mensaje_id = "transmision_advertencia";
-                }
-            };
-            if f.evidencia.grado != "receptor" || o.confianza != Confianza::Completa || o.fase != Some(Fase::Confirmada) {
-                tope(Nivel::Advertencia, "sin evidencia receptor confirmada", &mut v);
+    if o.consumidores.is_empty() {
+        return base(o, Nivel::Advertencia, "transmision_sin_evidencia", "sin consumidor del portal");
+    }
+    // D16c: cada consumidor se valora por separado y se usa el resultado más desfavorable. Si
+    // alguno no tiene fila, la transmisión queda sin evidencia.
+    let mut peor: Option<Valoracion> = None;
+    for c in &o.consumidores {
+        let v = match buscar(o, c, m, modo) {
+            Busqueda::SinFila(motivo, antecedente) => {
+                let mut v = base(o, Nivel::Advertencia, if antecedente.is_some() { "transmision_version_nueva" } else { "transmision_sin_evidencia" }, motivo);
+                v.version_probada_anterior = antecedente;
+                return v;
             }
-            if f.modo == "monitor" && !f.prueba_repetida_rb {
-                tope(Nivel::Advertencia, "fila monitor sin la prueba repetida de R-B", &mut v);
-            }
-            if f.efecto_visual == "omitido_con_hueco" {
-                tope(Nivel::Advertencia, "el hueco negro delata que hay algo", &mut v);
-            }
-            if o.asociacion == Some(Asociacion::Temporal) {
-                // Opción B: no hay señal que vincule nodo y sesión.
-                v.efecto_estimado = true;
-                tope(Nivel::Advertencia, "asociación temporal sin señal de vínculo (R-D15b, opción B)", &mut v);
-            }
-            v
+            Busqueda::Fila(f) => valorar_fila(o, f),
+        };
+        let empeora = match &peor {
+            None => true,
+            Some(p) => v.nivel < p.nivel || (v.nivel == p.nivel && gravedad(&v.efecto_visual) > gravedad(&p.efecto_visual)),
+        };
+        if empeora {
+            peor = Some(v);
         }
     }
+    peor.expect("al menos un consumidor")
+}
+
+fn gravedad(efecto: &str) -> u8 {
+    match efecto {
+        "omitido_sin_hueco" => 0,
+        "omitido_con_hueco" => 1,
+        "visible" => 2,
+        _ => 3,
+    }
+}
+
+fn valorar_fila(o: &Observacion, f: &Fila) -> Valoracion {
+    let mut v = base(o, Nivel::Compatible, "transmision_compatible", "fila aplicable");
+    v.ghost_visible = match f.ghost_visible.as_str() {
+        "no" => "no",
+        "si" => "si",
+        _ => "desconocido",
+    };
+    v.efecto_visual = f.efecto_visual.clone();
+    v.evidencia = Some(EvidenciaUsada { grado: f.evidencia.grado.clone(), fuente: f.evidencia.fuente.clone() });
+    let tope = |n: Nivel, motivo: &str, v: &mut Valoracion| {
+        if n < v.nivel {
+            v.nivel = n;
+            v.motivo = motivo.into();
+            v.mensaje_id = "transmision_advertencia";
+        }
+    };
+    if f.evidencia.grado != "receptor" || o.confianza != Confianza::Completa || o.fase != Some(Fase::Confirmada) {
+        tope(Nivel::Advertencia, "sin evidencia receptor confirmada", &mut v);
+    }
+    if f.modo == "monitor" && !f.prueba_repetida_rb {
+        tope(Nivel::Advertencia, "fila monitor sin la prueba repetida de R-B", &mut v);
+    }
+    if f.efecto_visual == "omitido_con_hueco" {
+        tope(Nivel::Advertencia, "el hueco negro delata que hay algo", &mut v);
+    }
+    if o.asociacion == Some(Asociacion::Temporal) {
+        // Opción B: no hay señal que vincule nodo y sesión.
+        v.efecto_estimado = true;
+        tope(Nivel::Advertencia, "asociación temporal sin señal de vínculo (R-D15b, opción B)", &mut v);
+    }
+    v
 }
 
 #[cfg(test)]
@@ -206,9 +265,11 @@ mod tests {
             nombre: Some("Firefox".into()),
             binario: Some("firefox".into()),
             app_id_portal: Some("org.mozilla.firefox".into()),
-            version_app: Some("160".into()),
+            version_app: Some("160.0".into()),
             backend: Some("wayland".into()),
             identificacion: if identificada { "identificada" } else { "no_identificada" },
+            motivo: None,
+            detalle: vec![],
         }
     }
 
@@ -258,9 +319,55 @@ mod tests {
     #[test]
     fn version_distinta_no_hereda() {
         let mut c = firefox(true);
-        c.version_app = Some("161".into());
+        c.version_app = Some("161.0".into());
         let o = transmitiendo("window", c, e057("activo"));
-        assert!(valorar(&o, &Matriz::incluida()).evidencia.is_none());
+        let v = valorar(&o, &Matriz::incluida());
+        assert!(v.evidencia.is_none());
+        assert_eq!(v.efecto_visual, "desconocido");
+        // Opción C: el antecedente se informa, pero no es evidencia.
+        assert_eq!(v.mensaje_id, "transmision_version_nueva");
+        assert_eq!(v.version_probada_anterior.as_deref(), Some("160"));
+        assert_eq!(v.nivel, Nivel::Advertencia);
+    }
+
+    #[test]
+    fn release_de_hyprland_exacto() {
+        assert_eq!(sin_etiqueta_dist("0.57.2-5.ghostp0d2.fc45"), "0.57.2-5.ghostp0d2");
+        assert_eq!(sin_etiqueta_dist("0.56.2-4.fc45"), "0.56.2-4");
+        assert_eq!(sin_etiqueta_dist("0.56.2-4"), "0.56.2-4");
+        let e = |v: &str| Entorno { version_hyprland: Some(v.into()), version_xdph: Some("1.4.1".into()), parche_captura: "ausente", sesion: "real" };
+        let m = Matriz::incluida();
+        assert!(valorar(&transmitiendo("monitor", firefox(true), e("0.56.2-4.fc45")), &m).evidencia.is_some());
+        for otro in ["0.56.2-40.fc45", "0.56.2-4.1.fc45", "0.56.2-41"] {
+            assert!(valorar(&transmitiendo("monitor", firefox(true), e(otro)), &m).evidencia.is_none(), "{otro}");
+        }
+    }
+
+    #[test]
+    fn version_160_no_es_1600_ni_16() {
+        assert!(misma_version("160.0", "160"));
+        assert!(misma_version("160", "160"));
+        assert!(!misma_version("1600", "160"));
+        assert!(!misma_version("16.0", "160"));
+        assert!(!misma_version("161.0", "160"));
+    }
+
+    #[test]
+    fn un_consumidor_sin_identificar_degrada_la_transmision() {
+        let mut o = transmitiendo("window", firefox(true), e057("activo"));
+        o.consumidores.push(firefox(false));
+        let v = valorar(&o, &Matriz::incluida());
+        assert!(v.evidencia.is_none());
+        assert_eq!(v.efecto_visual, "desconocido");
+    }
+
+    #[test]
+    fn version_o_backend_no_disponibles() {
+        let mut c = firefox(true);
+        c.backend = None;
+        let v = valorar(&transmitiendo("window", c, e057("activo")), &Matriz::incluida());
+        assert_eq!(v.motivo, "app identificada, backend no disponible");
+        assert!(v.evidencia.is_none());
     }
 
     #[test]

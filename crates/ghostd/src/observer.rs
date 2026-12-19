@@ -31,12 +31,16 @@ pub struct Consumidor {
     pub nombre: Option<String>,
     pub binario: Option<String>,
     pub app_id_portal: Option<String>,
-    /// Inferidos en D16c; este corte no los calcula (`None` = `no_disponible`).
+    /// Inferidos con el proceso de la app (D16c). `None` = `no_disponible`; solo se rellenan
+    /// si la app está `identificada`.
     pub version_app: Option<String>,
     pub backend: Option<String>,
-    /// Este corte no implementa la identificación de D16c: siempre `no_identificada`, así que
-    /// ninguna fila de la matriz se aplica.
+    /// `identificada`, `parcial`, `contradictoria` o `no_identificada` (ADR-0004, D16c).
     pub identificacion: &'static str,
+    /// Por qué no está identificada (`origen_incoherente`, `sin_ficha_confirmada`...).
+    pub motivo: Option<&'static str>,
+    /// Notas de una app identificada: `version_no_disponible`, `backend_contradictorio`...
+    pub detalle: Vec<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

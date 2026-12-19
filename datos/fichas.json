@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "origen": "ADR-0004, D16c: fichas confirmadas por el usuario el 2026-12-17 tras A36",
+  "paquete_portal": "xdg-desktop-portal",
+  "fichas": [
+    { "app": "Firefox", "app_id": "org.mozilla.firefox", "tipo": "rpm", "paquete": "firefox", "confirmada": true },
+    { "app": "Zoom", "app_id": "us.zoom.Zoom", "tipo": "flatpak", "confirmada": true },
+    { "app": "Discord", "app_id": "com.discordapp.Discord", "tipo": "flatpak", "confirmada": true }
+  ],
+  "sin_ficha": "Brave: el portal no le asigna app_id (A36, prueba 2)"
+}

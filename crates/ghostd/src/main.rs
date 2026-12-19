@@ -1,9 +1,10 @@
-//! ghostd, primer corte: Ghost Core con Capture Observer, Capture Policy (valoración) y el
-//! estado de visibilidad manual. Sin IA, sin historial y sin auto-ocultado.
+//! ghostd: Ghost Core con Capture Observer, identificación de apps (D16c), Capture Policy
+//! (valoración) y el estado de visibilidad manual. Sin IA, sin historial y sin auto-ocultado.
 //!
 //! IPC: socket Unix `$XDG_RUNTIME_DIR/ghost/ghostd.sock`, una orden JSON por línea, versión 1.
 
 mod fuentes;
+mod identificacion;
 mod maquina;
 mod observer;
 mod policy;
@@ -41,6 +42,9 @@ struct Core {
     vis: Visibilidad,
     privacidad: &'static str,
     clientes: HashMap<u64, Cliente>,
+    identidades: identificacion::Identidades,
+    nodos_portal: std::collections::BTreeSet<u32>,
+    pedir_identidad: Sender<identificacion::ClientePw>,
 }
 
 fn clave_aleatoria() -> [u8; 32] {
@@ -219,6 +223,14 @@ fn main() {
         vis: Visibilidad { ultimo_id: 0, deseada: "visible", origen: "inicial", confirmada: "desconocida".into(), ultimo_id_confirmado: 0 },
         privacidad: "activa",
         clientes: HashMap::new(),
+        identidades: identificacion::Identidades::default(),
+        nodos_portal: Default::default(),
+        pedir_identidad: {
+            let (ptx, prx) = channel();
+            let t = tx.clone();
+            std::thread::spawn(move || fuentes::hilo_identificacion(prx, t));
+            ptx
+        },
     };
     core.observer.entorno = fuentes::leer_entorno();
     log(&format!("entorno: {}", serde_json::to_string(&core.observer.entorno).unwrap()));
@@ -254,9 +266,20 @@ fn main() {
                 let o = core.observer.salud_hyprland(t, s);
                 core.observaciones(o.into_iter().collect());
             }
-            Ev::Pw(nodos, cons) => {
-                let o = core.observer.nodos_portal(t, &nodos, cons);
+            Ev::Pw(nodos, clientes) => {
+                let (cons, pedir) = core.identidades.actualizar(clientes);
+                for c in pedir {
+                    let _ = core.pedir_identidad.send(c);
+                }
+                core.nodos_portal = nodos;
+                let o = core.observer.nodos_portal(t, &core.nodos_portal.clone(), cons);
                 core.observaciones(o);
+            }
+            Ev::Identidad(c, id) => {
+                if let Some(cons) = core.identidades.resultado(c, id) {
+                    let o = core.observer.nodos_portal(t, &core.nodos_portal.clone(), cons);
+                    core.observaciones(o);
+                }
             }
             Ev::PwSalud(s) => {
                 let o = core.observer.salud_pipewire(t, s);
