@@ -1,6 +1,7 @@
 //! ghostctl: cliente de ghostd para los atajos de Hyprland.
 //!
-//! Uso: ghostctl [--json] estado|ocultar|mostrar|reactivar|pausar-privacidad|reanudar-privacidad
+//! Uso: ghostctl [--json] estado|ocultar|mostrar|alternar|reactivar|pausar-privacidad|reanudar-privacidad
+//! `alternar` oculta Ghost si se ve y lo muestra si no (para un solo atajo de teclado).
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -15,11 +16,12 @@ fn main() -> ExitCode {
         Some("estado") | None => "estado",
         Some("ocultar") => "ocultar",
         Some("mostrar") => "mostrar",
+        Some("alternar") => "alternar",
         Some("reactivar") => "reactivar",
         Some("pausar-privacidad") => "pausar_privacidad",
         Some("reanudar-privacidad") => "reanudar_privacidad",
         Some(otra) => {
-            eprintln!("orden desconocida: {otra}\nuso: ghostctl [--json] estado|ocultar|mostrar|reactivar|pausar-privacidad|reanudar-privacidad");
+            eprintln!("orden desconocida: {otra}\nuso: ghostctl [--json] estado|ocultar|mostrar|alternar|reactivar|pausar-privacidad|reanudar-privacidad");
             return ExitCode::from(2);
         }
     };
@@ -28,24 +30,25 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let ruta = format!("{rt}/ghost/ghostd.sock");
-    let mut s = match UnixStream::connect(&ruta) {
-        Ok(s) => s,
+    let orden = if orden == "alternar" {
+        match pedir(&ruta, "estado") {
+            Ok(v) if v.pointer("/visibilidad/deseada").and_then(Value::as_str) == Some("visible") => "ocultar",
+            Ok(_) => "mostrar",
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::from(1);
+            }
+        }
+    } else {
+        orden
+    };
+    let (v, linea) = match pedir_linea(&ruta, orden) {
+        Ok(r) => r,
         Err(e) => {
-            eprintln!("ghostd no responde ({e})");
+            eprintln!("{e}");
             return ExitCode::from(1);
         }
     };
-    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
-    if writeln!(s, "{}", json!({"version": 1, "orden": orden})).is_err() {
-        eprintln!("no se pudo enviar la orden");
-        return ExitCode::from(1);
-    }
-    let mut linea = String::new();
-    if BufReader::new(&s).read_line(&mut linea).is_err() || linea.is_empty() {
-        eprintln!("ghostd no respondió");
-        return ExitCode::from(1);
-    }
-    let v: Value = serde_json::from_str(&linea).unwrap_or(Value::Null);
     if crudo {
         salida(&format!("{}\n", serde_json::to_string_pretty(&v).unwrap_or(linea)));
         return ExitCode::SUCCESS;
@@ -85,4 +88,19 @@ fn main() -> ExitCode {
 fn salida(texto: &str) {
     let mut o = std::io::stdout().lock();
     let _ = o.write_all(texto.as_bytes()).and_then(|_| o.flush());
+}
+
+fn pedir(ruta: &str, orden: &str) -> Result<Value, String> {
+    pedir_linea(ruta, orden).map(|(v, _)| v)
+}
+
+fn pedir_linea(ruta: &str, orden: &str) -> Result<(Value, String), String> {
+    let mut s = UnixStream::connect(ruta).map_err(|e| format!("ghostd no responde ({e})"))?;
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+    writeln!(s, "{}", json!({"version": 1, "orden": orden})).map_err(|_| "no se pudo enviar la orden".to_string())?;
+    let mut linea = String::new();
+    if BufReader::new(&s).read_line(&mut linea).is_err() || linea.is_empty() {
+        return Err("ghostd no respondió".into());
+    }
+    Ok((serde_json::from_str(&linea).unwrap_or(Value::Null), linea))
 }
