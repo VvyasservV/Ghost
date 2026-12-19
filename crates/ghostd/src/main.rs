@@ -1,15 +1,26 @@
-//! ghostd: Ghost Core con Capture Observer, identificación de apps (D16c), Capture Policy
-//! (valoración) y el estado de visibilidad manual. Sin IA, sin historial y sin auto-ocultado.
+//! ghostd, segundo corte: Ghost Core con Capture Observer, identificación de apps (D16c),
+//! Capture Policy (valoración y decisión de visibilidad de D15) y supervisión de ghost-ui.
+//! Sin IA ni historial.
 //!
 //! IPC: socket Unix `$XDG_RUNTIME_DIR/ghost/ghostd.sock`, una orden JSON por línea, versión 1.
+//!
+//! Uso: ghostd [--auto-ocultar] [--al-primer-indicio] [--ante-la-duda] [--cualquier-transmision]
+//!             [--sin-portal] [--restaurar-al-terminar] [--epsilon-us N] [--ui ORDEN ARGS...]
+//!
+//! El auto-ocultado está desactivado por defecto (D3). `--epsilon-us` es experimental: el
+//! umbral de suspensión está pendiente de medir (arquitectura 2.5) y, sin él, E1 y E2 nunca
+//! restauran. `--ui` debe ir al final: lo que le sigue es la orden que lanza ghost-ui.
 
+mod decision;
 mod fuentes;
 mod identificacion;
 mod maquina;
 mod observer;
 mod policy;
 mod reloj;
+mod supervisor;
 
+use decision::{Ajustes, Decision, Entrada, Manual, Momento, Real, Reanudacion, Salida};
 use fuentes::Ev;
 use observer::{Observacion, Observer, NO_OBSERVA, OBSERVA};
 use policy::{Matriz, Valoracion};
@@ -20,28 +31,51 @@ use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::Duration;
-
-/// Estado de visibilidad. Vive en ghostd (ADR-0001), así que sobrevive a un fallo de ghost-ui.
-struct Visibilidad {
-    ultimo_id: u64,
-    deseada: &'static str,
-    origen: &'static str,
-    confirmada: String,
-    ultimo_id_confirmado: u64,
-}
+use supervisor::Supervisor;
 
 struct Cliente {
     tx: Sender<String>,
     rol: Option<String>,
 }
 
+/// Detección de la reanudación por comparación de relojes (arquitectura 2.5).
+struct Relojes {
+    epsilon_us: Option<i64>,
+    anterior: Option<(i64, i64)>,
+    ultima_reanudacion: Option<i64>,
+}
+
+impl Relojes {
+    /// Se llama cada vez que el Core va a llamar a la Policy. Sin umbral medido el resultado
+    /// es `Desconocida`: no se puede descartar una suspensión.
+    fn muestra(&mut self) -> Reanudacion {
+        let (b, m) = reloj::muestra_us();
+        let Some(eps) = self.epsilon_us else {
+            self.anterior = Some((b, m));
+            return Reanudacion::Desconocida;
+        };
+        if let Some((b0, m0)) = self.anterior {
+            let delta = (b - b0) - (m - m0);
+            if delta > eps {
+                self.ultima_reanudacion = Some(b / 1000);
+                log(&format!("posible suspensión (Δ = {delta} µs)"));
+            }
+        }
+        self.anterior = Some((b, m));
+        Reanudacion::Conocida(self.ultima_reanudacion.unwrap_or(i64::MIN))
+    }
+}
+
 struct Core {
     observer: Observer,
     matriz: Matriz,
     valoracion: Option<Valoracion>,
-    vis: Visibilidad,
+    decision: Decision,
+    motivo_desde: Option<f64>,
+    relojes: Relojes,
     privacidad: &'static str,
     clientes: HashMap<u64, Cliente>,
+    ui: Supervisor,
     identidades: identificacion::Identidades,
     nodos_portal: std::collections::BTreeSet<u32>,
     pedir_identidad: Sender<identificacion::ClientePw>,
@@ -57,18 +91,35 @@ fn log(msg: &str) {
     eprintln!("ghostd: {msg}");
 }
 
+fn nombre(x: Value) -> String {
+    x.as_str().unwrap_or("?").to_string()
+}
+
 impl Core {
     fn estado(&self) -> Value {
+        let d = &self.decision;
         json!({
             "version": 1,
             "tipo": "estado",
             "visibilidad": {
-                "deseada": self.vis.deseada,
-                "confirmada": self.vis.confirmada,
-                "ultimo_id": self.vis.ultimo_id,
-                "ultimo_id_confirmado": self.vis.ultimo_id_confirmado,
-                "origen": self.vis.origen,
+                "deseada": d.deseada,
+                "confirmada": d.confirmada,
+                "ultimo_id": d.ultimo_id,
+                "ultimo_id_confirmado": d.ultimo_id_confirmado,
+                "origen": d.origen,
+                "motivo": d.motivo,
+                "motivo_desde": self.motivo_desde,
+                "fallo_visibilidad": d.fallo_visibilidad,
+                "orden_pendiente": d.pendiente,
                 "ui_conectada": self.clientes.values().any(|c| c.rol.as_deref() == Some("ui")),
+                "ui_supervisada": self.ui.activo(),
+            },
+            "actividad": d.actividad,
+            "reactivar_disponible": d.reactivar_disponible(),
+            "ajustes": d.ajustes,
+            "reanudacion": {
+                "epsilon_us": self.relojes.epsilon_us,
+                "ultima_mono_ms": self.relojes.ultima_reanudacion,
             },
             "privacidad": self.privacidad,
             "observacion": self.observer.ultima(),
@@ -92,8 +143,34 @@ impl Core {
         }
     }
 
-    fn orden_ui(&self) -> Value {
-        json!({"version": 1, "tipo": "orden", "id": self.vis.ultimo_id, "visibilidad": self.vis.deseada})
+    /// La orden vigente: la visibilidad deseada del último `id`.
+    fn orden_vigente(&self) -> Value {
+        json!({"version": 1, "tipo": "orden", "id": self.decision.ultimo_id, "visibilidad": self.decision.deseada})
+    }
+
+    fn decidir(&mut self, e: Entrada, t: i64) -> Salida {
+        let r = self.relojes.muestra();
+        let motivo = self.decision.motivo;
+        let s = self.decision.decidir(e, t, r);
+        if self.decision.motivo != motivo {
+            self.motivo_desde = Some(reloj::pared_s());
+        }
+        for ev in &s.eventos {
+            log(&format!("visibilidad: {ev}"));
+        }
+        for o in &s.ordenes {
+            let m = json!({"version": 1, "tipo": "orden", "id": o.id, "visibilidad": o.visibilidad});
+            self.difundir(Some("ui"), &m);
+        }
+        if s.recuperar_ui {
+            if self.ui.activo() {
+                log("ocultar falló dos veces: se termina y se relanza ghost-ui");
+                self.ui.recuperar();
+            } else {
+                log("ocultar falló dos veces y ghost-ui no está supervisada (falta --ui)");
+            }
+        }
+        s
     }
 
     fn observaciones(&mut self, obs: Vec<Observacion>) {
@@ -102,34 +179,42 @@ impl Core {
         }
         for o in &obs {
             let v = policy::valorar(o, &self.matriz);
-            let nombre = |x: Value| x.as_str().unwrap_or("?").to_string();
-            log(&format!("{} tipos={:?} nivel={} asociacion={} ({})", nombre(json!(o.estado)), o.tipos, nombre(json!(v.nivel)),
-                o.asociacion.map(|a| nombre(json!(a))).unwrap_or_else(|| "-".into()), o.causa));
+            let cons: Vec<String> = o
+                .consumidores
+                .iter()
+                .map(|c| format!("{}:{}", c.app_id_portal.as_deref().unwrap_or("-"), c.identificacion))
+                .collect();
+            log(&format!("{} tipos={:?} nivel={} asociacion={} consumidores={:?} ({})", nombre(json!(o.estado)), o.tipos, nombre(json!(v.nivel)),
+                o.asociacion.map(|a| nombre(json!(a))).unwrap_or_else(|| "-".into()), cons, o.causa));
+            self.decidir(Entrada::Observacion(o, &v), o.t_mono_ms);
             self.valoracion = Some(v);
         }
         let e = self.estado();
         self.difundir(None, &e);
     }
 
-    fn cambiar_visibilidad(&mut self, deseada: &'static str) {
-        self.vis.ultimo_id += 1;
-        self.vis.deseada = deseada;
-        self.vis.origen = "manual";
-        let o = self.orden_ui();
-        self.difundir(Some("ui"), &o);
-    }
-
-    fn orden(&mut self, id: u64, linea: &str) {
+    fn orden(&mut self, id: u64, linea: &str, t: i64) {
         let Ok(m) = serde_json::from_str::<Value>(linea) else {
             return self.enviar(id, &json!({"version": 1, "error": "json inválido"}));
         };
         if m.get("version").and_then(Value::as_u64) != Some(1) {
             return self.enviar(id, &json!({"version": 1, "error": "versión no soportada"}));
         }
-        match m.get("orden").and_then(Value::as_str).unwrap_or("") {
+        let orden = m.get("orden").and_then(Value::as_str).unwrap_or("").to_string();
+        let real = || Real::de_texto(m.get("visibilidad_real").and_then(Value::as_str).unwrap_or(""));
+        match orden.as_str() {
             "estado" => {}
-            "ocultar" => self.cambiar_visibilidad("oculta"),
-            "mostrar" => self.cambiar_visibilidad("visible"),
+            "ocultar" => {
+                self.decidir(Entrada::Manual(Manual::Ocultar), t);
+            }
+            "mostrar" => {
+                self.decidir(Entrada::Manual(Manual::Mostrar), t);
+            }
+            "reactivar" => {
+                if let Some(r) = self.decidir(Entrada::Manual(Manual::Reactivar), t).rechazo {
+                    return self.enviar(id, &json!({"version": 1, "error": r}));
+                }
+            }
             "pausar_privacidad" => self.privacidad = "pausada",
             "reanudar_privacidad" => self.privacidad = "activa",
             "suscribir" => {
@@ -139,24 +224,25 @@ impl Core {
                     c.rol = Some(rol);
                 }
                 if es_ui {
-                    // La UI reconstruye su estado desde el Core: la visibilidad del último id.
-                    let o = self.orden_ui();
+                    // La UI reconstruye su estado desde el Core: la orden vigente.
+                    self.ui.conectada();
+                    let o = self.orden_vigente();
                     self.enviar(id, &o);
                 }
             }
             "orden_completada" => {
                 let ultimo = m.get("ultimo_id_aplicado").and_then(Value::as_u64).unwrap_or(0);
-                if ultimo >= self.vis.ultimo_id_confirmado {
-                    self.vis.ultimo_id_confirmado = ultimo;
-                    self.vis.confirmada = m.get("visibilidad_real").and_then(Value::as_str).unwrap_or("desconocida").to_string();
-                }
-                // Una respuesta más antigua se ignora sin cambiar nada.
+                self.decidir(Entrada::Completada { ultimo_id_aplicado: ultimo, real: real() }, t);
+            }
+            "orden_fallida" => {
+                let oid = m.get("id").and_then(Value::as_u64).unwrap_or(0);
+                self.decidir(Entrada::Fallida { id: oid, real: real() }, t);
             }
             otra => return self.enviar(id, &json!({"version": 1, "error": format!("orden desconocida: {otra}")})),
         }
         let e = self.estado();
         self.enviar(id, &e);
-        if m.get("orden").and_then(Value::as_str) != Some("estado") {
+        if orden != "estado" {
             self.difundir(Some("ui"), &e);
             self.difundir(Some("monitor"), &e);
         }
@@ -210,7 +296,34 @@ fn servidor(tx: Sender<Ev>) -> std::io::Result<()> {
     Ok(())
 }
 
+fn argumentos() -> (Ajustes, Option<i64>, Vec<String>) {
+    let mut aj = Ajustes::default();
+    let mut eps = None;
+    let mut ui = vec![];
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--auto-ocultar" => aj.activado = true,
+            "--al-primer-indicio" => aj.momento = Momento::AlPrimerIndicio,
+            "--ante-la-duda" => aj.ante_la_duda = true,
+            "--cualquier-transmision" => aj.cualquier_transmision = true,
+            "--sin-portal" => aj.sin_portal = true,
+            "--restaurar-al-terminar" => aj.restaurar_al_terminar = true,
+            "--epsilon-us" => eps = args.next().and_then(|x| x.parse().ok()),
+            "--ui" => {
+                ui = args.by_ref().collect();
+            }
+            otro => {
+                eprintln!("argumento desconocido: {otro}");
+                std::process::exit(2);
+            }
+        }
+    }
+    (aj, eps, ui)
+}
+
 fn main() {
+    let (ajustes, epsilon_us, ui_cmd) = argumentos();
     let (tx, rx) = channel::<Ev>();
     if let Err(e) = servidor(tx.clone()) {
         log(&format!("no se pudo abrir el socket IPC: {e}"));
@@ -220,9 +333,12 @@ fn main() {
         observer: Observer::new(clave_aleatoria()),
         matriz: Matriz::incluida(),
         valoracion: None,
-        vis: Visibilidad { ultimo_id: 0, deseada: "visible", origen: "inicial", confirmada: "desconocida".into(), ultimo_id_confirmado: 0 },
+        decision: Decision::new(ajustes),
+        motivo_desde: None,
+        relojes: Relojes { epsilon_us, anterior: None, ultima_reanudacion: None },
         privacidad: "activa",
         clientes: HashMap::new(),
+        ui: Supervisor::new(ui_cmd, tx.clone()),
         identidades: identificacion::Identidades::default(),
         nodos_portal: Default::default(),
         pedir_identidad: {
@@ -234,6 +350,7 @@ fn main() {
     };
     core.observer.entorno = fuentes::leer_entorno();
     log(&format!("entorno: {}", serde_json::to_string(&core.observer.entorno).unwrap()));
+    log(&format!("ajustes: {}", serde_json::to_string(&core.decision.ajustes).unwrap()));
     log(&format!("escuchando en {}", ruta_ipc().display()));
     {
         let t = tx.clone();
@@ -241,14 +358,22 @@ fn main() {
         let t = tx.clone();
         std::thread::spawn(move || fuentes::hilo_pipewire(t));
     }
+    core.ui.lanzar();
     drop(tx);
     loop {
-        let espera = core.observer.proxima_revision().map(|t| Duration::from_millis((t - reloj::ahora_ms()).max(0) as u64)).unwrap_or(Duration::from_secs(3600));
+        let proximo = [core.observer.proxima_revision(), core.decision.proximo()].into_iter().flatten().min();
+        let espera = proximo.map(|t| Duration::from_millis((t - reloj::ahora_ms()).max(0) as u64)).unwrap_or(Duration::from_secs(3600));
         let ev = match rx.recv_timeout(espera) {
             Ok(ev) => ev,
             Err(RecvTimeoutError::Timeout) => {
-                let o = core.observer.tick(reloj::ahora_ms());
+                let t = reloj::ahora_ms();
+                let o = core.observer.tick(t);
                 core.observaciones(o);
+                if core.decision.proximo().is_some_and(|v| v <= t) {
+                    core.decidir(Entrada::Vencimiento, t);
+                    let e = core.estado();
+                    core.difundir(None, &e);
+                }
                 continue;
             }
             Err(RecvTimeoutError::Disconnected) => break,
@@ -288,15 +413,17 @@ fn main() {
             Ev::ClienteNuevo(id, ctx) => {
                 core.clientes.insert(id, Cliente { tx: ctx, rol: None });
             }
-            Ev::Cliente(id, l) => core.orden(id, &l),
+            Ev::Cliente(id, l) => core.orden(id, &l, t),
             Ev::ClienteFuera(id) => {
                 let era_ui = core.clientes.remove(&id).and_then(|c| c.rol).as_deref() == Some("ui");
                 if era_ui && !core.clientes.values().any(|c| c.rol.as_deref() == Some("ui")) {
-                    core.vis.confirmada = "desconocida".into();
+                    core.decidir(Entrada::UiPerdida, t);
                     let e = core.estado();
                     core.difundir(None, &e);
                 }
             }
+            Ev::UiTerminada(gen) => core.ui.terminada(gen),
+            Ev::UiRelanzar(gen) => core.ui.relanzar(gen),
         }
     }
 }

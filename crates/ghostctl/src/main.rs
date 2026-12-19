@@ -1,6 +1,6 @@
 //! ghostctl: cliente de ghostd para los atajos de Hyprland.
 //!
-//! Uso: ghostctl [--json] estado|ocultar|mostrar|pausar-privacidad|reanudar-privacidad
+//! Uso: ghostctl [--json] estado|ocultar|mostrar|reactivar|pausar-privacidad|reanudar-privacidad
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -15,10 +15,11 @@ fn main() -> ExitCode {
         Some("estado") | None => "estado",
         Some("ocultar") => "ocultar",
         Some("mostrar") => "mostrar",
+        Some("reactivar") => "reactivar",
         Some("pausar-privacidad") => "pausar_privacidad",
         Some("reanudar-privacidad") => "reanudar_privacidad",
         Some(otra) => {
-            eprintln!("orden desconocida: {otra}\nuso: ghostctl [--json] estado|ocultar|mostrar|pausar-privacidad|reanudar-privacidad");
+            eprintln!("orden desconocida: {otra}\nuso: ghostctl [--json] estado|ocultar|mostrar|reactivar|pausar-privacidad|reanudar-privacidad");
             return ExitCode::from(2);
         }
     };
@@ -46,17 +47,42 @@ fn main() -> ExitCode {
     }
     let v: Value = serde_json::from_str(&linea).unwrap_or(Value::Null);
     if crudo {
-        println!("{}", serde_json::to_string_pretty(&v).unwrap_or(linea));
+        salida(&format!("{}\n", serde_json::to_string_pretty(&v).unwrap_or(linea)));
         return ExitCode::SUCCESS;
     }
     if let Some(e) = v.get("error") {
         eprintln!("error: {e}");
         return ExitCode::from(1);
     }
+    let mut out = String::new();
+    macro_rules! linea {
+        ($($t:tt)*) => {{
+            out.push_str(&format!($($t)*));
+            out.push('\n');
+        }};
+    }
     let g = |p: &str| v.pointer(p).map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).unwrap_or_else(|| "-".into());
-    println!("visibilidad: {} (confirmada: {}, ui: {})", g("/visibilidad/deseada"), g("/visibilidad/confirmada"), g("/visibilidad/ui_conectada"));
-    println!("privacidad:  {}", g("/privacidad"));
-    println!("captura:     {} {} (confianza {})", g("/observacion/estado"), g("/observacion/tipos"), g("/observacion/confianza"));
-    println!("valoración:  {}; efecto en la captura: {} ({})", g("/valoracion/nivel"), g("/valoracion/efecto_visual"), g("/valoracion/motivo"));
+    linea!("visibilidad: {} (confirmada: {}, origen: {}, motivo: {}, ui: {})", g("/visibilidad/deseada"), g("/visibilidad/confirmada"),
+        g("/visibilidad/origen"), g("/visibilidad/motivo"), g("/visibilidad/ui_conectada"));
+    if v.pointer("/actividad").is_some_and(|a| !a.is_null()) {
+        linea!("actividad:   anulación {}, hueco {}, reactivar disponible: {}", g("/actividad/anulacion"), g("/actividad/hueco"), g("/reactivar_disponible"));
+    }
+    linea!("privacidad:  {}", g("/privacidad"));
+    linea!("captura:     {} {} (confianza {})", g("/observacion/estado"), g("/observacion/tipos"), g("/observacion/confianza"));
+    if let Some(cs) = v.pointer("/observacion/consumidores").and_then(Value::as_array).filter(|c| !c.is_empty()) {
+        for c in cs {
+            let f = |k: &str| c.get(k).map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).unwrap_or_default();
+            linea!("consumidor:  {} {} (versión {}, backend {}{})", f("app_id_portal"), f("identificacion"), f("version_app"), f("backend"),
+                if f("motivo") == "null" { String::new() } else { format!(", {}", f("motivo")) });
+        }
+    }
+    linea!("valoración:  {}; efecto en la captura: {} ({})", g("/valoracion/nivel"), g("/valoracion/efecto_visual"), g("/valoracion/motivo"));
+    salida(&out);
     ExitCode::SUCCESS
+}
+
+/// Escribe sin entrar en pánico si la salida se cerró (por ejemplo, `ghostctl | head -1`).
+fn salida(texto: &str) {
+    let mut o = std::io::stdout().lock();
+    let _ = o.write_all(texto.as_bytes()).and_then(|_| o.flush());
 }

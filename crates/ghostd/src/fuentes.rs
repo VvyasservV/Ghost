@@ -26,6 +26,8 @@ pub enum Ev {
     ClienteNuevo(u64, Sender<String>),
     Cliente(u64, String),
     ClienteFuera(u64),
+    UiTerminada(u64),
+    UiRelanzar(u64),
 }
 
 fn espera(intento: u32) -> Duration {

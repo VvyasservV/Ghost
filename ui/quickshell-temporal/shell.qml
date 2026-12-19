@@ -1,7 +1,10 @@
-// ghost-ui temporal (primer corte). Quickshell no es el toolkit de producto: D9 sigue
-// pendiente de P1. Esta UI solo dibuja lo que le dice ghostd y ejecuta sus órdenes.
+// ghost-ui temporal. Quickshell no es el toolkit de producto: D9 sigue pendiente de P1.
+// Esta UI solo dibuja lo que le dice ghostd y ejecuta sus órdenes.
 //
-// Ejecución: qs -p ui/quickshell-temporal
+// Ejecución: qs -p ui/quickshell-temporal, o la lanza ghostd con --ui.
+//
+// Arranca oculta y solo se muestra cuando ghostd le manda la orden vigente: si se relanza
+// mientras rige "ocultar", nunca aparece (arquitectura 2.3).
 //
 // Muestra una superficie de prueba sin contenido sensible y el indicador de captura.
 // No roba el foco del teclado (WlrKeyboardFocus.None).
@@ -12,7 +15,7 @@ import Quickshell.Wayland
 
 ShellRoot {
     id: root
-    property bool visible_: true
+    property bool visible_: false
     property var estado: null
     property int ultimoIdAplicado: 0
 
@@ -35,9 +38,36 @@ ShellRoot {
         case "transmision_sin_evidencia": return "Compartiendo: sin evidencia para esta combinación"
         case "transmision_advertencia": return "Compartiendo: efecto estimado, sin verificar"
         case "transmision_compatible": return "Compartiendo: combinación con evidencia"
+        case "transmision_version_nueva": return "Compartiendo: versión nueva, sin probar"
         case "transmision_pausada": return "Transmisión en pausa"
         default: return "Estado desconocido"
         }
+    }
+
+    function hora(t) {
+        if (!t) return ""
+        const d = new Date(t * 1000)
+        return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2)
+    }
+
+    // "Motivo al volver a mostrarse" (ADR-0003). Solo mientras Ghost está visible.
+    function motivo(v) {
+        if (!v || !v.motivo) return ""
+        const h = hora(v.motivo_desde)
+        switch (v.motivo) {
+        case "restaurada_e1": return "Me oculté 2 s a las " + h + " por una captura breve sin portal."
+        case "restaurada_e2": return "Me oculté a las " + h + " al empezar una captura. Vuelvo: no hay pruebas de que deje mi hueco."
+        case "restaurada_e2_sin_portal": return "Me oculté a las " + h + " al empezar una captura. Vuelvo: es una grabación sin portal."
+        case "restaurada_al_terminar": return "Me oculté durante una captura y vuelvo porque terminó (" + h + ")."
+        default: return ""
+        }
+    }
+
+    function consumidor(o) {
+        if (!o || !o.consumidores || !o.consumidores.length) return ""
+        return o.consumidores.map(c => (c.app_id_portal || c.nombre || "app") + " · " + c.identificacion
+            + (c.version_app ? " " + c.version_app : "") + (c.backend ? " · " + c.backend : "")
+            + (c.motivo ? " (" + c.motivo + ")" : "")).join("; ")
     }
 
     function recibir(linea) {
@@ -89,7 +119,7 @@ ShellRoot {
         margins.top: 12
         margins.right: 12
         implicitWidth: 380
-        implicitHeight: 118
+        implicitHeight: 168
         exclusionMode: ExclusionMode.Ignore
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
@@ -126,6 +156,18 @@ ShellRoot {
                           + " · efecto: " + (root.estado.valoracion ? root.estado.valoracion.efecto_visual : "desconocido")
                           + (root.estado.valoracion && root.estado.valoracion.efecto_estimado ? " (estimado)" : "")
                         : ""
+                }
+                Text {
+                    color: "#aaa"; font.pixelSize: 11; width: 350; elide: Text.ElideRight
+                    visible: text !== ""
+                    text: root.estado ? root.consumidor(root.estado.observacion) : ""
+                }
+                Text {
+                    color: "#d29922"; font.pixelSize: 11; width: 350; wrapMode: Text.WordWrap
+                    visible: text !== ""
+                    text: root.estado && root.estado.reactivar_disponible
+                        ? "La actividad de captura no puede determinarse por completo. Reactivar el auto-ocultado: ghostctl reactivar"
+                        : (root.estado ? root.motivo(root.estado.visibilidad) : "")
                 }
                 Text {
                     color: "#777"; font.pixelSize: 10
