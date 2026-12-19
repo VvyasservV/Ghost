@@ -205,6 +205,7 @@ Grados de evidencia:
 
 Reglas:
 - Solo una fila de transmisión con evidencia `receptor` puede producir `nivel = compatible`, y solo con `confianza = completa` y `fase = confirmada`.
+- Una fila `monitor` además necesita la prueba repetida con grabación de ADR-0004 (R-B). Sin ella da `advertencia`, con su `ghost_visible` y su `efecto_visual` intactos para D15a.
 - Las filas `captura_local` documentan lo que produjo una herramienta de screencopy (P0a caso 1). No son aplicables: una captura sin portal no tiene consumidor de PipeWire, así que el Observer no sabe qué herramienta la hace y la valoración es siempre `desconocido` (ADR-0004).
 - Con `confianza = parcial` el nivel es como mucho `advertencia`; con `nula`, `indeterminado`.
 - `efecto_visual = omitido_con_hueco` es `advertencia` aunque Ghost no se vea: el hueco negro delata que hay algo.

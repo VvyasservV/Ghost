@@ -2,7 +2,7 @@
 
 - Estado: **aprobada como decisión documental el 2026-12-19** (ver "Decisiones de la aprobación"). No autoriza implementar nada.
 - Fecha: 2026-12-17
-- Versión del borrador: undécima (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36, las pruebas de receptor R1–R6, P0d y las pruebas S1–S5, del 2026-12-17 al 2026-12-19)
+- Versión del borrador: undécima (incorpora cuatro revisiones, la comprobación de D16d, la revisión de coherencia, A36, las pruebas de receptor R1–R6, P0d y las pruebas S1–S5, del 2026-12-17 al 2026-12-19). Tras la aprobación: R-B aprobada (ver "Revisiones tras la aprobación")
 - Relacionada: `docs/arquitectura-v0.2.md` (2.1 `Consumidor` y `entorno`, 2.2 `MatrizCompatibilidad`, 8, D16), ADR-0003 (D15a usa la evidencia de esta matriz), `docs/pruebas/P0a.md` (parte 3, preparada), `docs/pruebas/P0d.md` (parche para compartir el monitor sin hueco)
 
 ## Alcance
@@ -393,6 +393,31 @@ El usuario aprobó el ADR con estas cinco decisiones, que cerraban las preguntas
 3. **Orden nodo-evento:** queda como revisión pendiente del ADR-0003 (confirmación de D15b, cifra de exposición inicial y arquitectura 4.1), sin bloquear D16. Discord envía el nodo del portal alrededor de un segundo antes del evento de Hyprland.
 4. **Arquitectura 2.2:** sus filas iniciales se sustituyen por las registradas (R1–R6 y las del sistema migrado).
 5. **Dimensión "Parche de captura" aceptada** tal como está en D16a.
+
+## Revisiones tras la aprobación (2026-12-19)
+
+Revisiones surgidas de la revisión externa del resumen del periodo. Estado de cada una:
+
+| Revisión | Estado |
+| --- | --- |
+| R-B: evidencia repetible para `compatible` al compartir el monitor | **Aprobada como decisión documental** (2026-12-19) |
+
+### R-B: evidencia repetible para `compatible` al compartir el monitor
+
+**Problema.** Las celdas S1–S5 y H4 se basan en una observación humana por celda, sin grabación del receptor. H4 (Firefox, monitor) además no tiene informe del recolector, así que no vincula todas las dimensiones de la fila a esa misma transmisión. Una observación basta para registrar lo que pasó; para que Ghost muestre "compatible" al compartir el monitor, el revisor pide una prueba repetible.
+
+**Protocolo propuesto** (requiere autorización, una transmisión cada vez):
+
+1. Celdas: `monitor` con Firefox (Meet), Zoom y Discord, con el desenfoque del dock activo y **dos inicios independientes por app** (cerrar la transmisión y volver a empezar).
+2. Detrás de la superficie de prueba, un patrón sintético reconocible (por ejemplo, franjas de colores con texto grande), sin contenido personal.
+3. El receptor graba su pantalla desde antes de empezar la transmisión hasta después de cerrarla, pasando por mover la superficie de prueba.
+4. El recolector corre en cada inicio y su informe se guarda con la grabación.
+5. Revisión de los primeros fotogramas y de las transiciones (inicio, movimiento, cierre), donde un destello se pierde a simple vista.
+6. El recolector se guarda en el repositorio (`prototipos/`) antes de empezar.
+
+`region` y `workspace` pueden esperar si quedan fuera del primer corte.
+
+**Regla aprobada:** una fila `monitor` solo puede producir `nivel = compatible` si tiene esa prueba repetida con grabación (dos inicios independientes, cada uno con grabación del receptor e informe del recolector). Mientras falte, una fila `monitor` aplicable da **`nivel = advertencia`** y conserva su `ghost_visible` y su `efecto_visual` tal como se observaron, de modo que el auto-ocultado (D15a) sigue usando ese dato: una fila `omitido_sin_hueco` no oculta a Ghost y una `omitido_con_hueco` sí. La fila sigue registrada; lo único que cambia es la etiqueta.
 
 ## Posturas de la revisión del 2026-12-17
 
