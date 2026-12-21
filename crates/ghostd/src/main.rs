@@ -204,6 +204,12 @@ impl Core {
         let real = || Real::de_texto(m.get("visibilidad_real").and_then(Value::as_str).unwrap_or(""));
         match orden.as_str() {
             "estado" => {}
+            // Marca de fin de cola para clientes que vigilan pausas por el mismo socket.
+            "verificar_privacidad" => {
+                return self.enviar(id, &json!({
+                    "version": 1, "tipo": "privacidad_verificada", "privacidad": self.privacidad
+                }));
+            }
             "ocultar" => {
                 self.decidir(Entrada::Manual(Manual::Ocultar), t);
             }
