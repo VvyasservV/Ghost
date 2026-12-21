@@ -36,7 +36,7 @@ if [[ ! -x "$out/ghost-ui" || ui/qt/Lectura.h -nt "$out/ghost-ui" || ui/qt/Asist
     g++ -std=c++17 -O2 -Wall -Wextra -I"$out" ui/qt/main.cpp "$out/asistente_moc.cpp" "$out/lectura_moc.cpp" "$out/contexto_moc.cpp" -o "$out/ghost-ui.new" $flags
     mv "$out/ghost-ui.new" "$out/ghost-ui"
 fi
-for qml in Ghost.qml GhostVentana.qml PanelGhost.qml Conversacion.qml Contexto.qml Voz.qml Local.js; do
+for qml in Ghost.qml GhostVentana.qml PanelGhost.qml Conversacion.qml Contexto.qml Voz.qml AvisoGemini.qml Local.js; do
     cp "ui/qt/$qml" "$out/$qml.new"
     mv "$out/$qml.new" "$out/$qml"
 done

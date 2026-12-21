@@ -1,3 +1,4 @@
+#include "Asistente.h"
 #include "Contexto.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -10,6 +11,25 @@ int main(int argc, char **argv) {
   assert(datos.isValid());
   qputenv("XDG_DATA_HOME", datos.path().toUtf8());
   QCoreApplication app(argc, argv);
+  // El aviso de Gemini bloquea el envío. No se prueba el caso aceptado: abriría la red.
+  QTemporaryDir config;
+  QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, config.path());
+  QCoreApplication::setOrganizationName("ghost");
+  QCoreApplication::setApplicationName("prueba");
+  {
+    Contexto c;
+    Asistente ia(&c);
+    c.privacidad(true);
+    ia.privacidad(true);
+    assert(!Asistente::confirmado());
+    assert(!ia.consultar("SQL", false, false, false, "") && !ia.ocupado());
+    ia.confirmar(true);
+    assert(Asistente::confirmado());
+    ia.confirmar(false);
+    assert(!Asistente::confirmado());
+    QSettings().setValue("gemini/aviso", Asistente::AVISO + 1);
+    assert(!Asistente::confirmado());
+  }
   Contexto ctx;
   assert(ctx.preparar("SQL", -1).isEmpty());
   ctx.privacidad(true);

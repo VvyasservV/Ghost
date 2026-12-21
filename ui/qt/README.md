@@ -52,7 +52,9 @@ En **Chat → Contexto**, elige General, Técnico o Presentación. Este selector
 
 ## Gemini opcional
 
-El adaptador usa gemini-3.1-flash-lite mediante generateContent. La clave se guarda en el llavero con `secret-tool store --label='Ghost Gemini' servicio ghost proveedor gemini`. Si existen GEMINI_API_KEY o GOOGLE_API_KEY en el entorno del proceso, tienen prioridad.
+El adaptador usa gemini-3.1-flash-lite mediante generateContent. La clave se guarda en el llavero con `secret-tool store --label='Ghost Gemini' servicio ghost proveedor gemini`. Las variables de entorno con claves se ignoran.
+
+La primera vez, Ghost muestra qué recibe Google, cuándo puede usarlo y cuánto lo conserva, y no envía nada hasta que aceptes. La aceptación se guarda en `~/.config/ghost/ui.conf`. En Chat, «Datos» vuelve a mostrar el aviso y permite retirar el permiso. Las condiciones se consultaron el 2026-12-21 en [Gemini API](https://ai.google.dev/gemini-api/terms) y sus [políticas de uso](https://ai.google.dev/gemini-api/docs/usage-policies).
 
 Voz empieza local. «Audio a Gemini» envía cada turno de los canales seleccionados a Google en WAV, después de detectar la voz en el equipo. No es una transmisión continua. Los errores de servicio 500, 502, 503 y 504 permiten un reintento de audio. Al agotarse la cuota o fallar el acceso se detiene la sesión.
 

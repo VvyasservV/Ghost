@@ -68,6 +68,10 @@ public:
             return;
         }
         if (fuente!="micro" && fuente!="sistema" && fuente!="ambos") return;
+        if (nube && !Asistente::confirmado()) {
+            informar({{"tipo","error"},{"motivo","aviso"}});
+            return;
+        }
         const auto ruta = QCoreApplication::applicationDirPath()+"/../../prototipos/p4-local/vivo.py";
         activa = true;
         error = false;

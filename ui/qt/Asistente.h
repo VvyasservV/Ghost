@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include "Contexto.h"
 #include <QProcess>
+#include <QSettings>
 #include <QTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -9,6 +10,11 @@
 class Asistente : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool ocupado READ ocupado NOTIFY cambio)
+    Q_PROPERTY(bool confirmado READ confirmado NOTIFY cambio)
+public:
+    // Subir si cambia lo que se envía o las condiciones descritas en AvisoGemini.qml.
+    static constexpr int AVISO = 1;
+private:
     Contexto *ctx;
     QProcess *actual = nullptr;
     bool permiso = false;
@@ -17,6 +23,15 @@ public:
         connect(c,&Contexto::reinicio,this,&Asistente::cancelar);
     }
     bool ocupado() const {return actual != nullptr;}
+    // IA4 del ADR-0008: nada sale hacia Google sin aceptar antes el aviso vigente.
+    static bool confirmado() {return QSettings().value("gemini/aviso",0).toInt() == AVISO;}
+    Q_INVOKABLE void confirmar(bool si) {
+        QSettings s;
+        if (si) s.setValue("gemini/aviso",AVISO);
+        else {s.remove("gemini/aviso"); cancelar();}
+        s.sync();
+        emit cambio();
+    }
     void privacidad(bool p) {permiso=p; if (!p) cancelar();}
     Q_INVOKABLE void cancelar() {
         auto *p=actual;
@@ -33,7 +48,7 @@ public:
         emit cambio();
     }
     Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor) {
-        if (!permiso || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
+        if (!permiso || !confirmado() || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
         auto solicitud = ctx->preparar(pregunta,tecnica ? 1 : -1);
         if (solicitud.isEmpty()) return false;
         if (!fuentes) solicitud.remove("referencias");

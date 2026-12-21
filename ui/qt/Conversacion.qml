@@ -15,10 +15,12 @@ Column {
     property bool gestion: false
     property bool nube: false
     property bool fuentesIA: false
+    property bool avisoIA: false
     function desconectar() {
         if (historial.item) historial.item.cancelarIA()
         nube = false
         fuentesIA = false
+        avisoIA = false
     }
     onActivaChanged: if (!activa) { desconectar(); limpiarLectura(); gestion=false; borrador=""; anchoTexto=0 }
     required property var estado
@@ -36,7 +38,7 @@ Column {
     // escribiendo) sin partir. El panel lo acota; si no cabe, el texto se parte y crece en alto.
     property real anchoTexto: 0
     property string borrador: ""
-    readonly property real anchoDeseado: gestion || revision.active || lectura.ocupada ? 360 : Math.max(anchoTexto + 40, medidaEditor.advanceWidth + 130)
+    readonly property real anchoDeseado: gestion || avisoIA || revision.active || lectura.ocupada ? 360 : Math.max(anchoTexto + 40, medidaEditor.advanceWidth + 130)
     TextMetrics { id: medidaEditor; font.pixelSize: 13; text: chat.borrador }
     TextMetrics { id: medidaMensaje; font.pixelSize: 14 }
     function medir(t) { medidaMensaje.text = t; anchoTexto = Math.max(anchoTexto, medidaMensaje.advanceWidth) }
@@ -128,13 +130,32 @@ Column {
             text: chat.nube ? "Gemini ✓" : "Activar Gemini"
             primaria: chat.nube
             sugerencia: true
-            onClicked: if (chat.nube) chat.desconectar(); else chat.nube=true
+            onClicked: if (chat.nube) chat.desconectar(); else if (gemini.confirmado) chat.nube=true; else chat.avisoIA=!chat.avisoIA
         }
         Accion {
             visible: chat.nube
             text: chat.fuentesIA ? "Con fuentes ✓" : "Incluir fuentes"
             sugerencia: true
             onClicked: chat.fuentesIA=!chat.fuentesIA
+        }
+        Accion {
+            visible: chat.nube
+            text: "Datos"
+            Accessible.name: "Qué datos recibe Google"
+            sugerencia: true
+            onClicked: chat.avisoIA=!chat.avisoIA
+        }
+    }
+    Loader {
+        width: parent.width
+        active: chat.avisoIA && chat.activa && !chat.gestion && !revision.active
+        visible: active
+        sourceComponent: AvisoGemini {
+            texto: Component { Texto {} }
+            boton: Component { Accion { sugerencia: true } }
+            onAceptado: { chat.avisoIA=false; chat.nube=true }
+            onCerrado: chat.avisoIA=false
+            onRetirado: chat.desconectar()
         }
     }
     Texto {

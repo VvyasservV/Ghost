@@ -4,6 +4,7 @@ import base64
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 from unittest.mock import patch, Mock, AsyncMock
 import wave
@@ -65,6 +66,18 @@ def validar():
             r=Mock(status=429,read=Mock(return_value=json.dumps({"error":{"details":[detalle]}}).encode()))
             assert esperado in g.aviso_cuota(r)
 
+def llavero():
+    with patch.dict(os.environ,{"GEMINI_API_KEY":"e"*20,"GOOGLE_API_KEY":"o"*20}), \
+         patch.object(g.subprocess,"run") as ejecutar:
+        ejecutar.return_value=Mock(returncode=0,stdout=b"l"*20+b"\n")
+        assert g.clave()=="l"*20
+        ejecutar.return_value=Mock(returncode=1,stdout=b"")
+        try:
+            g.clave()
+            raise AssertionError("Se usó una clave del entorno")
+        except g.Fallo as e:
+            assert str(e)==g.SIN_CLAVE
+
 async def privacidad():
     sesion=v.Sesion()
     sesion.permiso=AsyncMock(side_effect=v.Fin("pausa"))
@@ -78,5 +91,6 @@ async def privacidad():
 
 if __name__=="__main__":
     validar()
+    llavero()
     asyncio.run(privacidad())
-    print("Texto, imagen, WAV, cuota y pausa OK")
+    print("Texto, imagen, WAV, cuota, llavero y pausa OK")

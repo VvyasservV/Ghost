@@ -3,7 +3,6 @@ import base64
 import http.client
 import io
 import json
-import os
 import re
 import resource
 import socket
@@ -23,14 +22,13 @@ class Temporal(Fallo):
     pass
 
 def clave():
-    valor = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-    if not valor:
-        try:
-            r = subprocess.run(["/usr/bin/secret-tool","lookup","servicio","ghost","proveedor","gemini"],
-                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8)
-            valor = r.stdout.decode().strip() if not r.returncode else ""
-        except (OSError, subprocess.TimeoutExpired, UnicodeError):
-            valor = ""
+    # Solo Secret Service (IA3 del ADR-0008). Las variables de entorno se ignoran.
+    try:
+        r = subprocess.run(["/usr/bin/secret-tool","lookup","servicio","ghost","proveedor","gemini"],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8)
+        valor = r.stdout.decode().strip() if not r.returncode else ""
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        valor = ""
     if not re.fullmatch(r"[A-Za-z0-9_.-]{16,512}", valor):
         raise Fallo(SIN_CLAVE)
     return valor

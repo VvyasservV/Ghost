@@ -11,6 +11,13 @@ Column {
     property bool automatico: false
     property bool fuentes: false
     property bool pendiente: false
+    property bool avisoIA: false
+    // Lo que se quería hacer cuando faltaba aceptar el aviso.
+    property var alAceptar: null
+    function conGemini(accion) {
+        if (gemini.confirmado) accion()
+        else { alAceptar=accion; avisoIA=true }
+    }
     property string respuestaIA: ""
     property string preguntaIA: ""
     property string siguiente: ""
@@ -61,6 +68,8 @@ Column {
         automatico=false
         fuentes=false
         nube=false
+        avisoIA=false
+        alAceptar=null
         fase = "lista"
         panel.voz.detener()
         turnos.clear()
@@ -88,6 +97,7 @@ Column {
                 vista.aviso = ({fuente:"No llega audio. Comprueba la fuente seleccionada.",
                     clave:"Falta la clave de Gemini o el llavero está bloqueado.",
                     gemini:"Gemini no pudo transcribir. Revisa la conexión y la cuota o elige Local.",
+                    aviso:"Acepta antes el aviso de Gemini.",
                     version:"Reinicia Ghost para actualizar el núcleo.",
                     cerrando:"Espera a que cierre la sesión anterior.",
                     pausa:"Privacidad en pausa.", conexion:"Se perdió la conexión con Ghost."})[datos.motivo]
@@ -157,7 +167,7 @@ Column {
         visible: !vista.activa
         spacing: 5
         Accion { width: (vista.width-5)/2; text: "Audio local"; elegida: !vista.nube; onClicked: vista.nube=false }
-        Accion { width: (vista.width-5)/2; text: "Audio a Gemini"; elegida: vista.nube; onClicked: vista.nube=true }
+        Accion { width: (vista.width-5)/2; text: "Audio a Gemini"; elegida: vista.nube; onClicked: vista.conGemini(() => { vista.nube=true }) }
     }
     Texto {
         width: parent.width
@@ -173,7 +183,7 @@ Column {
             visible: vista.fuente !== "micro"
             text: vista.automatico ? "Auto · Sí" : "Auto · No"
             elegida: vista.automatico
-            onClicked: {vista.automatico=!vista.automatico; vista.siguiente=""}
+            onClicked: vista.automatico ? (vista.automatico=false, vista.siguiente="") : vista.conGemini(() => { vista.automatico=true; vista.siguiente="" })
         }
         Accion {
             text: vista.fuentes ? "Con fuentes ✓" : "Incluir fuentes"
@@ -185,6 +195,17 @@ Column {
         width: parent.width; font.pixelSize: 12
         text: (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini preguntas detectadas en Sistema" : "Responder envía a Gemini el turno elegido") +
               " y tu plantilla" + (vista.fuentes ? ", con extractos de fuentes activas." : ".") + " Puede consumir crédito."
+    }
+    Loader {
+        width: parent.width
+        active: vista.avisoIA
+        visible: active
+        sourceComponent: AvisoGemini {
+            texto: Component { Texto {} }
+            boton: Component { Accion { leftPadding: 12; rightPadding: 12 } }
+            onAceptado: { const f=vista.alAceptar; vista.alAceptar=null; vista.avisoIA=false; if (f) f() }
+            onCerrado: { vista.alAceptar=null; vista.avisoIA=false }
+        }
     }
     ListModel { id: turnos }
     ListView {
@@ -214,7 +235,7 @@ Column {
                     width: parent.width
                     enabled: !vista.pendiente
                     text: "Responder con Gemini"
-                    onClicked: vista.preguntar(frase)
+                    onClicked: { const f=frase; vista.conGemini(() => vista.preguntar(f)) }
                 }
             }
         }
