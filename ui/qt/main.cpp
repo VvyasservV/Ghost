@@ -1,5 +1,9 @@
 // Canal IPC de ghost-ui. La visibilidad siempre la decide ghostd.
 #include <QFile>
+#include "Contexto.h"
+#include "Lectura.h"
+#include "Asistente.h"
+#include <QQmlContext>
 #include <atomic>
 #include <csignal>
 #include <QJsonArray>
@@ -12,8 +16,78 @@
 #include <QTimer>
 #include <QWindow>
 
+#include <QProcessEnvironment>
+
+// Una sesión por apertura explícita. La interfaz nunca recibe PCM.
+class Voz : public QObject {
+    Q_OBJECT
+    QProcess proceso;
+    bool activa = false;
+    bool error = false;
+
+    void informar(const QJsonObject &m) {
+        emit evento(m.toVariantMap());
+    }
+    void leer() {
+        while (proceso.canReadLine()) {
+            const auto m = QJsonDocument::fromJson(proceso.readLine()).object();
+            if (!activa || m.isEmpty()) continue;
+            if (m["tipo"] == "error") error = true;
+            informar(m);
+        }
+    }
+
+public:
+    Voz() {
+        proceso.setStandardErrorFile(QProcess::nullDevice());
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.remove("LD_LIBRARY_PATH");
+        proceso.setProcessEnvironment(env);
+        connect(&proceso, &QProcess::readyReadStandardOutput, this, &Voz::leer);
+        connect(&proceso, &QProcess::errorOccurred, this, [this](auto e) {
+            if (e == QProcess::FailedToStart && activa) {
+                activa = false;
+                informar({{"tipo","error"}});
+            }
+        });
+        connect(&proceso, &QProcess::finished, this, [this] {
+            leer();
+            bool fallo = activa && !error;
+            activa = false;
+            if (fallo) informar({{"tipo","error"}});
+        });
+    }
+    ~Voz() override {
+        detener();
+        if (proceso.state()!=QProcess::NotRunning) proceso.waitForFinished(1000);
+    }
+    Q_INVOKABLE void iniciar(const QString &fuente, bool nube) {
+        if (activa) return;
+        if (proceso.state()!=QProcess::NotRunning) {
+            informar({{"tipo","error"},{"motivo","cerrando"}});
+            return;
+        }
+        if (fuente!="micro" && fuente!="sistema" && fuente!="ambos") return;
+        const auto ruta = QCoreApplication::applicationDirPath()+"/../../prototipos/p4-local/vivo.py";
+        activa = true;
+        error = false;
+        QStringList args{"-I","-B",ruta,fuente};
+        if(nube) args << "--gemini";
+        proceso.start("/usr/bin/python3",args);
+    }
+    Q_INVOKABLE void detener() {
+        activa = false;
+        proceso.closeWriteChannel();
+    }
+signals:
+    void evento(QVariantMap datos);
+};
+
 class Canal : public QObject {
     Q_OBJECT
+    Contexto *contexto;
+    Lectura *lectura;
+    Asistente *ia;
     QLocalSocket socket;
     QTimer reintento;
     QWindow *ventana;
@@ -37,6 +111,9 @@ class Canal : public QObject {
             if (m["version"].toInt() != 1)
                 continue;
             if (m["tipo"] == "estado") {
+                ia->privacidad(m["privacidad"] == "activa");
+                lectura->privacidad(m["privacidad"] == "activa");
+                contexto->privacidad(m["privacidad"] == "activa");
                 ventana->setProperty("estado", m.toVariantMap());
                 continue;
             }
@@ -54,7 +131,7 @@ class Canal : public QObject {
     }
 
 public:
-    explicit Canal(QWindow *w) : ventana(w) {
+    explicit Canal(QWindow *w, Contexto *c, Lectura *l, Asistente *a) : contexto(c), lectura(l), ia(a), ventana(w) {
         reintento.setInterval(350);
         reintento.setSingleShot(true);
         connect(&reintento, &QTimer::timeout, this, &Canal::conectar);
@@ -64,6 +141,9 @@ public:
         });
         connect(&socket, &QLocalSocket::readyRead, this, &Canal::leer);
         connect(&socket, &QLocalSocket::disconnected, this, [this]{
+            ia->privacidad(false);
+            lectura->privacidad(false);
+            contexto->privacidad(false);
             ventana->hide();
             ventana->setProperty("estado", QVariant::fromValue(nullptr));
             ultimo = -1;
@@ -167,7 +247,12 @@ int main(int argc, char **argv) {
     QCoreApplication::setOrganizationName("ghost");
     QCoreApplication::setApplicationName("ui");
     app.setQuitOnLastWindowClosed(false);
+    Contexto contexto;
+    Lectura lectura;
+    Asistente ia(&contexto);
+    Voz voz;
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("gemini",&ia);
     Util util;
     // Al terminar (también por SIGTERM de ghostd), devuelve el cursor de los bordes.
     std::signal(SIGTERM, [](int) { terminar = true; });
@@ -176,7 +261,7 @@ int main(int argc, char **argv) {
     QObject::connect(&vigia, &QTimer::timeout, &app, [] { if (terminar) QCoreApplication::quit(); });
     vigia.start(200);
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&util, modoVentana] { if (modoVentana) util.iconoBordes(true); });
-    engine.setInitialProperties({{"reducirMovimiento", qEnvironmentVariableIntValue("GHOST_REDUCIR_MOVIMIENTO") == 1},
+    engine.setInitialProperties({{"lectura", QVariant::fromValue(&lectura)},{"contexto", QVariant::fromValue(&contexto)},{"voz", QVariant::fromValue(&voz)},{"reducirMovimiento", qEnvironmentVariableIntValue("GHOST_REDUCIR_MOVIMIENTO") == 1},
                                  {"margen", QVariant::fromValue(QMargins(0, 12, 12, 0))},
                                  {"util", QVariant::fromValue(&util)},
                                  {"modoVentana", modoVentana}});
@@ -184,7 +269,8 @@ int main(int argc, char **argv) {
     auto *w = qobject_cast<QWindow *>(engine.rootObjects().value(0));
     if (!w)
         return 1;
-    Canal canal(w);
+    Canal canal(w, &contexto, &lectura, &ia);
+    QObject::connect(w, &QWindow::visibleChanged, &ia, [&](bool visible){ if(!visible) {ia.cancelar(); voz.detener();} });
     return app.exec();
 }
 #include "main.moc"

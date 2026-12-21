@@ -1,5 +1,5 @@
 // Respuestas de consulta local. No hay llamadas de red ni almacenamiento.
-function respuesta(texto, estado) {
+function respuesta(texto, estado, datos, activas) {
     const entrada = texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     const o = estado.observacion
     if (/puede detectar|puedes detectar|puedes ver|limites|alcance|que observa/.test(entrada))
@@ -22,5 +22,29 @@ function respuesta(texto, estado) {
         return "Se está compartiendo " + tipo + ". " + (apps.length ? "El portal identifica a " + apps.join(", ") + ". " : "") +
                "No puedo confirmar si Ghost aparece en destino."
     }
+    if (activas) {
+        if (!datos.length) return "No encontré coincidencias en las fuentes activas. Prueba con el nombre de un proyecto o una tecnología."
+        return datos.map(d => d.fuente + (d.pagina ? " · pág. " + d.pagina : "") + "\n" + d.texto).join("\n\n")
+    }
     return "Estoy en modo local, sin IA conectada. Puedo consultar la transmisión, el parche y los límites de detección."
+}
+
+// Propuesta editable. Si no hay indicios sólidos, conservar la lectura completa.
+function enunciado(texto) {
+    const lineas = texto.split("\n")
+    const inicio = /^\s*(?:given\b|dado[s]?\b|dada[s]?\b|write a\b|implement\b|implementa\b|escribe\b|devuelve\b|crea una?\b|diseña\b|find the\b|calcula\b|return the\b|¿)/
+    const seccion = /^\s*(?:example|ejemplo|entrada|salida|input|output|constraints|restricciones|explicacion|explanation|limites|follow.up)\b/
+    let a = -1, b = -1
+    for (let i=0; i<lineas.length; ++i) {
+        const l = lineas[i].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+        if (a < 0 && inicio.test(l)) a = i
+        if (a >= 0 && seccion.test(l)) b = i
+    }
+    if (a < 0 || b < a) return texto
+    if (a > 0 && lineas[a-1].trim() && lineas[a-1].length < 70 && !/[|]/.test(lineas[a-1])) {
+        --a
+    }
+    while (b+1 < lineas.length && (lineas[b+1].trim() ||
+           /^\s*(?:\d|[-+*•]|[a-z]+\s*[<>=])/i.test(lineas[b+2] || ""))) ++b
+    return lineas.slice(a,b+1).join("\n").trim()
 }

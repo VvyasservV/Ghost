@@ -7,6 +7,9 @@ import QtCore
 Window {
     id: ventana
     property var estado: null
+    required property var contexto
+    required property var lectura
+    required property var voz
     required property bool reducirMovimiento
     property var margen
     property var util: null
@@ -27,7 +30,7 @@ Window {
     flags: Qt.FramelessWindowHint
     onVisibleChanged: {
         if (util) util.iconoBordes(!visible)
-        if (!visible) { panel.chat = false; return }
+        if (!visible) { panel.chat = false; panel.audio = false; return }
         if (posicion.x >= 0 && util) colocarGuardada.restart()
     }
     QtObject {
@@ -82,11 +85,14 @@ Window {
     PanelGhost {
         id: panel
         width: parent.width
+        voz: ventana.voz
         estado: ventana.estado
         reducirMovimiento: ventana.reducirMovimiento
         moverPorSistema: true
         conversacion: Component {
             Conversacion {
+                contexto: ventana.contexto
+                lectura: ventana.lectura
                 claro: panel.claro
                 estado: ventana.estado
                 reducirMovimiento: ventana.reducirMovimiento

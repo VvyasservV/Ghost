@@ -4,6 +4,23 @@ import "Local.js" as Local
 
 Column {
     id: chat
+    required property var contexto
+    required property var lectura
+    function limpiarLectura() {
+        if (lectura) lectura.cancelar()
+        revision.active = false
+    }
+    onGestionChanged: if (gestion) limpiarLectura()
+    Component.onDestruction: if (lectura) lectura.cancelar()
+    property bool gestion: false
+    property bool nube: false
+    property bool fuentesIA: false
+    function desconectar() {
+        if (historial.item) historial.item.cancelarIA()
+        nube = false
+        fuentesIA = false
+    }
+    onActivaChanged: if (!activa) { desconectar(); limpiarLectura(); gestion=false; borrador=""; anchoTexto=0 }
     required property var estado
     required property bool reducirMovimiento
     signal solicitar(string orden)
@@ -18,13 +35,14 @@ Column {
     // Ancho que pide el chat: el del texto más largo (pregunta, respuesta o lo que se está
     // escribiendo) sin partir. El panel lo acota; si no cabe, el texto se parte y crece en alto.
     property real anchoTexto: 0
-    readonly property real anchoDeseado: Math.max(anchoTexto + 40, medidaEditor.advanceWidth + 130)
-    TextMetrics { id: medidaEditor; font.pixelSize: 13; text: editor.text }
+    property string borrador: ""
+    readonly property real anchoDeseado: gestion || revision.active || lectura.ocupada ? 360 : Math.max(anchoTexto + 40, medidaEditor.advanceWidth + 130)
+    TextMetrics { id: medidaEditor; font.pixelSize: 13; text: chat.borrador }
     TextMetrics { id: medidaMensaje; font.pixelSize: 14 }
     function medir(t) { medidaMensaje.text = t; anchoTexto = Math.max(anchoTexto, medidaMensaje.advanceWidth) }
     spacing: 12
-    Keys.onEscapePressed: cerrar()
-    onVisibleChanged: if (!visible) focus = false
+    Keys.onEscapePressed: if (revision.active || lectura.ocupada) limpiarLectura(); else if (gestion) gestion=false; else cerrar()
+    onVisibleChanged: if (!visible) {desconectar(); limpiarLectura(); focus=false; gestion=false}
 
     component Texto: Text {
         font.pixelSize: 13
@@ -53,6 +71,7 @@ Column {
         contentItem: Texto {
             id: contenido
             text: boton.text
+            style: boton.primaria ? Text.Normal : Text.Outline
             font.weight: boton.sugerencia ? Font.Normal : Font.DemiBold
             horizontalAlignment: boton.sugerencia ? Text.AlignLeft : Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -68,13 +87,13 @@ Column {
         Texto {
             width: parent.width - pausa.width
             anchors.verticalCenter: parent.verticalCenter
-            text: chat.activa ? "Chat local · Sin IA conectada" : "Privacidad en pausa"
+            text: chat.activa ? (chat.nube ? "Chat · Gemini" : "Chat local") : "Privacidad en pausa"
             color: chat.activa ? chat.suave : chat.avisoColor
             font.pixelSize: 12
         }
         Accion {
             id: pausa
-            text: chat.activa ? "Pausar y borrar" : "Reanudar"
+            text: chat.activa ? "Pausar privacidad" : "Reanudar"
             enabled: !!chat.estado
             onClicked: chat.solicitar(chat.activa ? "pausar_privacidad" : "reanudar_privacidad")
         }
@@ -82,40 +101,220 @@ Column {
     Texto {
         visible: !chat.activa
         width: parent.width
-        text: "Se borraron el chat y el borrador. Al reanudar empezarás una conversación vacía."
+        text: "Chat y borrador borrados. Las fuentes guardadas siguen en el equipo y quedan desactivadas."
+    }
+    Row {
+        visible: chat.activa
+        width: parent.width
+        Accion {
+            enabled: !(gestor.item && gestor.item.pendiente)
+            text: chat.gestion ? "Volver al chat" : "Contexto · " + chat.contexto.activas
+            primaria: chat.gestion
+            sugerencia: !chat.gestion
+            onClicked: chat.gestion=!chat.gestion
+        }
+        Texto {
+            width: Math.max(0,parent.width-parent.children[0].width)
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignHCenter
+            text: ["General","Técnico","Presentación"][chat.contexto.perfil]
+            font.pixelSize: 12
+        }
+    }
+    Row {
+        visible: chat.activa && !chat.gestion && !revision.active
+        spacing: 6
+        Accion {
+            text: chat.nube ? "Gemini ✓" : "Activar Gemini"
+            primaria: chat.nube
+            sugerencia: true
+            onClicked: if (chat.nube) chat.desconectar(); else chat.nube=true
+        }
+        Accion {
+            visible: chat.nube
+            text: chat.fuentesIA ? "Con fuentes ✓" : "Incluir fuentes"
+            sugerencia: true
+            onClicked: chat.fuentesIA=!chat.fuentesIA
+        }
+    }
+    Texto {
+        width: parent.width
+        visible: chat.nube && !chat.gestion
+        text: "Google recibirá la pregunta y tu plantilla" + (chat.fuentesIA ? " con extractos de fuentes activas." : ".") + " Puede consumir crédito."
+        font.pixelSize: 12
+    }
+    Accion {
+        visible: chat.nube && !chat.gestion && !revision.active && !chat.lectura.ocupada
+        text: "Enviar pantalla completa a Gemini"
+        width: parent.width
+        sugerencia: true
+        enabled: !gemini.ocupado
+        onClicked: historial.item.enviar("Resuelve el ejercicio visible en la pantalla.",true,true,true)
+    }
+    Accion {
+        visible: chat.visible && gemini.ocupado
+        text: "Cancelar respuesta"
+        onClicked: historial.item.cancelarIA()
+    }
+    Row {
+        visible: chat.activa && !chat.gestion && !revision.active
+        spacing: 8
+        Accion {
+            visible: !chat.lectura.ocupada
+            text: "Leer pantalla completa"
+            primaria: true
+            onClicked: chat.lectura.pantalla(chat.Screen.name)
+        }
+        Accion {
+            id: leer
+            visible: !chat.gestion && !revision.active
+            text: chat.lectura.ocupada ? "Cancelar" : "Elegir área"
+            sugerencia: true
+            onClicked: chat.lectura.ocupada ? chat.limpiarLectura() : chat.lectura.iniciar()
+        }
+    }
+    Texto {
+        width: parent.width
+        visible: chat.activa && text.length > 0
+        text: chat.lectura.aviso
+    }
+    Connections {
+        target: chat.lectura
+        function onLeida(texto, pantalla) {
+            if (!chat.visible || chat.gestion || !chat.activa) return
+            revision.active = true
+            revision.item.original = texto
+            revision.item.propuesta = pantalla ? Local.enunciado(texto) : texto
+            revision.item.contenido = revision.item.propuesta
+        }
+    }
+    Loader {
+        id: revision
+        width: parent.width
+        active: false
+        visible: active
+        sourceComponent: Column {
+            property alias contenido: area.text
+            property string original
+            property string propuesta
+            property string editada
+            property bool todo: false
+            id: lecturaEditada
+            Accion {
+                visible: lecturaEditada.original !== lecturaEditada.propuesta
+                text: lecturaEditada.todo ? "Volver al enunciado" : "Enunciado sugerido · Ver todo"
+                onClicked: {
+                    if (!lecturaEditada.todo) lecturaEditada.editada = area.text
+                    else lecturaEditada.original = area.text
+                    lecturaEditada.todo = !lecturaEditada.todo
+                    area.text = lecturaEditada.todo ? lecturaEditada.original : lecturaEditada.editada
+                }
+            }
+            spacing: 8
+            Texto {
+                width: parent.width
+                text: area.length > 8000 ? "Reduce el texto a 8000 caracteres." : "Revisa los símbolos y la sangría del ejercicio."
+            }
+            ScrollView {
+                width: parent.width
+                height: 168
+                clip: true
+                TextArea {
+                    id: area
+                    color: chat.tinta
+                    font.family: "monospace"
+                    font.pixelSize: 14
+                    padding: 10
+                    textFormat: TextEdit.PlainText
+                    wrapMode: TextEdit.Wrap
+                    selectByMouse: true
+                    background: Rectangle { color: chat.capa(0.10); radius: 10 }
+                }
+            }
+            Row {
+                spacing: 8
+                Accion { text: "Descartar"; onClicked: chat.limpiarLectura() }
+                Accion {
+                    primaria: true
+                    text: chat.nube ? "Resolver con Gemini" : "Usar ejercicio"
+                    enabled: !gemini.ocupado && area.text.trim().length > 0 && area.length <= 8000 && chat.activa
+                    onClicked: {
+                        historial.item.enviar(area.text, true, true)
+                        chat.limpiarLectura()
+                    }
+                }
+            }
+        }
+    }
+    Loader {
+        width: parent.width
+        active: chat.gestion && chat.activa
+        visible: active
+        sourceComponent: Component { Contexto { chat: gestor.chatRaiz } }
+        id: gestor
+        property var chatRaiz: chat
     }
     // Al pausar o perder el Core se destruye también el historial de deshacer del editor.
     Loader {
         width: parent.width
+        id: historial
         active: chat.activa
-        visible: active
+        visible: active && !chat.gestion && !revision.active && !chat.lectura.ocupada
         sourceComponent: Component {
             Column {
                 id: hilo
                 spacing: 12
-                function enviar(pregunta, sugerencia) {
-                    const texto = pregunta.trim()
-                    if (!texto || !chat.activa) return
-                    const respuesta = Local.respuesta(texto, chat.estado)
+                property bool esperando: false
+                function terminarIA(texto) {
+                    if (!esperando || !mensajes.count) return
+                    esperando=false
+                    mensajes.setProperty(mensajes.count-1,"respuesta",texto)
+                    Qt.callLater(function(){if (lista) lista.positionViewAtIndex(mensajes.count-1,ListView.Beginning)})
+                }
+                function cancelarIA() {
+                    if (esperando) {
+                        gemini.cancelar()
+                        terminarIA("Consulta cancelada.")
+                    }
+                }
+                Connections {
+                    target: gemini
+                    function onRespuesta(texto) { if (chat.visible && chat.activa) hilo.terminarIA(texto) }
+                }
+                function enviar(pregunta, sugerencia, ejercicio, imagen) {
+                    const texto = ejercicio ? pregunta : pregunta.trim()
+                    if (!texto || !chat.activa || esperando || !chat.visible) return
+                    const peticion = chat.contexto.preparar(texto, ejercicio ? 1 : -1)
+                    let salida
+                    if (chat.nube) {
+                        esperando = gemini.consultar(texto, !!ejercicio, chat.fuentesIA, !!imagen, imagen ? chat.Screen.name : "")
+                        salida = esperando ? "Consultando a Gemini…" : "Consulta no iniciada. Revisa la privacidad y vuelve a intentar."
+                    } else {
+                        salida = ejercicio ? "Ejercicio local. Activa Gemini para resolverlo." : Local.respuesta(texto, chat.estado, peticion.referencias, chat.contexto.activas)
+                    }
                     if (mensajes.count >= 12) mensajes.remove(0)
-                    mensajes.append({ pregunta: texto, respuesta: respuesta })
+                    mensajes.append({ pregunta: texto, respuesta: salida, categoria: peticion.categoria, instrucciones: peticion.instrucciones })
                     if (!sugerencia) editor.text = ""
                     Qt.callLater(function() { if (lista) lista.positionViewAtEnd() })
                 }
                 ListModel { id: mensajes }
+                Connections {
+                    target: chat.contexto
+                    function onReinicio() { hilo.esperando=false; chat.fuentesIA=false; mensajes.clear(); editor.text=""; chat.anchoTexto=0 }
+                }
                 Column {
                     width: parent.width
                     visible: mensajes.count === 0
                     spacing: 6
                     Texto {
-                        text: "¿Qué quieres comprobar?"
+                        text: chat.nube ? "¿Qué quieres preguntar?" : chat.contexto.activas ? "Consulta tus fuentes" : "¿Qué quieres comprobar?"
                         color: chat.tinta
                         font.pixelSize: 19
                         font.weight: Font.DemiBold
                         bottomPadding: 6
                     }
                     Repeater {
-                        model: ["¿Estoy compartiendo pantalla?", "¿Está activo el parche?", "¿Qué puede detectar Ghost?"]
+                        model: chat.nube ? [] : chat.contexto.activas ? ["¿Cuál es mi perfil técnico?", "¿Qué proyectos tengo?", "¿Qué dice mi CV?"] : ["¿Estoy compartiendo pantalla?", "¿Está activo el parche?", "¿Qué puede detectar Ghost?"]
                         Accion {
                             required property string modelData
                             text: modelData
@@ -129,7 +328,7 @@ Column {
                     id: lista
                     visible: count > 0
                     width: parent.width
-                    height: Math.min(Math.max(contentHeight, 40), 380)
+                    height: Math.min(Math.max(contentHeight, 40), 242)
                     clip: true
                     spacing: 18
                     model: mensajes
@@ -138,6 +337,10 @@ Column {
                     delegate: Column {
                         required property string pregunta
                         required property string respuesta
+                        required property string categoria
+                        required property string instrucciones
+                        property bool verRegla: false
+                        id: intercambio
                         width: lista.width - 8
                         spacing: 10
                         Component.onCompleted: { chat.medir(pregunta); chat.medir(respuesta) }
@@ -155,6 +358,17 @@ Column {
                                 color: chat.tinta
                             }
                         }
+                        Accion {
+                            width: parent.width
+                            text: (intercambio.verRegla ? "Ocultar instrucciones" : "Plantilla · " + intercambio.categoria + "  ›")
+                            sugerencia: true
+                            onClicked: intercambio.verRegla=!intercambio.verRegla
+                        }
+                        Texto {
+                            visible: intercambio.verRegla
+                            text: intercambio.instrucciones
+                            width: parent.width
+                        }
                         Texto {
                             text: respuesta
                             width: parent.width
@@ -171,11 +385,12 @@ Column {
                     border.color: editor.activeFocus ? chat.acento : chat.capa(0.25)
                     TextField {
                         id: editor
+                        onTextChanged: chat.borrador = text
                         x: 12; width: enviar.x - 20; height: parent.height
                         background: null
                         color: chat.tinta
                         placeholderTextColor: chat.capa(0.7)
-                        placeholderText: "Pregunta sobre la captura…"
+                        placeholderText: chat.nube ? "Pregunta a Gemini…" : chat.contexto.activas ? "Pregunta sobre tus fuentes…" : "Pregunta sobre la captura…"
                         Accessible.name: "Pregunta local"
                         selectByMouse: true
                         maximumLength: 600
@@ -189,7 +404,7 @@ Column {
                         anchors.right: parent.right; anchors.rightMargin: 9
                         anchors.verticalCenter: parent.verticalCenter
                         primaria: true
-                        enabled: editor.text.trim().length > 0
+                        enabled: !hilo.esperando && editor.text.trim().length > 0
                         text: "Enviar"
                         onClicked: hilo.enviar(editor.text)
                     }
@@ -200,13 +415,13 @@ Column {
                         width: parent.width - borrar.width
                         anchors.verticalCenter: parent.verticalCenter
                         font.pixelSize: 12
-                        text: "Solo en memoria de esta sesión"
+                        text: "Chat en memoria de esta sesión"
                     }
                     Accion {
                         id: borrar
                         text: "Limpiar"
                         enabled: mensajes.count > 0 || editor.text.length > 0
-                        onClicked: { mensajes.clear(); editor.text = ""; chat.anchoTexto = 0 }
+                        onClicked: { hilo.cancelarIA(); mensajes.clear(); editor.text = ""; chat.anchoTexto = 0 }
                     }
                 }
             }

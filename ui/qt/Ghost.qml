@@ -4,6 +4,9 @@ import org.kde.layershell 1.0 as LayerShell
 Window {
     id: ventana
     property var estado: null
+    required property var contexto
+    required property var lectura
+    required property var voz
     required property bool reducirMovimiento
     required property var margen
     property var util: null
@@ -36,14 +39,17 @@ Window {
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: panel.chat && estado && estado.privacidad === "activa"
         ? LayerShell.Window.KeyboardInteractivityOnDemand : LayerShell.Window.KeyboardInteractivityNone
-    onVisibleChanged: if (!visible) panel.chat = false
+    onVisibleChanged: if (!visible) { panel.chat = false; panel.audio = false }
     PanelGhost {
         id: panel
         width: parent.width
+        voz: ventana.voz
         estado: ventana.estado
         reducirMovimiento: ventana.reducirMovimiento
         conversacion: Component {
             Conversacion {
+                contexto: ventana.contexto
+                lectura: ventana.lectura
                 claro: panel.claro
                 estado: ventana.estado
                 reducirMovimiento: ventana.reducirMovimiento

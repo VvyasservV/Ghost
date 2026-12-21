@@ -22,8 +22,40 @@ El SDK reside en target/qt-sdk y el ejecutable en target/qt. Ambos son locales y
 
 ## Chat local
 
-En Qt, abre Chat y elige una consulta o escribe una pregunta sobre la captura, el parche o los límites de detección. Enter envía y Escape cierra el panel de conversación. Las respuestas se calculan con el estado disponible al preguntar. No hay proveedor de IA ni llamadas de red desde el chat.
+En Qt, abre Chat y elige una consulta o escribe una pregunta sobre la captura, el parche o los límites de detección. Enter envía y Escape cierra el panel de conversación. Las respuestas se calculan con el estado disponible al preguntar. El chat empieza en modo local. Para enviar preguntas a Google elige «Activar Gemini».
 
 La interfaz conserva hasta 12 intercambios en memoria. Cerrar el chat conserva el borrador. Limpiar vacía el hilo y el campo de texto. Pausar y borrar pide la pausa de privacidad a ghostd y descarta la conversación cuando se confirma. Reanudar empieza un hilo vacío. La interfaz temporal de Quickshell sigue sin chat.
 
 Usa `GHOST_REDUCIR_MOVIMIENTO=1 ./ghost` al iniciar una sesión nueva para desactivar las animaciones de los controles.
+
+## Lectura de ejercicios
+
+En Chat, «Leer pantalla completa» captura una vez el monitor de Ghost con grim. «Elegir área» abre slurp y permite seleccionar un rectángulo. El monitor puede incluir mensajes privados y notificaciones. Tesseract usa los idiomas spa y eng. La imagen pasa por memoria y no se guarda en archivos. La lectura completa busca un enunciado por palabras y secciones en español o inglés. Si ofrece un extracto, «Ver todo» recupera el resto. Revisa los símbolos y las restricciones antes de pulsar «Usar ejercicio». El chat aplica la plantilla técnica al texto aceptado. Con Gemini activado, «Resolver con Gemini» envía el texto revisado. El botón «Enviar pantalla completa a Gemini» envía una imagen nueva del monitor de Ghost, incluidas las notificaciones visibles.
+
+## Voz
+
+La vista Voz permite iniciar manualmente la transcripción de la salida del sistema, el micrófono o ambos. El [adaptador local](../../prototipos/p4-local/README.md) necesita una compilación independiente. Al dejar la vista o al ocultar Ghost se cierra la captura y se vacía el texto. Los controles están en las dos variantes de Qt.
+
+## Contexto y plantillas de respuesta
+
+En **Chat → Contexto**, elige General, Técnico o Presentación. Este selector organiza las fuentes y las instrucciones del chat. No modifica los ajustes de captura.
+
+- **Fuentes** permite añadir una nota, un enlace con su resumen o un PDF local con texto seleccionable de hasta 20 MB. Para documentos escaneados se necesita una nota. Se usa pdftotext en un proceso local. El selector de archivos es una ventana aparte que podría verse durante una transmisión.
+- Se activan las fuentes que añades. Usa Sí o No para cambiar la selección. Al cambiar de perfil, pausar la privacidad o cerrar la aplicación, las fuentes se desactivan. Desactivar, editar o eliminar una fuente limpia la conversación local. Quitar un PDF no modifica el archivo original.
+- **Cómo responder** permite editar, guardar o restaurar una plantilla por categoría y perfil. La de ejercicios técnicos parte de la sección 16 de GHOST_CONTEXT.md. La selección automática usa palabras clave en español e inglés. Pulsa «Plantilla» debajo de una pregunta para comprobar las instrucciones que se seleccionaron. Cierra la edición después de guardar para no perder cambios.
+- Las notas, los enlaces, las rutas y las instrucciones personalizadas se conservan en texto plano con permisos 0600 en `$XDG_DATA_HOME/ghost/contexto.json` (por defecto `~/.local/share/ghost/contexto.json`). No guardes credenciales. Los PDF no se copian, el texto extraído queda en memoria y las URL no se visitan.
+- El chat muestra coincidencias locales, hasta tres extractos de fuentes distintas. Se conservan por separado la pregunta, la plantilla y las referencias con la página de origen. En modo Gemini, «Incluir fuentes» autoriza que se envíen a Google los extractos seleccionados para cada consulta. La plantilla se envía con la pregunta incluso si no se incluyen fuentes.
+
+
+`pruebas/contexto.sh` usa una carpeta temporal para verificar selección, edición, aislamiento entre perfiles, pausa y restauración. Si recibe una ruta absoluta a un PDF sintético con «Python» en la segunda página comprueba además extracción, citas y cancelación.
+
+
+## Gemini opcional
+
+El adaptador usa gemini-3.1-flash-lite mediante generateContent. La clave se guarda en el llavero con `secret-tool store --label='Ghost Gemini' servicio ghost proveedor gemini`. Si existen GEMINI_API_KEY o GOOGLE_API_KEY en el entorno del proceso, tienen prioridad.
+
+Voz empieza local. «Audio a Gemini» envía cada turno de los canales seleccionados a Google en WAV, después de detectar la voz en el equipo. No es una transmisión continua. Los errores de servicio 500, 502, 503 y 504 permiten un reintento de audio. Al agotarse la cuota o fallar el acceso se detiene la sesión.
+
+«Responder con Gemini» envía el texto elegido. «Auto» usa signos de pregunta y palabras iniciales para detectar preguntas del sistema. Puede omitir preguntas o interpretar frases como preguntas. Si se acumulan varias mientras llega una respuesta, conserva la última para la consulta siguiente. Las respuestas se muestran en pantalla y no se reproducen en la llamada. Cambiar a Chat cierra Voz.
+
+Usa las opciones de red con consentimiento y revisa la facturación y las condiciones de datos del proyecto. Cancelar detiene la espera local y descarta respuestas tardías. No puede retirar material ya recibido por el proveedor. El adaptador no conserva las imágenes, los audios ni las respuestas en archivos. La configuración de privacidad del proveedor es independiente.

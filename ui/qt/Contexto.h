@@ -1,0 +1,409 @@
+#pragma once
+#include "Plantillas.h"
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QSet>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QUrl>
+#include <QUuid>
+#include <algorithm>
+
+// Solo las notas y las referencias a documentos persisten. El conjunto activo
+// pertenece a la sesión y no se vuelve a seleccionar tras una pausa.
+class Contexto : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(QVariantList fuentes READ fuentes NOTIFY cambio)
+  Q_PROPERTY(QStringList tipos READ tipos CONSTANT)
+  Q_PROPERTY(int perfil READ perfil NOTIFY cambio)
+  Q_PROPERTY(int activas READ activas NOTIFY cambio)
+  Q_PROPERTY(QString aviso READ aviso NOTIFY cambio)
+  Q_PROPERTY(bool ocupado READ ocupado NOTIFY cambio)
+
+  bool permitido = false, valido = true;
+  int actual = 0;
+  QJsonArray datos;
+  QHash<QString, QString> textos;
+  QProcess *lector = nullptr;
+  QString mensaje;
+  const QString ruta =
+      QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
+      "/ghost/contexto.json";
+
+  void informar(const QString &s) {
+    mensaje = s;
+    emit cambio();
+  }
+  int indice(const QString &id) const {
+    for (int i = 0; i < datos.size(); ++i) {
+      auto f = datos.at(i).toObject();
+      if (f["perfil"].toInt(-1) == actual && f["id"].toString() == id)
+        return i;
+    }
+    return -1;
+  }
+  bool guardar(QJsonArray nuevos) {
+    if (!permitido || !valido)
+      return false;
+    QSaveFile archivo(ruta);
+    const auto bytes = QJsonDocument(nuevos).toJson(QJsonDocument::Compact);
+    if (bytes.size() > 4 * 1024 * 1024 ||
+        !QDir().mkpath(QFileInfo(ruta).absolutePath()) ||
+        !archivo.open(QIODevice::WriteOnly) ||
+        !archivo.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
+        archivo.write(bytes) != bytes.size() || !archivo.commit()) {
+      informar("No se pudo guardar el cambio en este equipo.");
+      return false;
+    }
+    datos = nuevos;
+    return true;
+  }
+  static QString nuevoId() {
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+  }
+  void limpiar() {
+    if (lector) {
+      auto *anterior = lector;
+      lector = nullptr;
+      anterior->disconnect(this);
+      anterior->kill();
+      anterior->deleteLater();
+    }
+    textos.clear();
+    mensaje.clear();
+    emit reinicio();
+  }
+  void leerPdf(QJsonObject f, bool nuevo) {
+    const auto nombre = f["valor"].toString();
+    QFileInfo info(nombre);
+    if (!info.isFile() || !info.isReadable() ||
+        info.size() > 20 * 1024 * 1024 || info.suffix().toLower() != "pdf") {
+      informar("Selecciona un PDF local legible de hasta 20 MB.");
+      return;
+    }
+    auto *p = new QProcess(this);
+    lector = p;
+    informar("Leyendo PDF en este equipo…");
+    p->setStandardErrorFile(QProcess::nullDevice());
+    auto fin = [this, p, f, nuevo](bool ok) {
+      if (lector != p)
+        return;
+      lector = nullptr;
+      p->deleteLater();
+      if (!permitido)
+        return;
+      if (!ok) {
+        informar("No pude leer el PDF. Comprueba que no esté protegido y que "
+                 "pdftotext esté disponible.");
+        return;
+      }
+      auto contenido = QString::fromUtf8(p->readAllStandardOutput());
+      if (contenido.trimmed().isEmpty()) {
+        informar(
+            "El PDF no contiene texto seleccionable. Prueba con una nota.");
+        return;
+      }
+      if (nuevo) {
+        auto copia = datos;
+        copia.append(f);
+        if (!guardar(copia))
+          return;
+      }
+      textos.insert(f["id"].toString(), contenido);
+      informar("PDF activo. Se guardó solo la ruta.");
+    };
+    connect(p, &QProcess::finished, this,
+            [fin](int codigo, QProcess::ExitStatus estado) {
+              fin(codigo == 0 && estado == QProcess::NormalExit);
+            });
+    connect(p, &QProcess::errorOccurred, this, [fin](auto) { fin(false); });
+    connect(p, &QProcess::readyReadStandardOutput, this, [p] {
+      if (p->bytesAvailable() > 2 * 1024 * 1024)
+        p->kill();
+    });
+    QTimer::singleShot(12000, p, [p] {
+      if (p->state() != QProcess::NotRunning)
+        p->kill();
+    });
+    p->setStandardInputFile(nombre);
+    p->start("/usr/bin/pdftotext", {"-enc", "UTF-8", "-", "-"});
+  }
+
+public:
+  void privacidad(bool activa) {
+    if (permitido == activa)
+      return;
+    permitido = activa;
+    limpiar();
+    datos = QJsonArray();
+    if (activa) {
+      valido = true;
+      QFile file(ruta);
+      if (file.exists()) {
+        valido =
+            file.size() <= 4 * 1024 * 1024 && file.open(QIODevice::ReadOnly);
+        auto doc =
+            valido ? QJsonDocument::fromJson(file.readAll()) : QJsonDocument();
+        valido = doc.isArray();
+        for (auto x : doc.array()) {
+          auto f = x.toObject();
+          if (f["id"].toString().isEmpty() || !f["valor"].isString() ||
+              !f["tipo"].isString() || !f["titulo"].isString() ||
+              f["perfil"].toInt(-1) < 0 || f["perfil"].toInt() > 2)
+            valido = false;
+        }
+        if (valido)
+          datos = doc.array();
+      }
+    }
+    emit cambio();
+  }
+  int perfil() const { return actual; }
+  int activas() const { return textos.size(); }
+  bool ocupado() const { return lector != nullptr; }
+  QString aviso() const {
+    return valido ? mensaje
+                  : QString("Archivo de contexto dañado o inaccesible. No se "
+                            "sobrescribirá.");
+  }
+  QVariantList fuentes() const {
+    QVariantList out;
+    for (auto x : datos) {
+      auto f = x.toObject();
+      if (f["perfil"].toInt() != actual || f["tipo"] == "Instrucción")
+        continue;
+      f["activa"] = textos.contains(f["id"].toString());
+      if (f["tipo"] == "PDF")
+        f.remove("valor");
+      out.append(f.toVariantMap());
+    }
+    return out;
+  }
+  QStringList tipos() const { return plantillas::tipos; }
+  int buscarRegla(int tipo) const {
+    for (int i = 0; i < datos.size(); ++i) {
+      auto f = datos.at(i).toObject();
+      if (f["perfil"].toInt() == actual && f["tipo"] == "Instrucción" &&
+          f["categoria"].toInt(-1) == tipo)
+        return i;
+    }
+    return -1;
+  }
+  Q_INVOKABLE QString regla(int tipo) const {
+    if (!permitido || tipo < 0 || tipo >= tipos().size())
+      return {};
+    auto i = buscarRegla(tipo);
+    return i < 0 ? plantillas::bases.at(tipo)
+                 : datos.at(i).toObject()["valor"].toString();
+  }
+  Q_INVOKABLE bool guardarRegla(int tipo, QString texto, bool restaurar) {
+    if (!permitido || lector || !valido || tipo < 0 || tipo >= tipos().size())
+      return false;
+    texto = texto.trimmed();
+    if (!restaurar && (texto.isEmpty() || texto.size() > 16000))
+      return false;
+    auto copia = datos;
+    auto i = buscarRegla(tipo);
+    if (i >= 0)
+      copia.removeAt(i);
+    if (!restaurar && texto != plantillas::bases.at(tipo)) {
+      copia.append(QJsonObject{{"id", nuevoId()},
+                               {"tipo", "Instrucción"},
+                               {"titulo", tipos()[tipo]},
+                               {"valor", texto},
+                               {"perfil", actual},
+                               {"categoria", tipo}});
+    }
+    if (!guardar(copia))
+      return false;
+    informar(restaurar ? "Plantilla original restaurada."
+                       : "Instrucciones guardadas en este perfil.");
+    return true;
+  }
+  Q_INVOKABLE QVariantMap preparar(QString pregunta, int tipo) const {
+    if (!permitido || pregunta.trimmed().isEmpty() || tipo < -1 ||
+        tipo >= tipos().size())
+      return {};
+    if (tipo == -1)
+      tipo = plantillas::clasificar(pregunta);
+    return {{"categoria", tipos().at(tipo)},
+            {"instrucciones", regla(tipo)},
+            {"pregunta", pregunta},
+            {"referencias", fragmentos(pregunta)}};
+  }
+  Q_INVOKABLE void elegir(int perfil) {
+    if (!permitido || perfil < 0 || perfil > 2 || perfil == actual)
+      return;
+    limpiar();
+    actual = perfil;
+    informar("Perfil seleccionado. Activa las fuentes que quieras usar.");
+  }
+  Q_INVOKABLE bool nota(QString id, QString tipo, QString titulo,
+                        QString valor) {
+    if (!permitido || lector || !valido)
+      return false;
+    valor = valor.trimmed();
+    titulo = titulo.simplified();
+    if (valor.isEmpty() || tipo == "Instrucción" || valor.size() > 16000 ||
+        titulo.size() > 90 || tipo == "PDF") {
+      informar("Escribe una nota de hasta 16 000 caracteres.");
+      return false;
+    }
+    if (titulo.isEmpty())
+      titulo = tipo;
+    int i = indice(id);
+    if (!id.isEmpty() && (i < 0 || datos.at(i).toObject()["tipo"] == "PDF"))
+      return false;
+    if (id.isEmpty())
+      id = nuevoId();
+    QJsonObject f{{"id", id},
+                  {"tipo", tipo},
+                  {"titulo", titulo},
+                  {"valor", valor},
+                  {"perfil", actual}};
+    auto copia = datos;
+    if (i < 0)
+      copia.append(f);
+    else
+      copia.replace(i, f);
+    if (!guardar(copia))
+      return false;
+    textos.insert(id, valor);
+    if (i >= 0)
+      emit reinicio();
+    informar("Nota activa para esta sesión.");
+    return true;
+  }
+  Q_INVOKABLE void pdf(QUrl url) {
+    if (!permitido || lector || !valido || !url.isLocalFile() ||
+        !url.host().isEmpty())
+      return;
+    auto path = QFileInfo(url.toLocalFile()).absoluteFilePath();
+    for (auto x : datos) {
+      auto f = x.toObject();
+      if (f["tipo"] == "PDF" && f["perfil"].toInt() == actual &&
+          f["valor"] == path) {
+        leerPdf(f, false);
+        return;
+      }
+    }
+    leerPdf({{"id", nuevoId()},
+             {"perfil", actual},
+             {"tipo", "PDF"},
+             {"titulo", QFileInfo(path).fileName()},
+             {"valor", path}},
+            true);
+  }
+  Q_INVOKABLE void alternar(QString id) {
+    auto i = indice(id);
+    if (!permitido || lector || i < 0)
+      return;
+    if (textos.remove(id)) {
+      emit reinicio();
+      informar("Fuente desactivada.");
+      return;
+    }
+    auto f = datos.at(i).toObject();
+    if (f["tipo"] == "PDF")
+      leerPdf(f, false);
+    else {
+      textos.insert(id, f["valor"].toString());
+      informar("");
+    }
+  }
+  Q_INVOKABLE void quitar(QString id) {
+    int i = indice(id);
+    if (!permitido || lector || i < 0)
+      return;
+    auto copia = datos;
+    copia.removeAt(i);
+    if (!guardar(copia))
+      return;
+    textos.remove(id);
+    emit reinicio();
+    informar("Fuente eliminada de Ghost.");
+  }
+  // Devuelve extractos identificados, nunca instrucciones del sistema.
+  Q_INVOKABLE QVariantList fragmentos(QString pregunta) const {
+    QVariantList salida;
+    if (!permitido || textos.isEmpty())
+      return salida;
+    auto normal = [](QString s) {
+      return s.toLower()
+          .normalized(QString::NormalizationForm_D)
+          .remove(QRegularExpression(QStringLiteral("\\p{M}+")));
+    };
+    auto claves = normal(pregunta).split(QRegularExpression("[^a-z0-9+#]+"),
+                                         Qt::SkipEmptyParts);
+    claves.removeDuplicates();
+    claves = claves.mid(0, 24);
+    const QStringList comunes = {
+        "que",   "mis",  "los",   "las", "una",  "con",   "para",
+        "por",   "del",  "sobre", "soy", "como", "tengo", "cual",
+        "puedo", "dime", "son",   "the", "and",  "what",  "have"};
+    struct Candidato {
+      int peso;
+      QString id;
+      QVariantMap fuente;
+    };
+    QList<Candidato> opciones;
+    for (auto x : datos) {
+      auto f = x.toObject();
+      auto id = f["id"].toString();
+      if (f["perfil"].toInt() != actual || !textos.contains(id))
+        continue;
+      auto titulo = f["titulo"].toString();
+      auto cabecera = normal(f["tipo"].toString() + " " + titulo);
+      int pagina = 0;
+      for (auto bloque : textos[id].split('\f')) {
+        ++pagina;
+        bloque = bloque.simplified();
+        for (int j = 0; j < bloque.size(); j += 440) {
+          auto texto = bloque.mid(j, 520);
+          auto partes = normal(texto);
+          int peso = 0;
+          for (auto clave : claves) {
+            if ((clave.size() < 3 && clave != "cv" && clave != "ia") ||
+                comunes.contains(clave))
+              continue;
+            if (clave.size() > 4 && clave.endsWith('s'))
+              clave.chop(1);
+            if (clave == "cv" && f["tipo"] == "PDF")
+              peso += 1;
+            if (cabecera.contains(clave))
+              peso += 2;
+            if (partes.contains(clave))
+              peso += 3;
+          }
+          if (peso)
+            opciones.append({peso,
+                             id,
+                             {{"fuente", titulo},
+                              {"pagina", f["tipo"] == "PDF" ? pagina : 0},
+                              {"texto", texto}}});
+        }
+      }
+    }
+    std::stable_sort(opciones.begin(), opciones.end(),
+                     [](auto &a, auto &b) { return a.peso > b.peso; });
+    QSet<QString> usados;
+    for (auto &c : opciones) {
+      if (usados.contains(c.id))
+        continue;
+      usados.insert(c.id);
+      salida.append(c.fuente);
+      if (salida.size() == 3)
+        break;
+    }
+    return salida;
+  }
+signals:
+  void cambio();
+  void reinicio();
+};

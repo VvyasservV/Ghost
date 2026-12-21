@@ -10,6 +10,10 @@ Rectangle {
     signal solicitar(string orden)
     property bool abierto: false
     property bool chat: false
+    property bool audio: false
+    property var voz: null
+    onPausadoChanged: if (pausado) audio = false
+    onEstadoChanged: if (!estado) audio = false
     property bool reducirMovimiento: true
     property Component conversacion: null
     // Ancho que pide el panel: 360 px plegado; con el chat abierto, lo que pida el texto,
@@ -28,7 +32,7 @@ Rectangle {
     readonly property color tinta: claro ? "#1c1c1e" : "#f4f4f1"
     readonly property color suave: claro ? "#3a3a3c" : "#d4d4cf"
     readonly property color lila: claro ? "#1c1c1e" : "#ecece8"
-    readonly property color contorno: claro ? "#66ffffff" : "#59000000"
+    readonly property color contorno: claro ? "#a6ffffff" : "#a6000000"
     readonly property color avisoColor: claro ? "#8a6514" : "#e3cfa3"
     // Superficies sobre el fondo: blanco en el tema oscuro, negro en el claro.
     function capa(a) { return claro ? Qt.rgba(0, 0, 0, a) : Qt.rgba(1, 1, 1, a) }
@@ -138,7 +142,7 @@ Rectangle {
     component Boton: Rectangle {
         property string titulo
         signal pulsado()
-        width: rotulo.implicitWidth + 22
+        width: rotulo.implicitWidth + 16
         height: 32
         radius: 10
         activeFocusOnTab: true
@@ -147,7 +151,7 @@ Rectangle {
         Keys.onReturnPressed: pulsado()
         scale: raton.pressed ? 0.97 : 1
         Behavior on scale { enabled: !panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-        color: raton.pressed ? panel.capa(0.3) : raton.containsMouse ? panel.capa(0.2) : panel.capa(0.12)
+        color: raton.pressed ? panel.capa(0.3) : raton.containsMouse ? panel.capa(0.2) : panel.claro ? "#92ffffff" : "#820b1113"
         Accessible.role: Accessible.Button
         Accessible.name: titulo
         Accessible.onPressAction: pulsado()
@@ -228,6 +232,7 @@ Rectangle {
                     }
                     Etiqueta {
                         width: resumen.width - 14
+                        font.pixelSize: 12
                         text: panel.valor ? panel.texto(panel.mensaje) : "Iniciando…"
                     }
                 }
@@ -236,15 +241,21 @@ Rectangle {
                 id: acciones
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                spacing: 4
                 Boton {
-                    visible: !!panel.conversacion
-                    titulo: panel.chat ? "Cerrar" : "Chat"
-                    onPulsado: { panel.abierto = false; panel.chat = !panel.chat }
+                    visible: !!panel.voz && !panel.pausado
+                    titulo: panel.audio ? "Cerrar" : "Voz"
+                    onPulsado: { panel.chat = false; panel.abierto = false; panel.audio = !panel.audio }
                 }
                 Boton {
-                    titulo: panel.abierto ? "Menos" : "Detalles"
-                    onPulsado: { panel.chat = false; panel.abierto = !panel.abierto }
+                    visible: !!panel.conversacion && !panel.audio
+                    titulo: panel.chat ? "Cerrar" : "Chat"
+                    onPulsado: { panel.audio = false; panel.abierto = false; panel.chat = !panel.chat }
+                }
+                Boton {
+                    titulo: panel.abierto ? "Menos" : "•••"
+                    Accessible.name: panel.abierto ? "Cerrar ajustes" : "Ajustes de Ghost"
+                    onPulsado: { panel.audio = false; panel.chat = false; panel.abierto = !panel.abierto }
                 }
             }
         }
@@ -271,6 +282,14 @@ Rectangle {
             visible: panel.pausado && !panel.chat
             text: "Privacidad en pausa" + (panel.conversacion ? " · Abre Chat para reanudar" : "")
             color: panel.avisoColor
+        }
+        Loader {
+            width: parent.width
+            active: panel.audio && !!panel.voz && !!panel.estado && panel.estado.privacidad === "activa"
+            visible: active
+            source: active ? "Voz.qml" : ""
+            onLoaded: item.panel = panel
+            onActiveChanged: if (!active && panel.voz) panel.voz.detener()
         }
         Loader {
             id: cargaChat

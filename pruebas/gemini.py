@@ -1,0 +1,82 @@
+"""Pruebas sin Internet, sin llavero y sin capturar audio ni imagen de la sesión."""
+import asyncio
+import base64
+import importlib.util
+import io
+import json
+from pathlib import Path
+from unittest.mock import patch, Mock, AsyncMock
+import wave
+
+raiz = Path(__file__).resolve().parents[1]
+
+def cargar(nombre, ruta):
+    spec=importlib.util.spec_from_file_location(nombre,raiz/ruta)
+    modulo=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+g=cargar("cliente","ui/qt/gemini.py")
+v=cargar("voz","prototipos/p4-local/vivo.py")
+def respuesta(texto):
+    return Mock(status=200,read=Mock(return_value=json.dumps({"candidates":[{"finishReason":"STOP",
+        "content":{"parts":[{"thought":True,"text":"omitir"},{"text":texto}]}}]}).encode()))
+
+def validar():
+    con=Mock()
+    with patch.object(g.http.client,"HTTPSConnection",return_value=con) as https, \
+         patch.object(g,"clave",return_value="clave-ficticia"),patch.object(g.subprocess,"run") as ejecutar:
+        con.getresponse.return_value=respuesta("Seis")
+        datos={"solicitud":{"pregunta":"Suma los pares","instrucciones":"Explica la solución"}}
+        assert g.responder(datos)=={"texto":"Seis"}
+        ejecutar.assert_not_called()
+        metodo,ruta,contenido,cabeceras=con.request.call_args.args
+        assert metodo=="POST" and "clave-ficticia" not in ruta+contenido.decode()
+        assert cabeceras["x-goog-api-key"]=="clave-ficticia"
+        assert https.call_args.args[0]=="generativelanguage.googleapis.com"
+        datos.update(imagen=True,monitor="eDP-1")
+        ejecutar.return_value=Mock(returncode=0,stdout=b"\x89PNGsimulado")
+        assert g.responder(datos)["texto"]=="Seis"
+        assert ejecutar.call_args.args[0]==["/usr/bin/grim","-o","eDP-1","-"]
+        partes=json.loads(con.request.call_args.args[2])["contents"][0]["parts"]
+        assert partes[1]["inlineData"]["mimeType"]=="image/png"
+        con.getresponse.return_value=respuesta(json.dumps({"texto":"Hello","idioma":"en"}))
+        assert g.transcribir(bytes(32000))["idioma"]=="en"
+        datos=json.loads(con.request.call_args.args[2])
+        audio=base64.b64decode(datos["contents"][0]["parts"][0]["inlineData"]["data"])
+        with wave.open(io.BytesIO(audio)) as w:
+            assert w.getframerate()==16000 and w.getnframes()==16000 and w.getnchannels()==1
+        con.getresponse.side_effect=[Mock(status=503),respuesta(json.dumps({"texto":"Sí","idioma":"es"}))]
+        assert g.transcribir(bytes(32000))["texto"]=="Sí"
+        con.getresponse.side_effect=None
+        antes=con.request.call_count
+        con.getresponse.return_value=Mock(status=429)
+        try:
+            g.transcribir(bytes(32000))
+            raise AssertionError("Se ignoró la cuota")
+        except g.Fallo as e:
+            assert "Cuota" in str(e) and con.request.call_count==antes+1
+
+        con.getresponse.side_effect=[TimeoutError(),respuesta("Recuperada")]
+        assert g.generar("clave-ficticia","prueba",[])=="Recuperada"
+        con.getresponse.side_effect=[Mock(status=503),respuesta("Texto")]
+        assert g.generar("clave-ficticia","prueba",[])=="Texto"
+        for detalle, esperado in [({"retryDelay":"5s"},"6 s"),({"violations":[{"quotaId":"RequestsPerDay"}]},"diario")]:
+            r=Mock(status=429,read=Mock(return_value=json.dumps({"error":{"details":[detalle]}}).encode()))
+            assert esperado in g.aviso_cuota(r)
+
+async def privacidad():
+    sesion=v.Sesion()
+    sesion.permiso=AsyncMock(side_effect=v.Fin("pausa"))
+    sesion.iniciar=AsyncMock()
+    try:
+        await sesion.gemini(bytes(32000))
+        raise AssertionError("Faltó la pausa")
+    except v.Fin:
+        sesion.iniciar.assert_not_called()
+    assert not sesion.nube
+
+if __name__=="__main__":
+    validar()
+    asyncio.run(privacidad())
+    print("Texto, imagen, WAV, cuota y pausa OK")
