@@ -1,0 +1,280 @@
+"""Audio local por turnos. El cierre de stdin pertenece a la UI y detiene la sesión."""
+import asyncio
+from collections import deque
+import ctypes as ct
+import json
+import os
+from pathlib import Path
+import re
+import time
+import resource
+import struct
+import sys
+
+P4 = Path(os.getenv("GHOST_P4", Path.home() / "ghost-p4"))
+WHISPER = P4 / "src/whisper.cpp"
+SILERO = WHISPER / "models/for-tests-silero-v6.2.0-ggml.bin"
+MOTOR = Path(__file__).resolve().parents[2] / "target/p4-local/motor"
+FUENTES = {"sistema": "@DEFAULT_MONITOR@", "micro": "@DEFAULT_SOURCE@"}
+BLOQUE = 1024  # 512 muestras a 16 kHz, 32 ms
+
+def emitir(tipo, **datos):
+    print(json.dumps(dict(tipo=tipo, **datos)), flush=True)
+
+class Fin(Exception):
+    pass
+
+class Contexto(ct.Structure):
+    _fields_ = [('hilos', ct.c_int), ('gpu', ct.c_bool), ('dispositivo', ct.c_int)]
+
+class Detector:
+    """Un estado recurrente independiente por fuente en whisper.cpp c331e9c."""
+    def __init__(self):
+        lib = ct.CDLL(str(WHISPER / "build-vulkan/bin/libwhisper.so"))
+        def api(nombre, retorno, *args):
+            fn = getattr(lib, 'whisper_vad_' + nombre)
+            fn.argtypes, fn.restype = args, retorno
+            return fn
+        ptr = ct.POINTER(ct.c_float)
+        self.detectar = api("detect_speech_no_reset", ct.c_bool, ct.c_void_p, ptr, ct.c_int)
+        self.prob = api("probs", ptr, ct.c_void_p)
+        self.free = api("free", None, ct.c_void_p)
+        init = api("init_from_file_with_params", ct.c_void_p, ct.c_char_p, Contexto)
+        reiniciar = api("reset_state", None, ct.c_void_p)
+        self.ctx = init(os.fsencode(SILERO), Contexto(1, False, 0))
+        if not self.ctx:
+            raise Fin("motor")
+
+        # La API continua reutiliza el estado LSTM. Empezar en cero por canal.
+        reiniciar(self.ctx)
+
+    def __call__(self, pcm):
+        muestras = (ct.c_float * 512)(*(v / 32768 for v in struct.unpack("<512h", pcm)))
+        if not self.detectar(self.ctx, muestras, 512):
+            raise Fin("motor")
+        return self.prob(self.ctx)[0]
+
+    def cerrar(self):
+        self.free(self.ctx)
+
+# Solo sonidos aislados. No borrar palabras de una frase ni respuestas cortas.
+RELLENO = re.compile(r"m{2,}|h+m{2,}|e+h+|a+h+|u+h+|u+m+|e+m{2,}", re.I)
+
+def solo_relleno(texto):
+    palabras = re.findall(r"[\w]+", texto)
+    return bool(palabras) and all(RELLENO.fullmatch(p) for p in palabras)
+
+class Idiomas:
+    def __init__(self):
+        self.ultimo = {}
+
+    def pista(self, canal, instante):
+        idioma, antes = self.ultimo.get(canal, ("", -100))
+        if 0 <= instante - antes <= 8:
+            return {"es": b"s", "en": b"e"}.get(idioma, b"-")
+        return b"-"
+
+    def aceptar(self, canal, instante, idioma, fiable, texto):
+        if not texto.strip() or solo_relleno(texto):
+            return False
+        if fiable and idioma in ("es","en") and len(texto.split()) >= 3:
+            self.ultimo[canal] = (idioma, instante)
+        return True
+
+class Turnos:
+    def __init__(self):
+        self.pre = deque(maxlen=6)
+        self.audio = []
+        self.voz = self.silencio = 0
+
+    def espera(self):
+        # Una pausa tras unas pocas sílabas suele ser una vacilación.
+        return 46 if self.voz < 40 else 40
+
+    def agregar(self, bloque, p):
+        if not self.audio:
+            if p < .5:
+                self.pre.append(bloque)
+                return
+            self.audio = list(self.pre)
+            self.pre.clear()
+        self.audio.append(bloque)
+        if p >= .5:
+            self.voz += 1
+            self.silencio = 0
+        elif p < .35:
+            self.silencio += 1
+        # Cerca del límite busca una pausa antes de cortar dentro de una palabra.
+        pausa_larga = len(self.audio) >= 344 and self.silencio >= 10
+        if self.silencio >= self.espera() or pausa_larga or len(self.audio) >= 375:
+            turno = b"".join(self.audio) if self.voz >= 8 else None
+            self.audio = []
+            self.voz = self.silencio = 0
+            return turno
+
+class Sesion:
+    def __init__(self):
+        self.nube = False
+        self.cola = asyncio.Queue(maxsize=4)
+        self.hijos = []
+        self.tareas = []
+        self.barrera = asyncio.Event()
+
+    async def iniciar(self, *cmd, entrada=False):
+        p = await asyncio.create_subprocess_exec(
+            *cmd, stdin=asyncio.subprocess.PIPE if entrada else asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        self.hijos.append(p)
+        return p
+
+    async def vigilar(self, lector):
+        while linea := await lector.readline():
+            m = json.loads(linea)
+            if m.get('version') != 1 or m.get('tipo') not in ('estado', 'privacidad_verificada'):
+                raise Fin("version")
+            if m.get('privacidad') != 'activa':
+                raise Fin("pausa")
+            if m['tipo'] == 'privacidad_verificada':
+                self.barrera.set()
+        raise Fin("conexion")
+
+    async def permiso(self):
+        self.barrera.clear()
+        self.socket.write(b'{"version":1,"orden":"verificar_privacidad"}\n')
+        await self.socket.drain()
+        await asyncio.wait_for(self.barrera.wait(), 3)
+
+    async def capturar(self, canal, proceso, listo):
+        detector = Detector()
+        turnos = Turnos()
+        try:
+            while True:
+                try:
+                    pcm = await asyncio.wait_for(proceso.stdout.readexactly(BLOQUE), 5)
+                except (asyncio.TimeoutError, asyncio.IncompleteReadError):
+                    raise Fin("fuente")
+                listo.set()
+                turno = turnos.agregar(pcm, detector(pcm))
+                if turno:
+                    if self.cola.full():
+                        self.cola.get_nowait()
+                        emitir("retraso")
+                    self.cola.put_nowait((canal, turno, time.monotonic()))
+        finally:
+            detector.cerrar()
+
+    async def gemini(self, pcm):
+        # Cada turno se envía una vez. La pausa de privacidad cancela el hijo.
+        await self.permiso()
+        ruta = Path(__file__).resolve().parents[2]/"ui/qt/gemini.py"
+        p = await self.iniciar(sys.executable,"-I","-B",ruta,
+                               "--audio" if pcm is not None else "--clave", entrada=True)
+        try:
+            salida,_ = await asyncio.wait_for(p.communicate(pcm or b""),25)
+            datos = json.loads(salida)
+        except (ValueError, asyncio.TimeoutError):
+            raise Fin("gemini")
+        finally:
+            if p.returncode is not None:
+                self.hijos.remove(p)
+        if "error" in datos:
+            raise Fin("clave" if "clave" in datos["error"] else "gemini")
+        return datos
+
+    async def trabajar(self, canales):
+        await self.permiso()
+        if self.nube:
+            motor = None
+            await self.gemini(None)
+        else:
+            motor = await self.iniciar(MOTOR, "auto", P4/"modelos/ggml-large-v3-turbo-q5_0.bin",
+                                       SILERO, "--bilingue", entrada=True)
+            if await asyncio.wait_for(motor.stdout.readline(), 45) != b"listo\n":
+                raise Fin("motor")
+        await self.permiso()
+        idiomas = Idiomas()
+        eventos = []
+        async with asyncio.TaskGroup() as grupo:
+            for canal in canales:
+                p = await self.iniciar("/usr/bin/parec", "--raw", "--format=s16le",
+                    "--rate=16000", "--channels=1", "--latency-msec=64",
+                    "--device=" + FUENTES[canal])
+                evento = asyncio.Event()
+                eventos.append(evento)
+                grupo.create_task(self.capturar(canal, p, evento))
+            for evento in eventos:
+                await evento.wait()
+            emitir("escuchando")
+            while True:
+                try:
+                    canal, datos, instante = await asyncio.wait_for(self.cola.get(), 1)
+                except asyncio.TimeoutError:
+                    if motor is not None and motor.returncode is not None:
+                        raise Fin("motor")
+                    continue
+                if self.nube:
+                    resultado = await self.gemini(datos)
+                    await self.permiso()
+                    texto = resultado["texto"]
+                    if texto and not solo_relleno(texto):
+                        emitir("turno", canal=canal, idioma=resultado["idioma"], texto=texto)
+                    continue
+                motor.stdin.write(idiomas.pista(canal, instante) + struct.pack("<I",len(datos)) + datos)
+                await asyncio.wait_for(motor.stdin.drain(), 5)
+                linea = await asyncio.wait_for(motor.stdout.readline(), 40)
+                if not linea:
+                    raise Fin("motor")
+                if linea == b"sin_voz\n":
+                    continue
+                fiable, idioma, repetido, texto = linea.decode().rstrip("\n").split("\t",3)
+                await self.permiso()
+                if idiomas.aceptar(canal, instante, idioma, fiable == "1", texto):
+                    emitir("turno", canal=canal, idioma=idioma, texto=texto.strip())
+
+    async def ejecutar(self, canales, cierre):
+        rt = Path(os.environ["XDG_RUNTIME_DIR"])
+        lector,self.socket = await asyncio.open_unix_connection(str(rt/"ghost/ghostd.sock"))
+        try:
+            self.socket.write(b'{"version":1,"orden":"suscribir","rol":"monitor"}\n')
+            self.tareas = [asyncio.create_task(self.vigilar(lector)),
+                           asyncio.create_task(self.trabajar(canales))]
+            terminadas,_ = await asyncio.wait([*self.tareas,cierre],return_when=asyncio.FIRST_COMPLETED)
+            for t in terminadas:
+                t.result()
+        finally:
+            for t in self.tareas:
+                t.cancel()
+            await asyncio.gather(*self.tareas,return_exceptions=True)
+            for p in self.hijos:
+                if p.returncode is None:
+                    try:
+                        p.kill()
+                    except ProcessLookupError:
+                        pass
+            await asyncio.gather(*(p.communicate() for p in self.hijos),return_exceptions=True)
+            self.socket.close()
+
+async def main():
+    loop = asyncio.get_running_loop()
+    cierre = loop.create_future()
+    def parar():
+        loop.remove_reader(0)
+        if not cierre.done():
+            cierre.set_result(None)
+    loop.add_reader(0, parar)
+    canales = list(FUENTES) if sys.argv[1]=="ambos" else [sys.argv[1]]
+    if not all(c in FUENTES for c in canales):
+        raise Fin("fuente")
+    sesion = Sesion()
+    sesion.nube = sys.argv[2:] == ["--gemini"]
+    await sesion.ejecutar(canales,cierre)
+
+if __name__ == "__main__":
+    resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    try:
+        asyncio.run(main())
+    except Exception as error:
+        while isinstance(error, BaseExceptionGroup):
+            error = error.exceptions[0]
+        emitir("error", motivo=str(error) if isinstance(error,Fin) else "motor")
+        sys.exit(1)

@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Una solicitud local explícita. Solo el estado de privacidad pasa por IPC."""
+import argparse
+import asyncio
+import json
+import os
+from pathlib import Path
+import resource
+import sys
+import wave
+
+class Cancelada(Exception):
+    pass
+
+def leer_pcm(ruta, inicio, duracion):
+    if not ruta.is_file():
+        raise ValueError("Se necesita un archivo WAV local.")
+    with wave.open(str(ruta), "rb") as f:
+        if (f.getnchannels(), f.getsampwidth(), f.getframerate()) != (1, 2, 16000):
+            raise ValueError("Usa WAV PCM de 16 bits, mono, 16 kHz.")
+        a = round(inicio * 16000)
+        n = f.getnframes() - a if duracion is None else round(duracion * 16000)
+        if a < 0 or not 4000 <= n <= 240000 or a + n > f.getnframes():
+            raise ValueError("Selecciona de 0,25 a 15 segundos dentro del archivo.")
+        f.setpos(a)
+        data = f.readframes(n)
+        if len(data) != 2*n:
+            raise ValueError("Audio incompleto.")
+        return data
+
+async def comprobar(reader, writer):
+    writer.write(b'{"version":1,"orden":"verificar_privacidad"}\n')
+    await writer.drain()
+    while True:
+        msg = await estado(reader)
+        if msg["tipo"] == "privacidad_verificada":
+            return
+
+async def estado(reader):
+    linea = await reader.readline()
+    if not linea:
+        raise Cancelada("Se perdió la conexión con Ghost.")
+    m = json.loads(linea)
+    if m.get("version") != 1 or m.get("tipo") not in ("estado", "privacidad_verificada"):
+        raise Cancelada("Se requiere ghostd con verificación de privacidad.")
+    if m.get("privacidad") != "activa":
+        raise Cancelada("Privacidad en pausa. Descarté la solicitud.")
+    return m
+
+async def procesar(reader, writer, args, motor, p4):
+    writer.write(b'{"version":1,"orden":"suscribir","rol":"monitor"}\n')
+    await asyncio.wait_for(comprobar(reader, writer), 3)
+    audio = leer_pcm(args.wav, args.inicio, args.duracion)
+    await asyncio.wait_for(comprobar(reader, writer), 3)
+    proc = await asyncio.create_subprocess_exec(
+        motor, args.modo, p4/"modelos/ggml-large-v3-turbo-q5_0.bin",
+        p4/"src/whisper.cpp/models/for-tests-silero-v6.2.0-ggml.bin",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL)
+    async def vigilar():
+        while True:
+            await estado(reader)
+    vigia = asyncio.create_task(vigilar())
+    tarea = asyncio.create_task(proc.communicate(audio))
+    try:
+        await asyncio.wait((vigia,tarea), return_when=asyncio.FIRST_COMPLETED)
+        if vigia.done():
+            vigia.result()
+        salida, _ = tarea.result()
+        if proc.returncode:
+            raise Cancelada("El motor local falló. Comprueba la compilación y los modelos.")
+    finally:
+        if proc.returncode is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+        vigia.cancel()
+        await asyncio.gather(vigia,tarea,return_exceptions=True)
+        await proc.wait()
+    # Misma conexión y cola que la suscripción. Descarta incluso una pausa
+    # seguida de reanudación mientras el resultado estaba en tránsito.
+    await asyncio.wait_for(comprobar(reader,writer),3)
+    if salida == b"sin_voz\n":
+        return dict(estado="sin_voz", texto="")
+    idioma, repetido, texto = salida.decode().split("\n",2)
+    return dict(estado="final", idioma=idioma, segunda_pasada=repetido=="1",
+                revisar_idioma=idioma not in ("es", "en"), texto=texto.strip())
+
+async def ejecutar(args):
+    rt = os.environ.get("XDG_RUNTIME_DIR")
+    if not rt:
+        raise Cancelada("Se requiere una sesión de Ghost.")
+    motor = Path(__file__).resolve().parents[2]/"target/p4-local/motor"
+    p4 = Path(os.getenv("GHOST_P4",Path.home()/"ghost-p4"))
+    reader,writer=await asyncio.open_unix_connection(str(Path(rt)/"ghost/ghostd.sock"))
+    try:
+        return await procesar(reader, writer, args, motor, p4)
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+if __name__ == "__main__":
+    resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("wav", type=Path)
+    parser.add_argument("--inicio", type=float, default=0)
+    parser.add_argument("--duracion", type=float)
+    parser.add_argument("--modo", choices=["auto","rapido","preciso"],default="auto")
+    args=parser.parse_args()
+    try:
+        print(json.dumps(asyncio.run(asyncio.wait_for(ejecutar(args),60)),ensure_ascii=False))
+    except Cancelada as e:
+        sys.exit(str(e))
+    except (OSError,ValueError,EOFError,wave.Error,OverflowError):
+        sys.exit("Comprueba el WAV, el motor local y la conexión con ghostd.")

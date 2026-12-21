@@ -1,0 +1,52 @@
+# Transcripción de un turno local · P4
+
+Prueba experimental que se ejecuta a petición. Requiere el nuevo ghostd con la orden de verificación de privacidad. Una instancia anterior rechazará el comando. Compilar no reinicia el proceso del escritorio.
+
+## Preparación
+
+Desde la raíz del repositorio, con Python 3, g++ y el árbol de laboratorio de whisper.cpp c331e9c con el parche P4, compilado para Vulkan. Se usa `GHOST_P4` (por defecto `$HOME/ghost-p4`), con `src/whisper.cpp/build-vulkan/bin`, el Silero v6.2.0 incluido en el árbol de pruebas y `modelos/ggml-large-v3-turbo-q5_0.bin`. Mantén las mismas bibliotecas al ejecutar. Estos recursos externos no se descargan ni se incluyen aquí.
+
+```bash
+cargo build --workspace --offline --locked
+prototipos/p4-local/compilar.sh
+python3 prototipos/p4-local/prueba.py
+```
+
+La última orden usa un directorio temporal, un WAV sintético de silencio y un ghostd aparte. Para probar los tres modos y cancelar durante el cálculo, añade al final de esa orden la ruta de un WAV con voz y los argumentos de intervalo. Las pruebas no imprimen la transcripción.
+
+## Uso con el núcleo actualizado
+
+Con ghostd en ejecución y privacidad activa, para un WAV PCM de 16 bits mono a 16 kHz, selecciona de 0,25 a 15 segundos. Si omites la duración se toma hasta el final, con el mismo límite.
+
+```bash
+prototipos/p4-local/transcribir llamada.wav --inicio 12.5 --duracion 6 --modo auto
+```
+
+La salida JSON incluye el texto y queda visible en la terminal. No se abre el micrófono, no se transmite audio al daemon ni a la red y no se escribe una copia del audio o el texto. La aplicación que invoca el comando puede conservar su salida.
+
+- `rapido` usa 768 unidades de contexto de audio.
+- `preciso` usa la ventana completa del modelo para el mismo recorte.
+- `auto` repite con contexto completo si la confianza del idioma es inferior a 0,80, no se puede leer o la etiqueta queda fuera de español e inglés. La confianza se toma del registro de esta versión local y no describe la precisión de las palabras. El umbral es experimental.
+
+Silero se ejecuta antes de cargar Whisper. Si no detecta voz se devuelve `sin_voz`. Puede equivocarse. `revisar_idioma` señala una etiqueta final fuera de español e inglés. No se identifican hablantes o cambios de idioma dentro del turno. El proceso se crea por solicitud y carga los modelos en frío, por lo que no representa la latencia del motor residente.
+
+## Privacidad
+
+El cliente se suscribe como monitor. La orden `verificar_privacidad` devuelve una marca solo a ese cliente por la misma cola del socket. El cliente verifica antes de leer, antes de iniciar el motor y antes de publicar. Mientras Whisper trabaja, cualquier pausa recibida cancela el proceso y descarta su respuesta, aunque ya se haya reanudado. También se descarta la respuesta si se corta el canal o expira el plazo. La última verificación delimita la entrega. Una pausa posterior no borra el texto ya entregado a la terminal.
+
+El comando para archivos es independiente de la vista de voz del panel.
+
+## Voz en directo desde Qt
+
+Con Python 3.11 o posterior, PipeWire con compatibilidad PulseAudio, `parec` y los recursos anteriores, compila `prototipos/p4-local/compilar.sh` antes de abrir la nueva versión de Ghost. Si ya hay una instancia anterior, `./ghost` solo la muestra. La versión de voz entra en servicio en el siguiente arranque completo del núcleo y su interfaz Qt.
+
+Abre **Voz** y elige Sistema, Micrófono o Ambos. Abrir la vista no inicia la captura. **Iniciar transcripción** carga el modelo una vez, comprueba la privacidad y abre las fuentes elegidas. Sistema incluye todo el audio de la salida predeterminada, también alertas y música. Micrófono usa la fuente predeterminada. Las etiquetas indican la fuente, sin reconocer personas ni excluir el eco. Con ambas fuentes conviene usar audífonos.
+
+**Detener y borrar**, cerrar la vista, ocultar la interfaz, perder la conexión o pausar la privacidad termina la sesión. Reanudar requiere otro inicio explícito. Solo se muestran los últimos 30 turnos en memoria. No se conecta el texto al chat ni al historial. La UI y el proceso auxiliar se comunican por tuberías. La marca de privacidad y el estado viajan por el socket de ghostd. No se pasa audio ni texto al daemon.
+
+Se usa un detector Silero independiente por canal, con bloques PCM de 32 ms, unos 192 ms previos, cierre tras 40 bloques de baja probabilidad (1280 ms) o 46 (1472 ms) si se detectaron menos de 40 bloques de voz y corte a 12 s. Desde los 11 s aprovecha una pausa de 320 ms para reducir el riesgo de cortar una palabra. El estado recurrente de Silero se inicializa en cero al abrir cada canal. Un único motor atiende los turnos en serie y aplica el modo automático con contexto inicial de 1024 en vivo. Consulta la [comparación de pausas y modelos](precision.md) y la [evaluación inicial](evaluacion-voz.md). El proceso de voz conserva como máximo cuatro turnos pendientes. Si se acumulan más, omite el más antiguo y avisa. La detención descarta el turno en curso. Se entregan transcripciones finales por turno. Los cambios de idioma a mitad de una frase y el eco siguen pendientes. Los procesos auxiliares se detienen si se cierra la entrada de control de la UI.
+
+Para probar con audio autorizado sin abrir dispositivos, usa desde la raíz `python3 -B prototipos/p4-local/prueba_vivo.py archivo.wav inicio_segundos duracion_segundos`. Selecciona una frase clara que quepa en un turno. El ensayo inyecta el mismo audio en dos fuentes simuladas y necesita el motor y ghostd compilados. No comprueba el enrutamiento real de PipeWire.
+
+
+El modo en vivo descarta turnos compuestos solo por muletillas como «mmm» o «ehh». Durante ocho segundos conserva por canal el último idioma español o inglés detectado con confianza de al menos 0,80 en una intervención de tres palabras o más. En turnos de hasta tres segundos con confianza inferior a 0,55 tras el segundo intento, puede repetir la transcripción en ese idioma. Esto puede aumentar la latencia y equivocarse en cambios breves de idioma. Ejecuta `python3 -B prototipos/p4-local/prueba_pausas.py` para comprobar los umbrales de pausa, el filtro y el aislamiento de los canales.
