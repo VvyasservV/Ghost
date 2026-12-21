@@ -1,6 +1,6 @@
 # Gemini frente a OpenAI para Ghost
 
-Estado: **comparación documental, sin ganador.** La decisión sale de las pruebas de la sección 9. Este documento reemplaza la sección 5.5 de `docs/GHOST_CONTEXT.md` en lo referente a la elección de proveedor.
+Estado: **comparación documental, sin ganador.** La decisión sale de las pruebas de la sección 9, con las condiciones y el procedimiento que propone el [ADR-0008](../adr/0008-proveedor-ia.md). Este documento reemplaza la sección 5.5 de `docs/GHOST_CONTEXT.md` en lo referente a la elección de proveedor.
 
 Fuentes consultadas el 2026-12-16. Las páginas de Google (`ai.google.dev`) redirigen a `aistudio.google.com/docs/…`; las de OpenAI (`platform.openai.com/docs`) redirigen a `developers.openai.com/api/docs/…`.
 
@@ -122,3 +122,28 @@ La interfaz de proveedores permite separar funciones: por ejemplo, transcripció
 | P4g | Calidad de respuestas: evaluación ciega de 30 respuestas por modelo | Puntuación 1–5 por relevancia y brevedad | Comparación relativa |
 
 Todas pasan por la interfaz de proveedores: un mismo arnés de pruebas cambia de proveedor por configuración.
+
+## 10. Anthropic (clasificador y respuesta)
+
+Añadido el 2026-12-19 como candidato de IA2 en el [ADR-0008](../adr/0008-proveedor-ia.md). Fuentes consultadas ese día: `platform.claude.com/docs/en/about-claude/pricing` y `platform.claude.com/docs/en/manage-claude/api-and-data-retention` [Doc]. Nada está probado.
+
+**Sin transcripción.** Anthropic no aparece como candidato de transcripción: la página de precios no lista ningún servicio de voz a texto. Si se elige, va combinado con otro proveedor de transcripción (sección 8).
+
+| Función en Ghost | Modelo | Entrada / salida por 1M | Lectura de caché por 1M |
+| --- | --- | --- | --- |
+| Clasificador | `claude-haiku-5-5` | 0,10 / 0,50 (prompts de hasta 100 000 tokens; por encima, 0,50 / 2,50) | 0,01 |
+| Respuesta | `claude-sonnet-5-5` | 2 / 10 | 0,10 |
+
+La escritura en caché cuesta 1,25 veces la entrada (5 minutos) o 2 veces (1 hora). El procesamiento por lotes no sirve en Ghost, que necesita respuestas en vivo. Con `inference_geo: "us"` los precios suben un 10 %.
+
+| Aspecto de privacidad | Anthropic |
+| --- | --- |
+| Nivel gratuito | No existe: la API es de pago desde el primer uso |
+| Entrenamiento | Los datos retenidos no se usan para entrenar sin permiso expreso |
+| Retención por defecto | Prompts y respuestas no se retienen por defecto. La excepción son los "Covered Models" (Fable y Mythos), que exigen 30 días; Haiku y Sonnet no lo son |
+| Retención por seguridad | Si los sistemas automáticos marcan una conversación, puede conservarse hasta 2 años, incluso con ZDR |
+| Retención cero (ZDR) | Por organización, activada por el equipo de cuentas de Anthropic. Cubre la API de mensajes; quedan fuera la ejecución de código, Managed Agents y las versiones recientes de búsqueda y lectura web |
+
+Las tres funciones que Ghost usaría (streaming por SSE, salida JSON estructurada con `output_config.format` y entrada de imágenes para las capturas) están en la API de mensajes.
+
+Conclusión provisional: pasa IA1 en lo documentado. Para el texto de la reunión, su política por defecto es más estricta que la de los otros dos (sin retención de contenido salvo marca de seguridad). Su precio de clasificador coincide con `gpt-6-luna` y su modelo de respuesta es más caro que `gemini-3.8-flash` y `gpt-5.4-mini`; P4e y P4g dirán si la calidad o la latencia lo compensan.
