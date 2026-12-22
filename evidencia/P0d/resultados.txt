@@ -1,8 +1,8 @@
 L1 2026-12-18 parche=1 modo=monitor (Meet en Firefox 0.57.2 anidado, receptor iPhone): omitido_sin_hueco; terminal ghost-p0a visible en local (condicion_4=si). Informado por el usuario: "omitido sin hueco, veo la pantalla normal".
-L4 2026-12-18 parche=1 modo=monitor, mover terminal + scroll + pestaña nueva: "va fluida"; al mover la terminal no asomó (El usuario).
-L3 2026-12-18 parche=1 modo=window (Firefox anidado): solo la ventana de Firefox, sin terminal ni hueco (El usuario). Igual que R1.
-L2 2026-12-18 parche=0 modo=monitor (control): recuadro negro (El usuario). Confirma que la diferencia de L1 la produce el parche.
-H1 2026-12-18 HARDWARE REAL (DRM) 0.57.2-ghostp0d, parche=1, monitor, Meet/Firefox, iPhone: con barra-dock-blur activo -> imagen entera desenfocada (fallo del parche: sin sceneResources). Con barra-dock-blur desactivado -> nitida y Ghost no se ve; "un poco de delay" (El usuario). Sin hueco; terminal y panel de capa ghost-p1-qs visibles en local y ausentes en el iPhone (El usuario).
-H2 2026-12-18 hardware real, parche=1, window (camino sin parche): tambien hay delay (El usuario) -> el retraso no lo introduce el parche; es de Meet/red. No medido en ms.
-H3 2026-12-18 hardware real, parche=1, scroll en manhwa: a saltos (pocos fps) tanto en monitor como en window (El usuario) -> no atribuible al parche; Meet reduce fps al compartir pantalla.
-H4 2026-12-18 HARDWARE REAL (DRM) 0.57.2-5.ghostp0d2 (parche v2), monitor, Meet/Firefox, iPhone, con barra-dock-blur activo: "Nítida, sin Ghost" (El usuario). v2 corrige el desenfoque.
+L4 2026-12-18 parche=1 modo=monitor, mover terminal + scroll + pestaña nueva: "va fluida"; al mover la terminal no asomó (el usuario).
+L3 2026-12-18 parche=1 modo=window (Firefox anidado): solo la ventana de Firefox, sin terminal ni hueco (el usuario). Igual que R1.
+L2 2026-12-18 parche=0 modo=monitor (control): recuadro negro (el usuario). Confirma que la diferencia de L1 la produce el parche.
+H1 2026-12-18 HARDWARE REAL (DRM) 0.57.2-ghostp0d, parche=1, monitor, Meet/Firefox, iPhone: con barra-dock-blur activo -> imagen entera desenfocada (fallo del parche: sin sceneResources). Con barra-dock-blur desactivado -> nitida y Ghost no se ve; "un poco de delay" (el usuario). Sin hueco; terminal y panel de capa ghost-p1-qs visibles en local y ausentes en el iPhone (el usuario).
+H2 2026-12-18 hardware real, parche=1, window (camino sin parche): tambien hay delay (el usuario) -> el retraso no lo introduce el parche; es de Meet/red. No medido en ms.
+H3 2026-12-18 hardware real, parche=1, scroll en manhwa: a saltos (pocos fps) tanto en monitor como en window (el usuario) -> no atribuible al parche; Meet reduce fps al compartir pantalla.
+H4 2026-12-18 HARDWARE REAL (DRM) 0.57.2-5.ghostp0d2 (parche v2), monitor, Meet/Firefox, iPhone, con barra-dock-blur activo: "Nítida, sin Ghost" (el usuario). v2 corrige el desenfoque.
