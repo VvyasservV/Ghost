@@ -103,6 +103,43 @@ class Formato : public QObject {
     return it == tabla.end() ? vacio : *it;
   }
 
+  // Un bloque sin marcar como diff solo se trata como tal si todas sus líneas tienen esa forma.
+  static bool pareceDiff(const QStringList &lineas) {
+    bool cambios = false;
+    for (const auto &l : lineas) {
+      if (l.isEmpty() || l[0] == ' ' || l.startsWith("@@")) continue;
+      if (l[0] != '+' && l[0] != '-') return false;
+      cambios = true;
+    }
+    return cambios;
+  }
+
+  // Separa un diff en {signo, texto}. Las cabeceras «--- a» y «+++ b» solo cuentan juntas y antes del
+  // primer cambio: «+++i;» es la línea «++i;» añadida y «--- nota» puede ser un comentario de SQL borrado.
+  static QList<QPair<QChar, QString>> partirDiff(const QStringList &lineas) {
+    // Si alguna línea de contexto llega sin su espacio inicial, ninguna lo trae: es sangría.
+    const bool conMargen = std::none_of(lineas.begin(), lineas.end(), [](const QString &l) {
+      return !l.isEmpty() && !QString("+- @\\").contains(l[0]);
+    });
+    QList<QPair<QChar, QString>> salida;
+    bool cambios = false;
+    for (int i = 0; i < lineas.size(); ++i) {
+      const auto &l = lineas[i];
+      if (l.startsWith("@@") || l.startsWith("\\ No newline")) continue;
+      if (!cambios && l.startsWith("--- ") && i + 1 < lineas.size() && lineas[i + 1].startsWith("+++ ")) {
+        ++i;
+        continue;
+      }
+      const QChar c = l.isEmpty() ? QChar(' ') : l[0];
+      if (c == '+' || c == '-') {
+        cambios = true;
+        salida.append({c, l.mid(1)});
+      } else
+        salida.append({' ', c == ' ' && conMargen ? l.mid(1) : l});
+    }
+    return salida;
+  }
+
 public:
   // Resaltado léxico simple: comentarios, cadenas, números y palabras clave.
   static QString resaltar(const QString &codigo, const QString &lenguaje, bool claro) {
@@ -287,17 +324,13 @@ public:
       codigo.clear();
       while (crudo.endsWith('\n')) crudo.chop(1);
       const bool esDiff = lenguajeCodigo.compare("diff", Qt::CaseInsensitive) == 0 ||
-                          (etiquetaActual.startsWith("BORRA") || etiquetaActual == "CAMBIA");
+                          ((etiquetaActual.startsWith("BORRA") || etiquetaActual == "CAMBIA") && pareceDiff(crudo.split('\n')));
       if (esDiff) {
         QVariantList lineas;
         QStringList nuevo;
-        for (const auto &l : crudo.split('\n')) {
-          if (l.startsWith("@@") || l.startsWith("+++") || l.startsWith("---")) continue;
-          const QChar c = l.isEmpty() ? QChar(' ') : l[0];
-          const QString signo = (c == '+' || c == '-') ? QString(c) : " ";
-          const auto resto = (c == '+' || c == '-' || c == ' ') ? l.mid(1) : l;
-          if (signo != "-") nuevo.append(resto);
-          lineas.append(QVariantMap{{"signo", signo}, {"html", resaltar(resto, principal, claro)}});
+        for (const auto &[signo, resto] : partirDiff(crudo.split('\n'))) {
+          if (signo != '-') nuevo.append(resto);
+          lineas.append(QVariantMap{{"signo", QString(signo)}, {"html", resaltar(resto, principal, claro)}});
         }
         bloquesFase.append(QVariantMap{{"tipo", "diff"}, {"lenguaje", principal.isEmpty() ? "diff" : principal},
                                        {"lineas", lineas}, {"crudo", nuevo.join('\n')}, {"etiqueta", rotuloBloque()}});

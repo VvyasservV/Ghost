@@ -71,6 +71,25 @@ int main(int argc, char **argv) {
   const auto lineas = d["lineas"].toList();
   assert(lineas.size() == 4 && lineas[0].toMap()["signo"] == "-" && lineas[1].toMap()["signo"] == "+");
   assert(d["crudo"].toString().startsWith("    while head:") && !d["crudo"].toString().contains("-    return"));
+  // Lo que copia «Copiar» tiene que ser el código tal cual.
+  const auto copia = [&](const QString &bloque) {
+    const auto l = f.fases("### Fase 1 · A\n[BORRA / CAMBIA] Cambia esto.\n" + bloque, false)["fases"].toList();
+    return l[0].toMap()["bloques"].toList().last().toMap();
+  };
+  auto dif = copia("```diff\n--- a/x.c\n+++ b/x.c\n@@ -1,3 +1,4 @@\n while (i < n) {\n-  i = i + 1;\n+++i;\n+--j;\n }\n```");
+  assert(dif["tipo"] == "diff" && dif["crudo"] == "while (i < n) {\n++i;\n--j;\n}");
+  dif = copia("```diff\n--- filtra los activos\n+SELECT 1\n```");
+  assert(dif["lineas"].toList().size() == 2 && dif["crudo"] == "SELECT 1");
+  // Contexto sin el espacio inicial del diff: la sangría no se toca.
+  dif = copia("```diff\ndef f(x):\n    y = x\n-    return x\n+    return y\n```");
+  assert(dif["crudo"] == "def f(x):\n    y = x\n    return y");
+  // Un bloque normal bajo [BORRA / CAMBIA] no es un diff.
+  const QString py = "def f(x):\n    if x:\n        return -x\n    return x";
+  dif = copia("```python\n" + py + "\n```");
+  assert(dif["tipo"] == "codigo" && dif["lenguaje"] == "python" && dif["crudo"] == py);
+  // Sin marcar, pero con forma de diff, sí lo es.
+  dif = copia("```\n-a = 1\n+a = 2\n```");
+  assert(dif["tipo"] == "diff" && dif["crudo"] == "a = 2");
   // Sin fases, la lista va vacía y la vista se queda en Q&A.
   assert(f.fases("Solo texto, sin fases.", false)["fases"].toList().isEmpty());
   std::cout << "Pruebas de Formato correctas\n";
