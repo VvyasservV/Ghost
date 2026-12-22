@@ -99,6 +99,15 @@ Column {
             text: raiz.ctx.activas + " de " + raiz.ctx.fuentes.length + " activas"
         }
     }
+    Boton {
+        width: parent.width
+        visible: !raiz.edicion && !raiz.reglas && raiz.ctx.fuentes.length > 1
+        enabled: !raiz.ctx.ocupado
+        readonly property bool todas: raiz.ctx.activas === raiz.ctx.fuentes.length
+        text: raiz.ctx.ocupado ? "Leyendo fuentes…" : todas ? "Desactivar todas" : "Activar todas"
+        Accessible.name: todas ? "Desactivar todas las fuentes" : "Activar todas las fuentes de este perfil"
+        onClicked: { raiz.confirmar=""; raiz.ctx.todas(!todas) }
+    }
     Row {
         width: parent.width; spacing: 5; visible: !raiz.edicion
         Repeater {

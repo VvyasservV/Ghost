@@ -12,7 +12,7 @@ Column {
     spacing: 8
     Repeater {
         model: ["Antes de usar Gemini",
-            "Google recibirá las preguntas y las plantillas que envíes. Solo si lo eliges, también extractos de tus fuentes, la pantalla completa o el audio.",
+            "Google recibirá las preguntas y las plantillas que envíes. Solo si lo eliges, también el texto de tus fuentes activas (hasta 60 000 caracteres por consulta), la pantalla completa o el audio.",
             "Si el proyecto de tu clave no tiene facturación activa, Google usa el contenido para mejorar sus productos y pueden leerlo revisores. No envíes datos personales. Con facturación activa no lo usa para eso.",
             "En ambos casos conserva solicitudes y respuestas 55 días para detectar abusos.",
             "Ghost no puede comprobar la facturación. Revísala en AI Studio. Pide permiso antes de enviar la voz de otras personas."]

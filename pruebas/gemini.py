@@ -31,6 +31,15 @@ def validar():
         datos={"solicitud":{"pregunta":"Suma los pares","instrucciones":"Explica la solución"}}
         assert g.responder(datos)=={"texto":"Seis"}
         ejecutar.assert_not_called()
+        datos["solicitud"]["referencias"]=[{"fuente":"CV.pdf","pagina":0,"texto":"x"*50000},
+                                           {"fuente":"Notas","pagina":0,"texto":"y"*50000}]
+        g.responder(datos)
+        partes=json.loads(con.request.call_args.args[2])["contents"][0]["parts"]
+        docs=json.loads(partes[0]["text"])["documentos_del_usuario"]
+        assert [d["fuente"] for d in docs]==["CV.pdf","Notas"] and sum(len(d["texto"]) for d in docs)==60000
+        final=json.loads(partes[1]["text"])
+        assert final["pregunta"]=="Suma los pares" and final["plantilla_del_usuario"]=="Explica la solución"
+        del datos["solicitud"]["referencias"]
         metodo,ruta,contenido,cabeceras=con.request.call_args.args
         assert metodo=="POST" and "clave-ficticia" not in ruta+contenido.decode()
         assert cabeceras["x-goog-api-key"]=="clave-ficticia"

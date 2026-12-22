@@ -2,6 +2,8 @@
 #include <QCoreApplication>
 #include "Contexto.h"
 #include <QProcess>
+#include <QLocale>
+#include <QSet>
 #include <QSettings>
 #include <QTimer>
 #include <QJsonDocument>
@@ -13,14 +15,18 @@ class Asistente : public QObject {
     Q_PROPERTY(bool confirmado READ confirmado NOTIFY cambio)
 public:
     // Subir si cambia lo que se envía o las condiciones descritas en AvisoGemini.qml.
-    static constexpr int AVISO = 1;
+    static constexpr int AVISO = 2;
 private:
     Contexto *ctx;
     QProcess *actual = nullptr;
     bool permiso = false;
+    // Resumen del contexto de la consulta en curso; solo se publica con su respuesta.
+    QString resumen;
 public:
     explicit Asistente(Contexto *c):ctx(c) {
         connect(c,&Contexto::reinicio,this,&Asistente::cancelar);
+        // Una fuente activa más cambia lo que se enviaría: «Incluir fuentes» se vuelve a pedir.
+        connect(c,&Contexto::ampliacion,this,&Asistente::fuentesCaducadas);
     }
     bool ocupado() const {return actual != nullptr;}
     // IA4 del ADR-0008: nada sale hacia Google sin aceptar antes el aviso vigente,
@@ -52,7 +58,24 @@ public:
         if (!permiso || (!automatica && !confirmado()) || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
         auto solicitud = ctx->preparar(pregunta,tecnica ? 1 : -1);
         if (solicitud.isEmpty()) return false;
-        if (!fuentes) solicitud.remove("referencias");
+        int docs=0, letras=0;
+        if (fuentes) {
+            // Auto consulta a menudo: menos texto por consulta, la misma regla de selección.
+            const auto refs=ctx->documentos(pregunta, automatica ? Contexto::PRESUPUESTO_AUTO : Contexto::PRESUPUESTO);
+            QSet<QString> nombres;
+            for (const auto &r : refs) {
+                const auto m=r.toMap();
+                nombres.insert(m["fuente"].toString());
+                letras+=m["texto"].toString().size();
+            }
+            docs=nombres.size();
+            solicitud["referencias"]=refs;
+        } else solicitud.remove("referencias");
+        const auto miles=[](int n){return QLocale(QLocale::Spanish).toString(n);};
+        resumen = !fuentes ? QString("Sin fuentes: «Incluir fuentes» está apagado (%1 activas).").arg(ctx->activas())
+               : docs ? QString("Contexto enviado: %1 %2 · %3 caracteres.").arg(docs).arg(docs==1?"fuente":"fuentes").arg(miles(letras))
+                      : QString("Sin fuentes: no hay ninguna activa en este perfil.");
+        qInfo("ghost-ui: gemini fuentes=%d caracteres=%d", docs, letras);
         QJsonObject datos{{"solicitud",QJsonObject::fromVariantMap(solicitud)},{"imagen",imagen},{"monitor",monitor}};
         auto *p=actual=new QProcess(this);
         auto env=QProcessEnvironment::systemEnvironment();
@@ -63,17 +86,19 @@ public:
             if(p!=actual) return;
             const auto o=QJsonDocument::fromJson(p->readAllStandardOutput()).object();
             QString texto=o["texto"].toString();
-            if(texto.isEmpty()) texto=o["error"].toString("Falló la conexión con Gemini.");
+            const bool ok=!texto.isEmpty();
+            if(!ok) texto=o["error"].toString("Falló la conexión con Gemini.");
+            const auto envio = ok ? resumen : QString("Gemini no respondió; no se confirma ningún envío de contexto.");
             cancelar();
-            if(permiso) emit respuesta(texto);
+            if(permiso) emit respuesta(texto, envio, ok);
         });
         connect(p,&QProcess::errorOccurred,this,[this,p](auto e){
             if(p==actual && e==QProcess::FailedToStart) {
-                cancelar(); emit respuesta("No se pudo abrir el adaptador de Gemini.");
+                cancelar(); emit respuesta("No se pudo abrir el adaptador de Gemini.", "No se envió nada.", false);
             }
         });
         QTimer::singleShot(60000,p,[this,p]{
-            if(p==actual) {cancelar();emit respuesta("Gemini tardó demasiado. Vuelve a intentarlo.");}
+            if(p==actual) {cancelar();emit respuesta("Gemini tardó demasiado. Vuelve a intentarlo.", "Sin respuesta; no se confirma ningún envío de contexto.", false);}
         });
         p->start("/usr/bin/python3",{"-I","-B",QCoreApplication::applicationDirPath()+"/../../ui/qt/gemini.py"});
         p->write(QJsonDocument(datos).toJson(QJsonDocument::Compact));
@@ -83,5 +108,6 @@ public:
     }
 signals:
     void cambio();
-    void respuesta(QString texto);
+    void respuesta(QString texto, QString envio, bool ok);
+    void fuentesCaducadas();
 };

@@ -60,6 +60,42 @@ int main(int argc, char **argv) {
   assert(ctx.regla(1) == "Solo una pista." && ctx.fragmentos("SQL").isEmpty());
   ctx.alternar(id);
   assert(ctx.fragmentos("SQL").size() == 1);
+  // Gemini recibe la fuente completa aunque la pregunta no coincida.
+  auto docs = ctx.documentos("Implementa una cola con dos pilas");
+  assert(docs.size() == 1 &&
+         docs.first().toMap()["texto"].toString().startsWith("SQL.") &&
+         docs.first().toMap()["fuente"] == "Atlas");
+  {
+    // Por encima del presupuesto: trozos con coincidencias, sin pasarse.
+    QStringList ids;
+    for (int i = 0; i < 4; ++i) {
+      assert(ctx.nota("", "Proyectos", QString("Largo %1").arg(i),
+                      QString("relleno ").repeated(1900) + "kubernetes"));
+      ids << ctx.fuentes().last().toMap()["id"].toString();
+    }
+    int total = 0;
+    for (auto &d : ctx.documentos("kubernetes"))
+      total += d.toMap()["texto"].toString().size();
+    assert(total > 0 && total <= Contexto::PRESUPUESTO);
+    total = 0;
+    for (auto &d : ctx.documentos("kubernetes", Contexto::PRESUPUESTO_AUTO))
+      total += d.toMap()["texto"].toString().size();
+    assert(total > 0 && total <= Contexto::PRESUPUESTO_AUTO);
+    assert(!ctx.documentos("nada coincide aquí").isEmpty());
+    for (auto &i : ids)
+      ctx.quitar(i);
+  }
+  {
+    // Activar todas avisa de la ampliación (caduca «Incluir fuentes»); desactivar no.
+    int ampliaciones = 0;
+    QObject::connect(&ctx, &Contexto::ampliacion, [&] { ++ampliaciones; });
+    ctx.todas(false);
+    assert(!ctx.activas() && ampliaciones == 0);
+    ctx.todas(true);
+    assert(ctx.activas() == 1 && ampliaciones == 1);
+    ctx.todas(true);
+    assert(ampliaciones == 1);
+  }
   ctx.privacidad(false);
   assert(!ctx.activas() && ctx.regla(1).isEmpty() && ctx.fuentes().isEmpty());
   assert(!ctx.guardarRegla(1, "texto", false));

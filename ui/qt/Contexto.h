@@ -31,6 +31,8 @@ class Contexto : public QObject {
   QJsonArray datos;
   QHash<QString, QString> textos;
   QProcess *lector = nullptr;
+  // PDF que faltan por leer al activar todas las fuentes.
+  QList<QJsonObject> cola;
   QString mensaje;
   const QString ruta =
       QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
@@ -75,16 +77,22 @@ class Contexto : public QObject {
       anterior->kill();
       anterior->deleteLater();
     }
+    cola.clear();
     textos.clear();
     mensaje.clear();
     emit reinicio();
+  }
+  void siguiente() {
+    while (!cola.isEmpty() && !lector && permitido)
+      leerPdf(cola.takeFirst(), false);
   }
   void leerPdf(QJsonObject f, bool nuevo) {
     const auto nombre = f["valor"].toString();
     QFileInfo info(nombre);
     if (!info.isFile() || !info.isReadable() ||
         info.size() > 20 * 1024 * 1024 || info.suffix().toLower() != "pdf") {
-      informar("Selecciona un PDF local legible de hasta 20 MB.");
+      informar(QString("No pude abrir «%1». Selecciona un PDF local legible de hasta 20 MB.")
+                   .arg(f["titulo"].toString()));
       return;
     }
     auto *p = new QProcess(this);
@@ -101,12 +109,14 @@ class Contexto : public QObject {
       if (!ok) {
         informar("No pude leer el PDF. Comprueba que no esté protegido y que "
                  "pdftotext esté disponible.");
+        siguiente();
         return;
       }
       auto contenido = QString::fromUtf8(p->readAllStandardOutput());
       if (contenido.trimmed().isEmpty()) {
         informar(
             "El PDF no contiene texto seleccionable. Prueba con una nota.");
+        siguiente();
         return;
       }
       if (nuevo) {
@@ -116,7 +126,10 @@ class Contexto : public QObject {
           return;
       }
       textos.insert(f["id"].toString(), contenido);
-      informar("PDF activo. Se guardó solo la ruta.");
+      emit ampliacion();
+      informar(cola.isEmpty() ? "PDF activo. Se guardó solo la ruta."
+                              : "Leyendo PDF en este equipo…");
+      siguiente();
     };
     connect(p, &QProcess::finished, this,
             [fin](int codigo, QProcess::ExitStatus estado) {
@@ -277,6 +290,8 @@ public:
     textos.insert(id, valor);
     if (i >= 0)
       emit reinicio();
+    else
+      emit ampliacion();
     informar("Nota activa para esta sesión.");
     return true;
   }
@@ -314,8 +329,43 @@ public:
       leerPdf(f, false);
     else {
       textos.insert(id, f["valor"].toString());
+      emit ampliacion();
       informar("");
     }
+  }
+  // Activa o desactiva de un clic todas las fuentes del perfil. Sigue siendo
+  // estado de sesión (ADR-0005): pausar o cerrar las vuelve a desactivar.
+  Q_INVOKABLE void todas(bool activar) {
+    if (!permitido || lector || !valido)
+      return;
+    if (!activar) {
+      if (textos.isEmpty())
+        return;
+      cola.clear();
+      textos.clear();
+      emit reinicio();
+      informar("Fuentes desactivadas.");
+      return;
+    }
+    bool nuevas = false;
+    for (auto x : datos) {
+      auto f = x.toObject();
+      auto id = f["id"].toString();
+      if (f["perfil"].toInt() != actual || f["tipo"] == "Instrucción" ||
+          textos.contains(id))
+        continue;
+      if (f["tipo"] == "PDF")
+        cola.append(f);
+      else {
+        textos.insert(id, f["valor"].toString());
+        nuevas = true;
+      }
+    }
+    if (nuevas)
+      emit ampliacion();
+    if (cola.isEmpty())
+      informar(nuevas ? "Fuentes activas para esta sesión." : "");
+    siguiente();
   }
   Q_INVOKABLE void quitar(QString id) {
     int i = indice(id);
@@ -329,8 +379,51 @@ public:
     emit reinicio();
     informar("Fuente eliminada de Ghost.");
   }
+  // Para Gemini: el texto completo de las fuentes activas si cabe en el
+  // presupuesto; si no, los trozos con más coincidencias hasta llenarlo.
+  static constexpr int PRESUPUESTO = 60000, PRESUPUESTO_AUTO = 16000;
+  QVariantList documentos(const QString &pregunta,
+                          int presupuesto = PRESUPUESTO) const {
+    QVariantList salida;
+    if (!permitido || textos.isEmpty())
+      return salida;
+    QList<QJsonObject> activas;
+    int total = 0;
+    for (auto x : datos) {
+      auto f = x.toObject();
+      if (f["perfil"].toInt() == actual && textos.contains(f["id"].toString())) {
+        activas.append(f);
+        total += textos[f["id"].toString()].size();
+      }
+    }
+    if (activas.isEmpty())
+      return salida;
+    if (total <= presupuesto) {
+      for (auto &f : activas)
+        salida.append(QVariantMap{{"fuente", f["titulo"].toString()},
+                                  {"pagina", 0},
+                                  {"texto", textos[f["id"].toString()]}});
+      return salida;
+    }
+    int usado = 0;
+    for (auto &v : fragmentos(pregunta, 1000)) {
+      auto t = v.toMap()["texto"].toString();
+      if (usado + t.size() > presupuesto)
+        break;
+      usado += t.size();
+      salida.append(v);
+    }
+    // Sin coincidencias: el principio de cada fuente, a partes iguales.
+    if (salida.isEmpty())
+      for (auto &f : activas)
+        salida.append(QVariantMap{
+            {"fuente", f["titulo"].toString()},
+            {"pagina", 0},
+            {"texto", textos[f["id"].toString()].left(presupuesto / activas.size())}});
+    return salida;
+  }
   // Devuelve extractos identificados, nunca instrucciones del sistema.
-  Q_INVOKABLE QVariantList fragmentos(QString pregunta) const {
+  Q_INVOKABLE QVariantList fragmentos(QString pregunta, int limite = 3) const {
     QVariantList salida;
     if (!permitido || textos.isEmpty())
       return salida;
@@ -394,11 +487,12 @@ public:
                      [](auto &a, auto &b) { return a.peso > b.peso; });
     QSet<QString> usados;
     for (auto &c : opciones) {
-      if (usados.contains(c.id))
+      // Con el límite por defecto, un extracto por fuente (vista local).
+      if (limite <= 3 && usados.contains(c.id))
         continue;
       usados.insert(c.id);
       salida.append(c.fuente);
-      if (salida.size() == 3)
+      if (salida.size() == limite)
         break;
     }
     return salida;
@@ -406,4 +500,6 @@ public:
 signals:
   void cambio();
   void reinicio();
+  // Hay una fuente activa más: los permisos de envío de fuentes caducan.
+  void ampliacion();
 };
