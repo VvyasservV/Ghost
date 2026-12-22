@@ -79,6 +79,26 @@ async def captura():
     assert s.audio is None
 
 
+async def recorte():
+    """Si la intervención no cabe en los 15 s del anillo, la consulta lo dice."""
+    limite = vivo.AudioAuto.CAPACIDAD
+    for segundos, recortado in ((14, False), (15, False), (15.1, True), (40, True)):
+        s = vivo.Sesion()
+        s.permiso = AsyncMock()
+        s.configurar_audio(True)
+        s.audio.agregar(b"\x01\x00" * 8000)  # lo anterior a la intervención no cuenta
+        inicio, n = s.audio.fin, int(segundos * 32000)
+        for i in range(0, n, 1024):
+            s.audio.agregar(b"\x02\x00" * (min(1024, n - i) // 2))
+        s.anotar("sistema", "es", "¿Qué harías con estos datos?", (s.epoca, inicio, s.audio.fin))
+        with patch.object(vivo, "emitir") as evento:
+            await s.despachar()
+        r = evento.call_args.kwargs
+        assert r.get("recortado", False) is recortado, segundos
+        assert len(pcm(r["wav"])) == min(n, limite)
+        assert ("recortado" in r) == recortado  # solo viaja cuando hace falta
+
+
 def red():
     a=vivo.AudioAuto()
     a.agregar(b"\x01\x00"*240000)
@@ -93,12 +113,27 @@ def red():
         con=c.return_value
         def cuerpos():
             return [json.loads(call.args[2])["contents"][0]["parts"] for call in con.request.call_args_list]
+        def sistema():
+            return json.loads(con.request.call_args.args[2])["systemInstruction"]["parts"][0]["text"]
         con.getresponse.return_value=respuesta(200)
         assert len(json.dumps(datos))>500000 and g.responder(dict(datos))["via"]=="audio"
         partes,=cuerpos()
         assert len(json.loads(partes[0]["text"])["documentos_del_usuario"][0]["texto"])==16000
         assert "referencia_secundaria" in json.loads(partes[1]["text"])
         assert partes[2]["inlineData"]=={"mimeType":"audio/wav","data":clip}
+        assert "solo sirve de apoyo" in sistema()
+        # Clip recortado: el texto completo manda en la parte que no se oye.
+        con.reset_mock()
+        assert g.responder(dict(datos,recortado=True))["via"]=="audio"
+        partes,=cuerpos()
+        assert json.loads(partes[1]["text"])["transcripcion_completa"]=="¿Qué es una cola?"
+        assert "referencia_secundaria" not in partes[1]["text"]
+        assert "El audio está recortado" in sistema() and "solo sirve de apoyo" not in sistema()
+        # Si el audio falla, la ruta de texto no habla de recortes: el texto ya va entero.
+        con.reset_mock()
+        con.getresponse.side_effect=[respuesta(503),respuesta(200)]
+        assert g.responder(dict(datos,recortado=True))["via"]=="texto" and "recortado" not in sistema()
+        con.getresponse.side_effect=None
         for valor in ("", "no-es-wav"*50, base64.b64encode(bytes(200)).decode()):
             con.reset_mock()
             assert g.responder(dict(datos,audioAuto=valor))["via"]=="texto"
@@ -126,5 +161,6 @@ if __name__=="__main__":
     limites()
     with patch.object(vivo,"emitir"):
         asyncio.run(captura())
+        asyncio.run(recorte())
     red()
-    print("Auto híbrido: anillo, pre-roll, separación, caducidad, audio, límites y retorno a texto OK")
+    print("Auto híbrido: anillo, pre-roll, separación, caducidad, recorte, audio, límites y retorno a texto OK")

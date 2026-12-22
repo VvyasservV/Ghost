@@ -47,6 +47,8 @@ private:
     // Resumen del contexto de la consulta en curso; solo se publica con su respuesta.
     QString resumen;
     QString clip, idClip;
+    // El clip solo trae los últimos 15 s de una intervención más larga.
+    bool clipRecortado = false;
     quint64 secuencia = 0;
     bool enviandoAudio = false;
     // Texto de la consulta en curso que ya está en la vista. Si la consulta falla a medias, no se
@@ -220,15 +222,17 @@ public:
     Q_INVOKABLE void descartarClip() {
         clip.clear();
         idClip.clear();
+        clipRecortado=false;
     }
     void desactivarAudio() {
         descartarClip();
         if (enviandoAudio) cancelar();
     }
-    QString guardarClip(const QString &dato) {
+    QString guardarClip(const QString &dato, bool recortado = false) {
         descartarClip();
         if (!permiso || !confirmado() || dato.isEmpty() || dato.size()>640060) return {};
         clip=dato;
+        clipRecortado=recortado;
         idClip=QString::number(++secuencia);
         const auto id=idClip;
         QTimer::singleShot(65000,this,[this,id]{ if (id==idClip) descartarClip(); });
@@ -329,6 +333,7 @@ public:
             datos["automatica"]=true;
             if (!idAudio.isEmpty() && idAudio==idClip) {
                 datos["audioAuto"]=clip;
+                if (clipRecortado) datos["recortado"]=true;
                 enviandoAudio=true;
                 descartarClip();
             }

@@ -168,6 +168,10 @@ class AudioAuto:
         self.buf[:len(datos)-n] = datos[n:]
         self.fin += len(datos)
 
+    def recorta(self, inicio):
+        """El principio de la intervención ya no cabe en el anillo."""
+        return inicio < self.fin - self.CAPACIDAD
+
     def wav(self, inicio, ultima):
         # El inicio ya incluye exactamente el margen que recibió Whisper.
         desde = max(0, inicio, self.fin - self.CAPACIDAD)
@@ -496,6 +500,8 @@ class Sesion:
                     clip = self.audio.wav(tramo[1], tramo[2])
                     if clip:
                         extra = {"wav": clip, "epoca": self.epoca}
+                        if self.audio.recorta(tramo[1]):
+                            extra["recortado"] = True
                 except (ValueError, OSError, wave.Error, struct.error, BufferError):
                     pass
             await self.permiso()

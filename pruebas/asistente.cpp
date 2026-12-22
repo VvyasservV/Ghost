@@ -72,6 +72,15 @@ int main(int argc, char **argv) {
   ia.consultar("¿Cómo buscarías?", false, false, false, "", false, {}, "qa", {}, {}, {}, {}, {"Un arreglo ordenado."});
   esperar();
   verificar(!enviado().contains("contextoReciente"), "las demás consultas, no");
+  for (const bool recortado : {true, false}) {
+    guion("{\"texto\":\"ok\",\"via\":\"audio\"}\n");
+    const auto id = ia.guardarClip("UklGRg==", recortado);
+    ia.consultar("¿Cómo buscarías?", false, false, false, "", true, id, "qa");
+    esperar();
+    verificar(enviado()["audioAuto"] == "UklGRg==" && enviado()["recortado"].toBool() == recortado &&
+                  enviado().contains("recortado") == recortado,
+              recortado ? "un clip recortado llega marcado" : "la marca no se queda para el clip siguiente");
+  }
   for (const auto accion : {"fix", "fases", "solucion"}) {
     guion("{\"texto\":\"ok\"}\n");
     ia.consultar("Escribe una función", true, false, false, "", false, {}, "tecnico", accion, "hecha con DATO_DEL_CV", {}, conCv);

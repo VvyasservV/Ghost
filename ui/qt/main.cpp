@@ -39,10 +39,11 @@ class Voz : public QObject {
             auto m = QJsonDocument::fromJson(proceso.readLine()).object();
             const auto wav = m.take("wav").toString();
             const int origen = m.take("epoca").toInt(-1);
+            const bool recortado = m.take("recortado").toBool();
             m.remove("idAudio");
             if (!activa || m.isEmpty()) continue;
             if (m["tipo"] == "consulta" && conAudio && origen==epoca && !wav.isEmpty())
-                m["idAudio"]=asistente->guardarClip(wav);
+                m["idAudio"]=asistente->guardarClip(wav, recortado);
             // vivo.py ya terminó su sesión: se puede volver a iniciar en cuanto salga.
             if (m["tipo"] == "error") { error = true; activa = false; conAudio = false; }
             informar(m);
