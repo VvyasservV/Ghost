@@ -17,14 +17,16 @@ Column {
     readonly property color suave: claro ? "#3a3a3c" : "#d4d4cf"
     function capa(a) { return claro ? Qt.rgba(0, 0, 0, a) : Qt.rgba(1, 1, 1, a) }
     spacing: 10
-    readonly property var bloques: texto.length ? formato.bloques(texto, claro) : []
+    // En modo Técnico llegan ya troceados por fase (Formato::fases), con diff incluidos.
+    property var bloquesFijos: null
+    readonly property var bloques: bloquesFijos ? bloquesFijos : texto.length ? formato.bloques(texto, claro) : []
 
     Repeater {
         model: raiz.bloques
         delegate: Loader {
             required property var modelData
             width: raiz.width
-            sourceComponent: modelData.tipo === "codigo" ? codigo : prosa
+            sourceComponent: modelData.tipo === "codigo" ? codigo : modelData.tipo === "diff" ? diferencias : prosa
             onLoaded: item.datos = modelData
         }
     }
@@ -64,7 +66,7 @@ Column {
                 width: parent.width; height: 32
                 Text {
                     x: 12; anchors.verticalCenter: parent.verticalCenter
-                    text: caja.datos.lenguaje || "código"
+                    text: (caja.datos.etiqueta ? caja.datos.etiqueta + "  ·  " : "") + (caja.datos.lenguaje || "código")
                     textFormat: Text.PlainText
                     color: raiz.suave
                     font.pixelSize: 11; font.family: "JetBrains Mono"
@@ -119,6 +121,90 @@ Column {
                     font.weight: Font.Medium
                     font.pixelSize: 13
                     lineHeight: 1.18
+                }
+            }
+        }
+    }
+
+    // Diff de una fase: «-» con tinte rojo suave, «+» con tinte verde suave. «Copiar» copia
+    // el código resultante (sin las líneas borradas). Las líneas largas se desplazan dentro.
+    Component {
+        id: diferencias
+        Rectangle {
+            id: marco
+            property var datos: ({})
+            property bool copiado: false
+            readonly property real anchoLinea: Math.max(vistaDiff.width, filasDiff.implicitWidth)
+            width: parent ? parent.width : 0
+            height: 32 + vistaDiff.height + 10
+            radius: 10
+            color: raiz.claro ? Qt.rgba(1, 1, 1, 0.62) : Qt.rgba(10/255, 12/255, 16/255, 0.55)
+            border.color: raiz.capa(0.14)
+            Text {
+                x: 12; y: 0; height: 32
+                verticalAlignment: Text.AlignVCenter
+                text: (marco.datos.etiqueta ? marco.datos.etiqueta + "  ·  " : "") + (marco.datos.lenguaje || "diff")
+                textFormat: Text.PlainText
+                color: raiz.suave
+                font.pixelSize: 11; font.family: "JetBrains Mono"
+            }
+            Button {
+                id: copiarDiff
+                anchors.right: parent.right; anchors.rightMargin: 4
+                y: 3
+                implicitHeight: 26
+                Accessible.name: "Copiar el código resultante"
+                scale: down ? 0.97 : 1
+                Behavior on scale { enabled: !raiz.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
+                leftPadding: 10; rightPadding: 10
+                background: Rectangle { radius: 7; color: copiarDiff.hovered ? raiz.capa(0.16) : raiz.capa(0.08); border.color: copiarDiff.visualFocus ? raiz.tinta : "transparent" }
+                contentItem: Text {
+                    text: marco.copiado ? "Copiado ✓" : "Copiar"
+                    textFormat: Text.PlainText
+                    color: raiz.tinta
+                    font.pixelSize: 12; font.weight: Font.DemiBold
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: if (formato.copiar(marco.datos.crudo || "")) { marco.copiado = true; reinicioDiff.restart() }
+                Timer { id: reinicioDiff; interval: 1200; onTriggered: marco.copiado = false }
+            }
+            Rectangle { y: 32; width: parent.width; height: 1; color: raiz.capa(0.10) }
+            Flickable {
+                id: vistaDiff
+                x: 1; y: 37
+                width: parent.width - 2
+                height: filasDiff.height + (barraDiff.visible ? 10 : 0)
+                contentWidth: marco.anchoLinea
+                contentHeight: filasDiff.height
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                ScrollBar.horizontal: ScrollBar { id: barraDiff; policy: vistaDiff.contentWidth > vistaDiff.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                Column {
+                    id: filasDiff
+                    Repeater {
+                        model: marco.datos.lineas || []
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: marco.anchoLinea
+                            height: linea.implicitHeight + 2
+                            color: modelData.signo === "+" ? Qt.rgba(46/255, 160/255, 67/255, raiz.claro ? 0.16 : 0.24)
+                                 : modelData.signo === "-" ? Qt.rgba(248/255, 81/255, 73/255, raiz.claro ? 0.14 : 0.22) : "transparent"
+                            Text {
+                                id: linea
+                                x: 10; y: 1
+                                text: "<span style=\"color:" + (modelData.signo === "+" ? (raiz.claro ? "#1a7f37" : "#7ee2a0") : modelData.signo === "-" ? (raiz.claro ? "#b42318" : "#ff9b94") : raiz.suave)
+                                      + "\">" + (modelData.signo === " " ? "&nbsp;" : modelData.signo) + "</span>&nbsp;&nbsp;" + modelData.html
+                                textFormat: Text.RichText
+                                wrapMode: Text.NoWrap
+                                color: raiz.tinta
+                                font.family: "JetBrains Mono"
+                                font.weight: Font.Medium
+                                font.pixelSize: 13
+                                rightPadding: 12
+                            }
+                        }
+                    }
                 }
             }
         }

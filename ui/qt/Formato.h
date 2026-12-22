@@ -218,6 +218,150 @@ public:
     return salida;
   }
 
+  // Decide la interfaz de una consulta antes de enviarla: «tecnico» para un ejercicio de
+  // programación, depuración o refactorización; «qa» para todo lo demás. Es conservador:
+  // ante la duda, Q&A, porque una pregunta abierta en fases se lee mal en voz alta.
+  Q_INVOKABLE QString tipoConsulta(const QString &texto) const {
+    const auto t = texto.toLower();
+    static const QRegularExpression accionObjeto(
+        "\\b(write|implement|code|program|debug|fix|refactor|optimi[sz]e|reverse|sort|parse|build|"
+        "escribe|escribir|implementa|implementar|programa|programar|depura|depurar|corrige|corregir|"
+        "refactoriza|refactorizar|optimiza|optimizar|codifica|invierte|ordena|construye)\\b"
+        ".{0,80}\\b(functions?|methods?|class(es)?|quer(y|ies)|algorithms?|script|programs?|loops?|arrays?|"
+        "linked list|lists?|strings?|trees?|graphs?|bugs?|errors?|code|endpoint|api|"
+        "funci[oó]n|funciones|m[eé]todos?|clases?|consultas?|algoritmos?|bucles?|arreglos?|listas?|"
+        "cadenas?|[aá]rbol(es)?|grafos?|errores|c[oó]digo)\\b");
+    static const QRegularExpression senal(
+        "\\b(coding (challenge|exercise|interview)|live coding|leetcode|stack ?trace|traceback|"
+        "exception|segfault|time complexity|space complexity|big[ -]?o|this error|that error|error message|"
+        "(type|value|key|index|attribute|syntax|reference|name|runtime|null ?pointer)(error|exception)|"
+        "ejercicio de programaci[oó]n|prueba t[eé]cnica|este error|el error|complejidad)\\b");
+    static const QRegularExpression codigo(
+        "(\\bdef \\w+\\(|\\bselect .+ from\\b|#include|\\bclass \\w+[:{(]|=>|==|!=|\\w+\\(\\)|;\\s*$|\\{\\s*$)");
+    return (accionObjeto.match(t).hasMatch() || senal.match(t).hasMatch() || codigo.match(t).hasMatch())
+               ? "tecnico" : "qa";
+  }
+
+  // Respuesta del modo Técnico: «### Fase N · título (~X min)» y sus etiquetas
+  // [PAUSA ~Ns], [ESCRIBE], [BORRA / CAMBIA] y [TEST]. Devuelve {fases, lenguaje};
+  // si no hay fases, la lista va vacía y la vista vuelve a Q&A.
+  // fase: {numero, titulo, tiempo, pausa (s), test, bloques: [texto | codigo | diff]}
+  Q_INVOKABLE QVariantMap fases(const QString &markdown, bool claro) const {
+    static const QRegularExpression cabecera(
+        "^\\s*#{1,4}\\s*(?:fase|phase|paso|step)\\s*(\\d+)\\s*[·:.\\-\\x{2013}\\x{2014}]?\\s*(.*)$",
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression tiempo("\\(\\s*(~?\\s*\\d+\\s*(?:min|s|seg|m)[^)]*)\\)\\s*$",
+                                           QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression etiqueta(
+        "^\\s*(?:\\*\\*)?\\[\\s*(pausa|pause|escribe|write|borra\\s*/\\s*cambia|borra|cambia|change|test)([^\\]]*)\\](?:\\*\\*)?\\s*[:\\-]?\\s*(.*)$",
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression segundos("(\\d+)\\s*(min|m|s|seg)?", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression valla("^\\s*(```|~~~)\\s*([A-Za-z0-9_+#.-]*)\\s*$");
+
+    QVariantList lista;
+    QVariantMap fase;
+    QVariantList bloquesFase;
+    QStringList texto, codigo, prueba;
+    QString lenguajeCodigo, etiquetaActual, principal;
+    bool enCodigo = false, enFase = false;
+
+    auto cerrarTexto = [&] {
+      const auto t = texto.join('\n').trimmed();
+      texto.clear();
+      if (t.isEmpty()) return;
+      if (etiquetaActual == "TEST") { prueba.append(t); return; }
+      const auto rotulo = etiquetaActual.isEmpty() ? QString() : "**" + etiquetaActual + "** · ";
+      bloquesFase.append(QVariantMap{{"tipo", "texto"}, {"html", textoHtml(rotulo + t, claro)},
+                                     {"lenguaje", ""}, {"crudo", ""}, {"etiqueta", etiquetaActual}});
+    };
+    // La etiqueta va en la cabecera del bloque solo si no la puso ya el texto anterior.
+    auto rotuloBloque = [&] {
+      if (!bloquesFase.isEmpty()) {
+        const auto u = bloquesFase.last().toMap();
+        if (u["tipo"] == "texto" && u["etiqueta"] == etiquetaActual) return QString();
+      }
+      return etiquetaActual;
+    };
+    auto cerrarCodigo = [&] {
+      auto crudo = codigo.join('\n');
+      codigo.clear();
+      while (crudo.endsWith('\n')) crudo.chop(1);
+      const bool esDiff = lenguajeCodigo.compare("diff", Qt::CaseInsensitive) == 0 ||
+                          (etiquetaActual.startsWith("BORRA") || etiquetaActual == "CAMBIA");
+      if (esDiff) {
+        QVariantList lineas;
+        QStringList nuevo;
+        for (const auto &l : crudo.split('\n')) {
+          if (l.startsWith("@@") || l.startsWith("+++") || l.startsWith("---")) continue;
+          const QChar c = l.isEmpty() ? QChar(' ') : l[0];
+          const QString signo = (c == '+' || c == '-') ? QString(c) : " ";
+          const auto resto = (c == '+' || c == '-' || c == ' ') ? l.mid(1) : l;
+          if (signo != "-") nuevo.append(resto);
+          lineas.append(QVariantMap{{"signo", signo}, {"html", resaltar(resto, principal, claro)}});
+        }
+        bloquesFase.append(QVariantMap{{"tipo", "diff"}, {"lenguaje", principal.isEmpty() ? "diff" : principal},
+                                       {"lineas", lineas}, {"crudo", nuevo.join('\n')}, {"etiqueta", rotuloBloque()}});
+      } else if (etiquetaActual == "TEST") {
+        prueba.append(crudo);
+      } else {
+        if (!lenguajeCodigo.isEmpty()) principal = lenguajeCodigo;
+        bloquesFase.append(QVariantMap{{"tipo", "codigo"}, {"lenguaje", lenguajeCodigo}, {"crudo", crudo},
+                                       {"html", resaltar(crudo, lenguajeCodigo, claro)}, {"etiqueta", rotuloBloque()}});
+      }
+    };
+    auto cerrarFase = [&] {
+      if (!enFase) return;
+      cerrarTexto();
+      fase["bloques"] = bloquesFase;
+      fase["test"] = prueba.join("  ·  ");
+      lista.append(fase);
+      fase.clear(); bloquesFase.clear(); prueba.clear(); etiquetaActual.clear();
+    };
+
+    for (const auto &linea : markdown.split('\n')) {
+      const auto v = valla.match(linea);
+      if (v.hasMatch()) {
+        if (enCodigo) { cerrarCodigo(); enCodigo = false; }
+        else { cerrarTexto(); lenguajeCodigo = v.captured(2); enCodigo = true; }
+        continue;
+      }
+      if (enCodigo) { codigo.append(linea); continue; }
+      const auto c = cabecera.match(linea);
+      if (c.hasMatch()) {
+        cerrarFase();
+        enFase = true;
+        auto titulo = c.captured(2).trimmed().remove("**");
+        QString duracion;
+        const auto t = tiempo.match(titulo);
+        if (t.hasMatch()) { duracion = t.captured(1).simplified(); titulo = titulo.left(t.capturedStart()).trimmed(); }
+        fase = QVariantMap{{"numero", c.captured(1).toInt()}, {"titulo", titulo}, {"tiempo", duracion}, {"pausa", 0}};
+        continue;
+      }
+      if (!enFase) continue;
+      const auto e = etiqueta.match(linea);
+      if (e.hasMatch()) {
+        cerrarTexto();
+        const auto nombre = e.captured(1).toLower().simplified();
+        etiquetaActual = nombre.startsWith("pau") ? "PAUSA" : nombre.startsWith("escr") || nombre == "write" ? "ESCRIBE"
+                       : nombre == "test" ? "TEST" : nombre.contains('/') ? "BORRA / CAMBIA"
+                       : nombre == "borra" ? "BORRA" : "CAMBIA";
+        if (etiquetaActual == "PAUSA") {
+          const auto s = segundos.match(e.captured(2));
+          if (s.hasMatch()) {
+            const auto u = s.captured(2).toLower();
+            fase["pausa"] = s.captured(1).toInt() * (u == "min" || u == "m" ? 60 : 1);
+          }
+        }
+        if (!e.captured(3).trimmed().isEmpty()) texto.append(e.captured(3));
+        continue;
+      }
+      texto.append(linea);
+    }
+    if (enCodigo) cerrarCodigo();
+    cerrarFase();
+    return QVariantMap{{"fases", lista}, {"lenguaje", principal}};
+  }
+
   // En Wayland el portapapeles exige foco de teclado; wl-copy no.
   Q_INVOKABLE bool copiar(const QString &texto) const {
     if (texto.isEmpty() || texto.size() > 500000)

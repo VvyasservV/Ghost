@@ -74,7 +74,10 @@ public:
         }
         emit cambio();
     }
-    Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica = false, QString idAudio = {}) {
+    // modo «tecnico» pide la respuesta por fases; accion (fix, fases, solucion) trabaja
+    // sobre la respuesta técnica anterior, que llega en «anterior».
+    Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica = false, QString idAudio = {},
+                               QString modo = {}, QString accion = {}, QString anterior = {}) {
         if (!permiso || (!automatica && !confirmado()) || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
         auto solicitud = ctx->preparar(pregunta,tecnica ? 1 : -1);
         if (solicitud.isEmpty()) return false;
@@ -98,6 +101,13 @@ public:
                       : QString("Sin fuentes: no hay ninguna activa en este perfil. Actívalas en Contexto.");
         qInfo("ghost-ui: gemini fuentes=%d caracteres=%d", docs, letras);
         QJsonObject datos{{"solicitud",QJsonObject::fromVariantMap(solicitud)},{"imagen",imagen},{"monitor",monitor}};
+        if (modo == "tecnico") {
+            datos["modo"]="tecnico";
+            if (QStringList{"fix","fases","solucion"}.contains(accion)) {
+                datos["accion"]=accion;
+                datos["anterior"]=anterior.left(12000);
+            }
+        }
         if (automatica && !imagen) {
             datos["automatica"]=true;
             if (!idAudio.isEmpty() && idAudio==idClip && confirmado()) {

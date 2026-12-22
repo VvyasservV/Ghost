@@ -35,5 +35,43 @@ int main(int argc, char **argv) {
   // Una valla sin cerrar se trata como código hasta el final.
   const auto abierto = f.bloques("Hola\n```js\nlet x = 1;", true);
   assert(abierto.size() == 2 && abierto[1].toMap()["crudo"] == "let x = 1;");
+  // Elección de interfaz: ejercicios de código a Técnico; lo demás, a Q&A.
+  assert(f.tipoConsulta("Can you write a function that reverses a linked list?") == "tecnico");
+  assert(f.tipoConsulta("Escribe una consulta SQL que devuelva los 5 clientes con más pedidos") == "tecnico");
+  assert(f.tipoConsulta("I'm getting this error: TypeError in line 4") == "tecnico");
+  assert(f.tipoConsulta("def suma(a, b): return a+b ¿qué falla?") == "tecnico");
+  assert(f.tipoConsulta("Why did you choose that particular major?") == "qa");
+  assert(f.tipoConsulta("¿Qué te gusta de Python?") == "qa");
+  assert(f.tipoConsulta("Tell me about a project you're proud of") == "qa");
+  // Fases del modo Técnico, con sus etiquetas, diff y prueba.
+  const QString tec =
+      "Plan rápido.\n\n"
+      "### Fase 1 · Estructura (~2 min)\n"
+      "[PAUSA ~20s] Di en voz alta el caso base.\n"
+      "[ESCRIBE] La firma y el bucle.\n"
+      "```python\ndef reverse(head):\n    prev = None\n    return prev\n```\n"
+      "[TEST] reverse(None) → None\n\n"
+      "### Fase 2: Invertir punteros (~3 min)\n"
+      "[BORRA / CAMBIA] Sustituye el return.\n"
+      "```diff\n@@ -1 +1 @@\n-    return prev\n+    while head:\n+        head.next, prev, head = prev, head, head.next\n+    return prev\n```\n"
+      "[TEST] 1→2→3 da 3→2→1\n";
+  const auto r = f.fases(tec, false);
+  const auto lista = r["fases"].toList();
+  assert(lista.size() == 2 && r["lenguaje"] == "python");
+  const auto f1 = lista[0].toMap();
+  assert(f1["numero"] == 1 && f1["titulo"] == "Estructura" && f1["tiempo"] == "~2 min" && f1["pausa"] == 20);
+  assert(f1["test"] == "reverse(None) → None");
+  const auto b1 = f1["bloques"].toList();
+  assert(b1.size() == 3 && b1[0].toMap()["etiqueta"] == "PAUSA" && b1[2].toMap()["tipo"] == "codigo");
+  const auto f2 = lista[1].toMap();
+  assert(f2["titulo"] == "Invertir punteros" && f2["pausa"] == 0);
+  const auto d = f2["bloques"].toList().last().toMap();
+  // El texto ya dice «BORRA / CAMBIA»: la cabecera del diff no lo repite.
+  assert(d["tipo"] == "diff" && d["lenguaje"] == "python" && d["etiqueta"] == "");
+  const auto lineas = d["lineas"].toList();
+  assert(lineas.size() == 4 && lineas[0].toMap()["signo"] == "-" && lineas[1].toMap()["signo"] == "+");
+  assert(d["crudo"].toString().startsWith("    while head:") && !d["crudo"].toString().contains("-    return"));
+  // Sin fases, la lista va vacía y la vista se queda en Q&A.
+  assert(f.fases("Solo texto, sin fases.", false)["fases"].toList().isEmpty());
   std::cout << "Pruebas de Formato correctas\n";
 }

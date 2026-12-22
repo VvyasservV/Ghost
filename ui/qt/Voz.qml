@@ -55,6 +55,9 @@ Column {
         pagina = Math.max(0, Math.min(n, inicios.length - 1))
         if (enUltima) nuevaSinVer = false
         preguntaAbierta = false
+        indiceFase = 0
+        pausaRestante = -1
+        actualizarModo()
     }
     function agregar(datos) {
         const seguia = enUltima
@@ -68,13 +71,19 @@ Column {
         // Salta a la nueva solo si ya estabas en la última; si lees otra, el contador avisa.
         if (seguia) irA(inicios.length - 1)
         else if (datos.tipo === "pregunta") nuevaSinVer = true
+        else actualizarModo()
     }
-    function preguntar(frase, auto = false, idAudio = "") {
+    function preguntar(frase, auto = false, idAudio = "", modo = "", accion = "", imagen = false) {
         if (!activa || !visible || !frase.trim() || pendiente) return
-        pendiente = gemini.consultar(frase,false,fuentes,false,"",auto, auto && usarAudio ? idAudio : "")
+        const m = modo || modoPara(frase)
+        const r = indicePagina("respuesta")
+        const anterior = accion && r >= 0 ? feed.get(r).texto : ""
+        pendiente = gemini.consultar(frase, m === "tecnico", fuentes, imagen, imagen ? vista.Screen.name : "", auto,
+                                     auto && usarAudio ? idAudio : "", m, accion, anterior)
         if (pendiente) {
-            agregar({tipo: "pregunta", texto: frase, hora: hora(), envio: "", ok: true, espera: false})
-            agregar({tipo: "respuesta", texto: "", hora: "", envio: "", ok: true, espera: true})
+            const rotulo = ({fix: "Fix error", fases: "+ Fases", solucion: "Solución"})[accion]
+            agregar({tipo: "pregunta", texto: rotulo ? rotulo + " · " + frase : frase, consulta: frase, modo: m, hora: hora(), envio: "", ok: true, espera: false})
+            agregar({tipo: "respuesta", texto: "", consulta: frase, modo: m, hora: "", envio: "", ok: true, espera: true})
         } else aviso="No se pudo iniciar la consulta."
     }
     function cerrarEspera(texto, envio, ok) {
@@ -82,6 +91,7 @@ Column {
             const f = feed.get(i)
             if (f.tipo === "respuesta" && f.espera) {
                 feed.set(i, {texto: texto, envio: envio, ok: ok, espera: false})
+                actualizarModo()
                 return
             }
         }
@@ -139,6 +149,52 @@ Column {
     readonly property color contornoFuerte: panel ? panel.contornoFuerte : "transparent"
     readonly property int altoBarra: 34
     property bool verMenu: false
+    // Dos interfaces: «qa» (burbujas en Z) y «tecnico» (fases con código y diff). Cada turno
+    // guarda el modo con el que se pidió y la vista sigue al turno que se está leyendo.
+    // modoFijo vacío = Ghost elige por la pregunta (Formato::tipoConsulta).
+    property string modoFijo: ""
+    property string modoActual: "qa"
+    property var datosTecnicos: ({fases: [], lenguaje: ""})
+    property int indiceFase: 0
+    property string preguntaVisible: ""
+    property string envioVisible: ""
+    property bool esperaActual: false
+    readonly property var faseActual: datosTecnicos.fases.length ? datosTecnicos.fases[Math.min(indiceFase, datosTecnicos.fases.length - 1)] : null
+    property int pausaRestante: -1
+    Timer { interval: 1000; repeat: true; running: vista.pausaRestante > 0; onTriggered: vista.pausaRestante -= 1 }
+    onIndiceFaseChanged: pausaRestante = -1
+    Binding { target: vista.panel; property: "hudTecnico"; value: vista.activa && vista.modoActual === "tecnico"; when: !!vista.panel }
+    function escapar(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
+    function modoPara(frase) { return modoFijo || formato.tipoConsulta(frase) }
+    function indicePagina(tipo) {
+        if (!inicios.length) return -1
+        const desde = inicios[pagina], hasta = pagina + 1 < inicios.length ? inicios[pagina + 1] : feed.count
+        for (let i = desde; i < hasta; ++i) if (feed.get(i).tipo === tipo) return i
+        return -1
+    }
+    function preguntaActual() { const i = indicePagina("pregunta"); return i < 0 ? "" : feed.get(i).consulta }
+    // Decide qué interfaz pinta el turno visible. Una respuesta técnica sin fases se lee en Q&A.
+    function actualizarModo() {
+        const r = indicePagina("respuesta"), q = indicePagina("pregunta")
+        preguntaVisible = q < 0 ? "" : feed.get(q).hora + "  ·  " + feed.get(q).texto
+        if (r < 0) { modoActual = "qa"; datosTecnicos = {fases: [], lenguaje: ""}; esperaActual = false; envioVisible = ""; return }
+        const d = feed.get(r)
+        esperaActual = d.espera
+        envioVisible = d.envio
+        datosTecnicos = d.modo === "tecnico" && !d.espera ? formato.fases(d.texto, claro) : {fases: [], lenguaje: ""}
+        modoActual = d.modo === "tecnico" && (d.espera || datosTecnicos.fases.length) ? "tecnico" : "qa"
+    }
+    // El selector fija el modo; si el turno visible está en el otro, se vuelve a pedir en este.
+    function elegirModo(m) {
+        modoFijo = m
+        if (modoActual === m || pendiente) return
+        const q = preguntaActual()
+        if (q) conGemini(() => preguntar(q, false, "", m))
+    }
+    function accionTecnica(a) {
+        const q = preguntaActual()
+        if (q && !pendiente) conGemini(() => preguntar(q, false, "", "tecnico", a, a === "fix"))
+    }
     property bool preguntaAbierta: false
     property real altoPregunta: 0
     onActivaChanged: { if (panel) panel.hud = activa; if (!activa) { verMenu = false; if (panel) panel.abierto = false } }
@@ -159,6 +215,8 @@ Column {
         inicios = []
         pagina = 0
         nuevaSinVer = false
+        indiceFase = 0
+        actualizarModo()
         verTranscripcion = false
         aviso = ""
     }
@@ -172,7 +230,7 @@ Column {
                 if (turnos.count >= 30) turnos.remove(0)
                 turnos.append({origen: datos.canal, idioma: datos.idioma, frase: datos.texto})
                 if (seguir) { lista.forceLayout(); lista.positionViewAtEnd() }
-                if (datos.canal === "micro") vista.agregar({tipo: "propio", texto: datos.texto, hora: vista.hora(), envio: "", ok: true, espera: false})
+                if (datos.canal === "micro") vista.agregar({tipo: "propio", texto: datos.texto, consulta: "", modo: "qa", hora: vista.hora(), envio: "", ok: true, espera: false})
             }
             // vivo.py ya comprobó la pregunta y la pausa de 1.5 s.
             if (datos.tipo === "consulta" && vista.automatico) {
@@ -220,6 +278,36 @@ Column {
         Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
         background: Rectangle { radius: 14; color: paso.down ? vista.panel.capa(0.14) : (paso.hovered ? vista.panel.capa(0.08) : "transparent"); border.color: paso.visualFocus ? vista.tinta : "transparent" }
         contentItem: Text { text: paso.simbolo; textFormat: Text.PlainText; color: vista.tinta; style: Text.Outline; styleColor: vista.contornoFuerte; font.pixelSize: paso.tamanoSimbolo; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+    }
+    // Pastilla informativa de la barra (tiempo, lenguaje) o interactiva (temporizador).
+    component Pastilla: Button {
+        id: pastilla
+        property bool interactiva: false
+        property bool resaltada: false
+        property bool mono: false
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        implicitHeight: 22
+        leftPadding: 8; rightPadding: 8
+        focusPolicy: interactiva ? Qt.StrongFocus : Qt.NoFocus
+        hoverEnabled: interactiva
+        scale: interactiva && down ? 0.97 : 1
+        Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
+        background: Rectangle {
+            radius: 11
+            color: pastilla.resaltada ? vista.menta : pastilla.interactiva && pastilla.hovered ? vista.panel.capa(0.14) : vista.panel.capa(0.07)
+            border.color: pastilla.visualFocus ? vista.tinta : vista.bordeBurbuja
+        }
+        contentItem: Text {
+            text: pastilla.text
+            textFormat: Text.PlainText
+            color: pastilla.resaltada ? (vista.claro ? "white" : "#092e24") : vista.tinta
+            style: pastilla.resaltada ? Text.Normal : Text.Outline
+            styleColor: vista.contornoFuerte
+            font.pixelSize: 11; font.weight: Font.DemiBold
+            font.family: pastilla.mono ? "JetBrains Mono" : font.family
+            font.features: { "tnum": 1 }
+            verticalAlignment: Text.AlignVCenter
+        }
     }
     // Interruptor mínimo de la barra del HUD (24 px de alto, 28 de área con el margen).
     component Chip: Button {
@@ -333,6 +421,48 @@ Column {
                 color: vista.fase === "cargando" ? vista.panel.avisoColor : "#f58071"
                 Accessible.name: vista.fase === "cargando" ? "Preparando audio" : "Escuchando"
             }
+            // Selector de interfaz. Marca la del turno visible; tocar la otra la fija y vuelve
+            // a pedir ese turno en ese modo. «Elegir solo» (en •••) devuelve la decisión a Ghost.
+            Rectangle {
+                id: selector
+                anchors.verticalCenter: parent.verticalCenter
+                width: filaModos.width + 4; height: 26; radius: 13
+                color: vista.panel ? vista.panel.capa(0.06) : "transparent"
+                border.color: vista.bordeBurbuja
+                Row {
+                    id: filaModos
+                    x: 2; anchors.verticalCenter: parent.verticalCenter
+                    Repeater {
+                        model: [["qa", "Q&A"], ["tecnico", "Técnico"]]
+                        delegate: Button {
+                            id: segmento
+                            required property var modelData
+                            readonly property bool activo: vista.modoActual === modelData[0]
+                            implicitHeight: 22
+                            leftPadding: 9; rightPadding: 9
+                            Accessible.name: "Modo " + modelData[1] + (vista.modoFijo === modelData[0] ? ", fijado" : "")
+                            Accessible.checkable: true
+                            Accessible.checked: activo
+                            enabled: !vista.pendiente || activo
+                            background: Rectangle {
+                                radius: 11
+                                color: segmento.activo ? vista.menta : (segmento.down ? vista.panel.capa(0.14) : "transparent")
+                                border.color: segmento.visualFocus ? vista.tinta : "transparent"
+                            }
+                            contentItem: Text {
+                                text: segmento.modelData[1] + (vista.modoFijo === segmento.modelData[0] ? " •" : "")
+                                textFormat: Text.PlainText
+                                color: segmento.activo ? (vista.claro ? "white" : "#092e24") : vista.tinta
+                                style: segmento.activo ? Text.Normal : Text.Outline
+                                styleColor: vista.contornoFuerte
+                                font.pixelSize: 12; font.weight: Font.DemiBold
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: vista.elegirModo(modelData[0])
+                        }
+                    }
+                }
+            }
             Chip {
                 visible: vista.fuente !== "micro"
                 text: "Auto"
@@ -356,7 +486,42 @@ Column {
             anchors.left: izquierda.right; anchors.leftMargin: 10
             anchors.right: derecha.left; anchors.rightMargin: 8
             height: parent.height
+            clip: true
+            // En Técnico, el hueco de la transcripción lo ocupan las fases: «Fase n/m ‹ ›»,
+            // tiempo sugerido, temporizador de la pausa y lenguaje.
+            Row {
+                visible: vista.modoActual === "tecnico" && !!vista.faseActual
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    Texto {
+                        anchors.verticalCenter: parent.verticalCenter
+                        colorContorno: vista.contornoFuerte
+                        font.pixelSize: 12; font.weight: Font.DemiBold
+                        font.features: { "tnum": 1 }
+                        wrapMode: Text.NoWrap
+                        text: "Fase " + (Math.min(vista.indiceFase, vista.datosTecnicos.fases.length - 1) + 1) + "/" + vista.datosTecnicos.fases.length
+                    }
+                    Paso { simbolo: "‹"; nombre: "Fase anterior"; enabled: vista.indiceFase > 0; onClicked: vista.indiceFase -= 1 }
+                    Paso { simbolo: "›"; nombre: "Fase siguiente"; enabled: vista.indiceFase < vista.datosTecnicos.fases.length - 1; onClicked: vista.indiceFase += 1 }
+                }
+                Pastilla { visible: !!vista.faseActual && vista.faseActual.tiempo.length > 0; text: vista.faseActual ? vista.faseActual.tiempo : "" }
+                // Pausa sugerida: un toque inicia la cuenta atrás, sin sonido; otro la reinicia.
+                Pastilla {
+                    visible: !!vista.faseActual && vista.faseActual.pausa > 0
+                    interactiva: true
+                    resaltada: vista.pausaRestante === 0
+                    text: !vista.faseActual ? "" : vista.pausaRestante < 0 ? "▶ " + vista.faseActual.pausa + " s"
+                        : vista.pausaRestante === 0 ? "Listo ✓"
+                        : Math.floor(vista.pausaRestante / 60) + ":" + String(vista.pausaRestante % 60).padStart(2, "0")
+                    Accessible.name: "Temporizador de la pausa"
+                    onClicked: vista.pausaRestante = vista.pausaRestante < 0 ? vista.faseActual.pausa : -1
+                }
+                Pastilla { visible: vista.datosTecnicos.lenguaje.length > 0; text: vista.datosTecnicos.lenguaje; mono: true }
+            }
             Texto {
+                visible: vista.modoActual !== "tecnico"
                 anchors.left: parent.left; anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 colorContorno: vista.contornoFuerte
@@ -369,7 +534,7 @@ Column {
             }
             MouseArea {
                 anchors.fill: parent
-                enabled: turnos.count > 0
+                enabled: turnos.count > 0 && vista.modoActual !== "tecnico"
                 onClicked: vista.verTranscripcion = !vista.verTranscripcion
             }
             Accessible.role: Accessible.Button
@@ -426,6 +591,12 @@ Column {
             x: 12; y: 10
             width: parent.width - 24
             spacing: 8
+            Interruptor {
+                text: "Elegir Q&A o Técnico según la pregunta"
+                Accessible.name: "Elegir el modo automáticamente según la pregunta"
+                elegida: vista.modoFijo === ""
+                onClicked: vista.modoFijo = vista.modoFijo ? "" : vista.modoActual
+            }
             Interruptor {
                 visible: vista.automatico && !vista.nube && vista.fuente !== "micro"
                 text: "Audio del sistema a Gemini"
@@ -604,7 +775,7 @@ Column {
     // derecha (85 %). Solo se ve un turno; «‹ n / m ›» en la barra lleva a los anteriores.
     Item {
         id: turno
-        visible: vista.activa && feed.count > 0
+        visible: vista.activa && feed.count > 0 && vista.modoActual !== "tecnico"
         width: parent.width
         height: columnaTurno.height
         Column {
@@ -748,6 +919,116 @@ Column {
                         }
                     }
                 }
+            }
+        }
+    }
+    // Modo Técnico: la fase activa ocupa el centro (código y diff) y abajo quedan la prueba
+    // y tres acciones que reutilizan el ejercicio actual. Alto máximo ~400 px.
+    Column {
+        id: tecnico
+        visible: vista.activa && feed.count > 0 && vista.modoActual === "tecnico"
+        width: parent.width
+        spacing: 8
+        Rectangle {
+            id: hojaTecnica
+            width: parent.width
+            height: cabeceraFase.height + codigoFase.height + 26
+            radius: 14
+            color: vista.burbuja
+            border.color: vista.bordeBurbuja
+            Text {
+                id: cabeceraFase
+                x: 14; y: 10
+                width: parent.width - 28
+                textFormat: Text.StyledText
+                wrapMode: Text.NoWrap
+                elide: Text.ElideRight
+                color: vista.tinta
+                style: Text.Outline; styleColor: vista.contornoFuerte
+                font.pixelSize: 13
+                text: (vista.faseActual ? "<b>Fase " + vista.faseActual.numero + (vista.faseActual.titulo ? " · " + vista.escapar(vista.faseActual.titulo) : "") + "</b>&nbsp;&nbsp;&nbsp;" : "")
+                      + "<font color=\"" + vista.tenue + "\">" + vista.escapar(vista.preguntaVisible) + "</font>"
+            }
+            Flickable {
+                id: codigoFase
+                x: 14; y: cabeceraFase.y + cabeceraFase.height + 8
+                width: parent.width - 20
+                readonly property real limite: (vista.panel ? vista.panel.altoHud : 400) - vista.altoBarra - 34 - 16 - cabeceraFase.height - 30
+                                               - (menuVoz.visible ? menuVoz.height + 10 : 0)
+                height: Math.max(80, Math.min(cuerpoFase.height, limite))
+                contentHeight: cuerpoFase.height
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                ScrollBar.vertical: ScrollBar { policy: codigoFase.contentHeight > codigoFase.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                Column {
+                    id: cuerpoFase
+                    width: codigoFase.width - 10
+                    spacing: 6
+                    Row {
+                        visible: vista.esperaActual
+                        spacing: 12
+                        Texto { colorContorno: vista.contornoFuerte; font.pixelSize: 13; opacity: 0.85; text: "Preparando las fases…" }
+                        Texto {
+                            colorContorno: vista.contornoFuerte
+                            font.pixelSize: 13; font.underline: true
+                            color: vista.menta
+                            text: "Cancelar"
+                            MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: vista.cancelar() }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Cancelar respuesta"
+                        }
+                    }
+                    Respuesta {
+                        visible: !!vista.faseActual
+                        width: parent.width
+                        bloquesFijos: vista.faseActual ? vista.faseActual.bloques : []
+                        claro: vista.claro
+                        reducirMovimiento: vista.panel ? vista.panel.reducirMovimiento : true
+                        tamano: 14
+                        interlineado: 1.3
+                        contorno: true
+                        colorContorno: vista.contornoFuerte
+                    }
+                    Texto {
+                        visible: !vista.esperaActual && vista.envioVisible.length > 0
+                        width: parent.width
+                        colorContorno: vista.contornoFuerte
+                        font.pixelSize: 11
+                        wrapMode: Text.NoWrap
+                        elide: Text.ElideRight
+                        color: vista.menta
+                        text: vista.envioVisible
+                    }
+                }
+            }
+        }
+        // Barra inferior: la prueba de la fase y las acciones rápidas sobre este ejercicio.
+        Rectangle {
+            visible: !vista.esperaActual
+            width: parent.width
+            height: 34
+            radius: 17
+            color: vista.burbuja
+            border.color: vista.bordeBurbuja
+            Texto {
+                x: 14
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - accionesTec.width - 28
+                colorContorno: vista.contornoFuerte
+                font.pixelSize: 12
+                wrapMode: Text.NoWrap
+                elide: Text.ElideRight
+                text: vista.faseActual && vista.faseActual.test ? "TEST  " + vista.faseActual.test : "Sin prueba en esta fase"
+                opacity: vista.faseActual && vista.faseActual.test ? 1 : 0.7
+            }
+            Row {
+                id: accionesTec
+                anchors.right: parent.right; anchors.rightMargin: 5
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Chip { text: "Fix error"; Accessible.name: "Enviar la pantalla con el error y pedir solo el diff de corrección"; enabled: !vista.pendiente; onClicked: vista.accionTecnica("fix") }
+                Chip { text: "+ Fases"; Accessible.name: "Desglosar en más fases"; enabled: !vista.pendiente; onClicked: vista.accionTecnica("fases") }
+                Chip { text: "Solución"; Accessible.name: "Pedir solo la solución final"; enabled: !vista.pendiente; onClicked: vista.accionTecnica("solucion") }
             }
         }
     }

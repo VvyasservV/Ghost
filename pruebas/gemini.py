@@ -50,6 +50,21 @@ def validar():
         assert ejecutar.call_args.args[0]==["/usr/bin/grim","-o","eDP-1","-"]
         partes=json.loads(con.request.call_args.args[2])["contents"][0]["parts"]
         assert partes[1]["inlineData"]["mimeType"]=="image/png"
+        # Modo Técnico: instrucción por fases; las acciones llevan la solución anterior.
+        tec={"solicitud":{"pregunta":"Invierte una lista ligada","instrucciones":""},"modo":"tecnico",
+             "accion":"fix","anterior":"### Fase 1 · Base\n[ESCRIBE]","imagen":True,"monitor":"eDP-1"}
+        assert g.responder(tec)["texto"]=="Seis"
+        cuerpo=json.loads(con.request.call_args.args[2])
+        sistema=json.dumps(cuerpo.get("systemInstruction") or cuerpo.get("system_instruction"),ensure_ascii=False)
+        assert "### Fase N" in sistema and "[BORRA / CAMBIA]" in sistema and "Corrección" in sistema
+        partes=cuerpo["contents"][0]["parts"]
+        assert json.loads(partes[0]["text"])["solucion_anterior"].startswith("### Fase 1")
+        assert partes[-1]["inlineData"]["mimeType"]=="image/png"
+        sin_accion=dict(tec,accion="otra",imagen=False)
+        g.responder(sin_accion)
+        cuerpo=json.loads(con.request.call_args.args[2])
+        assert "solucion_anterior" not in json.dumps(cuerpo["contents"],ensure_ascii=False)
+        assert "Corrección" not in json.dumps(cuerpo.get("systemInstruction") or cuerpo.get("system_instruction"),ensure_ascii=False)
         con.getresponse.return_value=respuesta(json.dumps({"texto":"Hello","idioma":"en"}))
         assert g.transcribir(bytes(32000))["idioma"]=="en"
         datos=json.loads(con.request.call_args.args[2])
@@ -102,4 +117,4 @@ if __name__=="__main__":
     validar()
     llavero()
     asyncio.run(privacidad())
-    print("Texto, imagen, WAV, cuota, llavero y pausa OK")
+    print("Texto, imagen, Técnico, WAV, cuota, llavero y pausa OK")

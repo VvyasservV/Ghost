@@ -23,7 +23,9 @@ Rectangle {
     // Voz en sesión se dibuja como HUD: sin cabecera ni fondo, solo su barra y sus burbujas.
     property bool hud: false
     readonly property bool hudVisible: hud && !abierto
-    readonly property int altoHud: 320
+    // Q&A cabe en ~320 px; Técnico necesita ~400 para el código. El ancho no cambia.
+    property bool hudTecnico: false
+    readonly property int altoHud: hudTecnico ? 400 : 320
     property bool arrastreExterno: false
     readonly property real anchoDeseado: (chat && cargaChat.item) || audio ? anchoLectura : 360
     readonly property real altoMaximo: Math.round(Screen.height * 0.55)
