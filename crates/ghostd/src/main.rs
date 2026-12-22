@@ -221,6 +221,18 @@ impl Core {
                     return self.enviar(id, &json!({"version": 1, "error": r}));
                 }
             }
+            // Atajos de teclado para la interfaz: ghostd solo valida y reenvía.
+            "accion" => {
+                let a = m.get("accion").and_then(Value::as_str).unwrap_or("");
+                if !ACCIONES_UI.contains(&a) {
+                    return self.enviar(id, &json!({"version": 1, "error": format!("acción desconocida: {a}")}));
+                }
+                if !self.clientes.values().any(|c| c.rol.as_deref() == Some("ui")) {
+                    return self.enviar(id, &json!({"version": 1, "error": "la interfaz no está conectada"}));
+                }
+                self.difundir(Some("ui"), &json!({"version": 1, "tipo": "accion", "accion": a}));
+                return self.enviar(id, &json!({"version": 1, "tipo": "accion_enviada", "accion": a}));
+            }
             "pausar_privacidad" => self.privacidad = "pausada",
             "reanudar_privacidad" => self.privacidad = "activa",
             "suscribir" => {
@@ -254,6 +266,10 @@ impl Core {
         }
     }
 }
+
+/// Acciones que la interfaz atiende desde atajos globales (ghostctl).
+pub const ACCIONES_UI: [&str; 7] =
+    ["fase_siguiente", "fase_anterior", "mas_opaco", "menos_opaco", "atravesar", "fix", "portapapeles"];
 
 fn ruta_ipc() -> std::path::PathBuf {
     let rt = std::env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR");

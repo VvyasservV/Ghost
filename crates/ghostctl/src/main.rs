@@ -1,7 +1,9 @@
 //! ghostctl: cliente de ghostd para los atajos de Hyprland.
 //!
 //! Uso: ghostctl [--json] estado|ocultar|mostrar|alternar|reactivar|pausar-privacidad|reanudar-privacidad
+//!      ghostctl fase-siguiente|fase-anterior|mas-opaco|menos-opaco|atravesar|fix|portapapeles
 //! `alternar` oculta Ghost si se ve y lo muestra si no (para un solo atajo de teclado).
+//! Las del segundo grupo son acciones de la interfaz para atajos globales de Hyprland.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -12,6 +14,30 @@ fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let crudo = args.iter().any(|a| a == "--json");
     args.retain(|a| a != "--json");
+    const USO: &str = "uso: ghostctl [--json] estado|ocultar|mostrar|alternar|reactivar|pausar-privacidad|reanudar-privacidad\n       ghostctl fase-siguiente|fase-anterior|mas-opaco|menos-opaco|atravesar|fix|portapapeles";
+    let accion = match args.first().map(String::as_str) {
+        Some(a @ ("fase-siguiente" | "fase-anterior" | "mas-opaco" | "menos-opaco" | "atravesar" | "fix" | "portapapeles")) => {
+            Some(a.replace('-', "_"))
+        }
+        _ => None,
+    };
+    if let Some(a) = accion {
+        let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") else {
+            eprintln!("falta XDG_RUNTIME_DIR");
+            return ExitCode::from(2);
+        };
+        return match enviar(&format!("{rt}/ghost/ghostd.sock"), json!({"version": 1, "orden": "accion", "accion": a})) {
+            Ok(v) if v.get("error").is_none() => ExitCode::SUCCESS,
+            Ok(v) => {
+                eprintln!("error: {}", v["error"]);
+                ExitCode::from(1)
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(1)
+            }
+        };
+    }
     let orden = match args.first().map(String::as_str) {
         Some("estado") | None => "estado",
         Some("ocultar") => "ocultar",
@@ -21,7 +47,7 @@ fn main() -> ExitCode {
         Some("pausar-privacidad") => "pausar_privacidad",
         Some("reanudar-privacidad") => "reanudar_privacidad",
         Some(otra) => {
-            eprintln!("orden desconocida: {otra}\nuso: ghostctl [--json] estado|ocultar|mostrar|alternar|reactivar|pausar-privacidad|reanudar-privacidad");
+            eprintln!("orden desconocida: {otra}\n{USO}");
             return ExitCode::from(2);
         }
     };
@@ -92,6 +118,17 @@ fn salida(texto: &str) {
 
 fn pedir(ruta: &str, orden: &str) -> Result<Value, String> {
     pedir_linea(ruta, orden).map(|(v, _)| v)
+}
+
+fn enviar(ruta: &str, m: Value) -> Result<Value, String> {
+    let mut s = UnixStream::connect(ruta).map_err(|e| format!("ghostd no responde ({e})"))?;
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+    writeln!(s, "{m}").map_err(|_| "no se pudo enviar la orden".to_string())?;
+    let mut linea = String::new();
+    if BufReader::new(&s).read_line(&mut linea).is_err() || linea.is_empty() {
+        return Err("ghostd no respondió".into());
+    }
+    Ok(serde_json::from_str(&linea).unwrap_or(Value::Null))
 }
 
 fn pedir_linea(ruta: &str, orden: &str) -> Result<(Value, String), String> {

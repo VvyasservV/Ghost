@@ -27,10 +27,12 @@ Window {
     minimumHeight: panel.implicitHeight
     maximumHeight: panel.implicitHeight
     color: "transparent"
-    flags: Qt.FramelessWindowHint
+    // Click-through: con «ghostctl atravesar» los clics pasan a la ventana de detrás.
+    flags: Qt.FramelessWindowHint | (panel.atravesar ? Qt.WindowTransparentForInput : 0)
+    function accion(nombre) { panel.accion(nombre) }
     onVisibleChanged: {
         if (util) util.iconoBordes(!visible)
-        if (!visible) { panel.chat = false; panel.audio = false; return }
+        if (!visible) { panel.chat = false; panel.audio = false; panel.atravesar = false; return }
         if (posicion.x >= 0 && util) colocarGuardada.restart()
     }
     QtObject {

@@ -363,6 +363,20 @@ public:
   }
 
   // En Wayland el portapapeles exige foco de teclado; wl-copy no.
+  // Texto del portapapeles para el atajo «portapapeles». Solo texto plano y con límite:
+  // lo pide el usuario con una tecla, nunca se lee por sí solo.
+  Q_INVOKABLE QString pegar() const {
+    if (!QFile::exists("/usr/bin/wl-paste"))
+      return {};
+    QProcess p;
+    p.setStandardErrorFile(QProcess::nullDevice());
+    p.start("/usr/bin/wl-paste", {"--no-newline", "--type", "text/plain"});
+    if (!p.waitForFinished(1500) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
+      p.kill();
+      return {};
+    }
+    return QString::fromUtf8(p.readAllStandardOutput().left(32000)).trimmed();
+  }
   Q_INVOKABLE bool copiar(const QString &texto) const {
     if (texto.isEmpty() || texto.size() > 500000)
       return false;

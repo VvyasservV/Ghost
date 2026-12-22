@@ -31,7 +31,9 @@ Window {
     width: panel.anchoDeseado
     height: panel.implicitHeight
     color: "transparent"
-    flags: Qt.FramelessWindowHint
+    // Click-through: con «ghostctl atravesar» los clics pasan a la ventana de detrás.
+    flags: Qt.FramelessWindowHint | (panel.atravesar ? Qt.WindowTransparentForInput : 0)
+    function accion(nombre) { panel.accion(nombre) }
     LayerShell.Window.scope: "ghost-ui"
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
     LayerShell.Window.anchors: util && posX >= 0 ? (LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft)
@@ -39,7 +41,7 @@ Window {
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: panel.chat && estado && estado.privacidad === "activa"
         ? LayerShell.Window.KeyboardInteractivityOnDemand : LayerShell.Window.KeyboardInteractivityNone
-    onVisibleChanged: if (!visible) { panel.chat = false; panel.audio = false }
+    onVisibleChanged: if (!visible) { panel.chat = false; panel.audio = false; panel.atravesar = false }
     PanelGhost {
         id: panel
         width: parent.width

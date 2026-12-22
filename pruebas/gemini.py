@@ -50,6 +50,21 @@ def validar():
         assert ejecutar.call_args.args[0]==["/usr/bin/grim","-o","eDP-1","-"]
         partes=json.loads(con.request.call_args.args[2])["contents"][0]["parts"]
         assert partes[1]["inlineData"]["mimeType"]=="image/png"
+        # «Fix error» recorta la última ventana usada del monitor, sin contar a Ghost.
+        monitores=json.dumps([{"name":"eDP-1","id":0,"activeWorkspace":{"id":3},"specialWorkspace":{"id":0}}]).encode()
+        clientes=json.dumps([
+            {"class":"ghost-ui","mapped":True,"hidden":False,"monitor":0,"workspace":{"id":3},"focusHistoryID":0,"at":[10,10],"size":[800,300]},
+            {"class":"code","mapped":True,"hidden":False,"monitor":0,"workspace":{"id":3},"focusHistoryID":1,"at":[0,40],"size":[1200,900]},
+            {"class":"brave","mapped":True,"hidden":False,"monitor":0,"workspace":{"id":5},"focusHistoryID":2,"at":[0,0],"size":[1920,1200]}]).encode()
+        def hypr(orden, **_):
+            if orden[0]=="/usr/bin/hyprctl":
+                return Mock(returncode=0,stdout=monitores if orden[2]=="monitors" else clientes)
+            return Mock(returncode=0,stdout=b"\x89PNGsimulado")
+        ejecutar.side_effect=hypr
+        g.responder({"solicitud":{"pregunta":"Arregla","instrucciones":""},"imagen":True,"monitor":"ventana:eDP-1"})
+        assert ejecutar.call_args.args[0]==["/usr/bin/grim","-g","0,40 1200x900","-"], ejecutar.call_args.args[0]
+        assert g.recorte_ventana("HDMI-A-1") is None
+        ejecutar.side_effect=None
         # Streaming: cada trozo avisa del texto acumulado; la ruta pide alt=sse.
         trozos=[b'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"omitir"}]}}]}\n', b"\n",
                 b'data: {"candidates":[{"content":{"parts":[{"text":"Uso una "}]}}]}\n', b"\n",
@@ -143,4 +158,4 @@ if __name__=="__main__":
     validar()
     llavero()
     asyncio.run(privacidad())
-    print("Texto, imagen, streaming, historial, Técnico, WAV, cuota, llavero y pausa OK")
+    print("Texto, imagen, recorte de ventana, streaming, historial, Técnico, WAV, cuota, llavero y pausa OK")

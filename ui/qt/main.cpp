@@ -140,6 +140,11 @@ class Canal : public QObject {
             const auto m = QJsonDocument::fromJson(socket.readLine()).object();
             if (m["version"].toInt() != 1)
                 continue;
+            // Atajos globales (ghostctl → ghostd): los atiende el panel.
+            if (m["tipo"] == "accion") {
+                QMetaObject::invokeMethod(ventana, "accion", Q_ARG(QVariant, m["accion"].toString()));
+                continue;
+            }
             if (m["tipo"] == "estado") {
                 ia->privacidad(m["privacidad"] == "activa");
                 lectura->privacidad(m["privacidad"] == "activa");

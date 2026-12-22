@@ -192,6 +192,33 @@ ACCIONES = {
                  "solucion_anterior, y [TEST]."),
 }
 
+def recorte_ventana(monitor):
+    """Geometría «x,y anchoxalto» de la última ventana usada en ese monitor que no sea Ghost.
+    Si Hyprland no responde o no hay ninguna, se captura el monitor entero."""
+    def hypr(*args):
+        r = subprocess.run(["/usr/bin/hyprctl","-j",*args],stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=2)
+        return json.loads(r.stdout) if not r.returncode else None
+    try:
+        pantallas = {m.get("name"): m for m in hypr("monitors") or []}
+        m = pantallas.get(monitor)
+        if not m:
+            return None
+        visibles = {m.get("activeWorkspace",{}).get("id"), m.get("specialWorkspace",{}).get("id")}
+        candidatas = [c for c in hypr("clients") or []
+                      if c.get("mapped") and not c.get("hidden") and c.get("monitor") == m.get("id")
+                      and not str(c.get("class","")).startswith("ghost")
+                      and (c.get("workspace",{}).get("id") in visibles or c.get("pinned"))]
+        if not candidatas:
+            return None
+        c = min(candidatas, key=lambda c: c.get("focusHistoryID", 1 << 30))
+        (x, y), (w, h) = c["at"], c["size"]
+        if not all(isinstance(v, int) for v in (x, y, w, h)) or w < 40 or h < 40:
+            return None
+        return f"{x},{y} {w}x{h}"
+    except (OSError, ValueError, TypeError, KeyError, subprocess.TimeoutExpired):
+        return None
+
 HISTORIA = (" conversacion_previa trae los últimos turnos de esta misma sesión, del más antiguo al más reciente. "
             "Úsala solo para entender repreguntas y referencias como «esa parte» o «lo que dijiste»; responde "
             "únicamente la pregunta actual y no repitas respuestas anteriores.")
@@ -292,9 +319,12 @@ def responder(datos, flujo=None):
     partes.append({"text":json.dumps({"plantilla_del_usuario":plantilla, "pregunta":texto},ensure_ascii=False)})
     if datos.get("imagen"):
         monitor = datos["monitor"]
+        ventana = monitor.startswith("ventana:")
+        monitor = monitor.removeprefix("ventana:")
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",monitor):
             raise Fallo("No se pudo identificar el monitor.")
-        r = subprocess.run(["/usr/bin/grim","-o",monitor,"-"],stdin=subprocess.DEVNULL,
+        zona = recorte_ventana(monitor) if ventana else None
+        r = subprocess.run(["/usr/bin/grim"]+(["-g",zona] if zona else ["-o",monitor])+["-"],stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=6)
         if r.returncode or not r.stdout.startswith(b"\x89PNG") or len(r.stdout)>13000000:
             raise Fallo("No se pudo leer la pantalla. Usa el texto del ejercicio.")

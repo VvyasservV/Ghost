@@ -27,6 +27,16 @@ Rectangle {
     property bool hudTecnico: false
     readonly property int altoHud: hudTecnico ? 400 : 320
     property bool arrastreExterno: false
+    // Atajos globales. La opacidad y el click-through los resuelve el panel; el resto, Voz.
+    property bool atravesar: false
+    signal accionRecibida(string nombre)
+    function accion(nombre) {
+        if (nombre === "mas_opaco" || nombre === "menos_opaco") {
+            const paso = nombre === "mas_opaco" ? 0.05 : -0.05
+            if (hudVisible) ajustarLectura(paso); else ajustarFondo(paso)
+        } else if (nombre === "atravesar") atravesar = !atravesar
+        else accionRecibida(nombre)
+    }
     readonly property real anchoDeseado: (chat && cargaChat.item) || audio ? anchoLectura : 360
     readonly property real altoMaximo: Math.round(Screen.height * 0.55)
     readonly property bool pausado: !!estado && estado.privacidad === "pausada"

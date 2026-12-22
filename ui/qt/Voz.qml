@@ -78,7 +78,8 @@ Column {
         const m = modo || modoPara(frase)
         const r = indicePagina("respuesta")
         const anterior = accion && r >= 0 ? feed.get(r).texto : ""
-        pendiente = gemini.consultar(frase, m === "tecnico", fuentes, imagen, imagen ? vista.Screen.name : "", auto,
+        // «Fix error» recorta la última ventana usada (el editor), no la pantalla entera.
+        pendiente = gemini.consultar(frase, m === "tecnico", fuentes, imagen, imagen ? "ventana:" + vista.Screen.name : "", auto,
                                      auto && usarAudio ? idAudio : "", m, accion, anterior, turnosPrevios())
         if (pendiente) {
             const rotulo = ({fix: "Fix error", fases: "+ Fases", solucion: "Solución"})[accion]
@@ -214,6 +215,28 @@ Column {
         if (modoActual === m || pendiente) return
         const q = preguntaActual()
         if (q) conGemini(() => preguntar(q, false, "", m))
+    }
+    // Atajos globales que llegan del panel (ghostctl → ghostd → interfaz).
+    Connections {
+        target: vista.panel
+        function onAccionRecibida(nombre) {
+            if (!vista.activa) return
+            if (nombre === "fase_siguiente" || nombre === "fase_anterior") {
+                const d = nombre === "fase_siguiente" ? 1 : -1
+                if (vista.modoActual === "tecnico" && vista.datosTecnicos.fases.length)
+                    vista.indiceFase = Math.max(0, Math.min(vista.datosTecnicos.fases.length - 1, vista.indiceFase + d))
+                else vista.irA(vista.pagina + d)
+            } else if (nombre === "fix") {
+                if (vista.pendiente) return
+                if (vista.modoActual === "tecnico" && vista.preguntaActual()) vista.accionTecnica("fix")
+                else vista.conGemini(() => vista.preguntar("Resuelve el ejercicio o el error que se ve en la pantalla.", false, "", "tecnico", "", true))
+            } else if (nombre === "portapapeles") {
+                if (vista.pendiente) return
+                const texto = formato.pegar()
+                if (!texto) { vista.aviso = "El portapapeles no tiene texto."; return }
+                vista.conGemini(() => vista.preguntar(texto.slice(0, 8000)))
+            }
+        }
     }
     function accionTecnica(a) {
         const q = preguntaActual()
@@ -444,6 +467,13 @@ Column {
                 width: 8; height: 8; radius: 4
                 color: vista.fase === "cargando" ? vista.panel.avisoColor : "#f58071"
                 Accessible.name: vista.fase === "cargando" ? "Preparando audio" : "Escuchando"
+            }
+            // Con el click-through activo Ghost no recibe clics: se avisa para no buscar botones.
+            Pastilla {
+                visible: !!vista.panel && vista.panel.atravesar
+                resaltada: true
+                text: "Clics pasan"
+                Accessible.name: "Los clics pasan a la ventana de detrás; vuelve con el atajo"
             }
             // Selector de interfaz. Marca la del turno visible; tocar la otra la fija y vuelve
             // a pedir ese turno en ese modo. «Elegir solo» (en •••) devuelve la decisión a Ghost.
