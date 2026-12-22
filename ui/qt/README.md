@@ -34,7 +34,7 @@ En Chat, «Leer pantalla completa» captura una vez el monitor de Ghost con grim
 
 ## Lectura de respuestas
 
-Con Voz o Chat abiertos, el panel usa el ancho de lectura (560 px por defecto, de 440 a 720 en ••• → «Ancho de lectura») y crece como mucho hasta el 70 % del alto de la pantalla; a partir de ahí desplaza por dentro. Las respuestas de Gemini se muestran en Markdown sin HTML, imágenes ni enlaces activos (`Formato.h`). El código aparece en bloques con JetBrains Mono, resaltado básico, desplazamiento horizontal y «Copiar» (usa `wl-copy`, porque el portapapeles de Wayland exige foco). La lista solo baja sola si ya estabas al final; si subiste a leer, aparece «Nueva respuesta ↓». `pruebas/formato.cpp` comprueba el saneado y los bloques de código.
+Con Voz o Chat abiertos, el panel usa el ancho de lectura (560 px por defecto, de 440 a 720 en ••• → «Ancho de lectura») y crece como mucho hasta el 70 % del alto de la pantalla; a partir de ahí desplaza por dentro. Las respuestas de Gemini se muestran en Markdown sin HTML, imágenes ni enlaces activos (`Formato.h`). El código aparece en bloques con JetBrains Mono, resaltado básico, desplazamiento horizontal y «Copiar» (usa `wl-copy`, porque el portapapeles de Wayland exige foco). La lista solo baja sola si ya estabas al final; si subiste a leer, aparece «Nueva respuesta ↓». `pruebas/formato.cpp` comprueba el saneado y los bloques de código. `pruebas/feed.sh` carga `Voz.qml` sin pantalla ni red, con Gemini, la voz y el panel simulados, y recorre Q&A, Técnico, los atajos, Rápido y Auto-pantalla.
 
 ## Voz
 

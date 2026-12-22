@@ -1038,7 +1038,7 @@ Column {
                                                          - (lista.visible ? lista.height + 10 : 0) - (menuVoz.visible ? menuVoz.height + 10 : 0))
                         anchors.right: parent.right
                         width: ancho
-                        height: desliza.height + pie.height + 20
+                        height: desliza.height + pie.alto + 20
                         radius: 14
                         color: vista.burbuja
                         border.color: vista.bordeBurbuja
@@ -1046,7 +1046,7 @@ Column {
                             id: desliza
                             x: 14; y: 10
                             width: parent.width - 20
-                            height: Math.min(cuerpoRespuesta.height, globoRespuesta.limite - pie.height - 20)
+                            height: Math.min(cuerpoRespuesta.height, globoRespuesta.limite - pie.alto - 20)
                             contentHeight: cuerpoRespuesta.height
                             boundsBehavior: Flickable.StopAtBounds
                             clip: true
@@ -1091,8 +1091,10 @@ Column {
                             x: 14
                             anchors.bottom: parent.bottom; anchors.bottomMargin: 8
                             width: parent.width - 28
-                            visible: !elemento.espera && elemento.envio.length > 0
-                            height: visible ? implicitHeight : 0
+                            // Sin altura fija: con «elide», atarla a implicitHeight crea un bucle. El globo usa «alto».
+                            readonly property bool hayPie: !elemento.espera && elemento.envio.length > 0
+                            readonly property real alto: hayPie ? implicitHeight : 0
+                            visible: hayPie
                             colorContorno: vista.contornoFuerte
                             font.pixelSize: 11
                             wrapMode: Text.NoWrap

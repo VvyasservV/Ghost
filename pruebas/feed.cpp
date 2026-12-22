@@ -1,0 +1,280 @@
+// Prueba de Voz.qml sin pantalla ni red: Gemini, la voz y el panel son simulados;
+// Formato es el real. Recorre Q&A, Técnico, los atajos y el modo Rápido.
+#include "Formato.h"
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQmlExpression>
+#include <QQuickItem>
+#include <iostream>
+
+class GeminiFalso : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(bool confirmado READ confirmado CONSTANT)
+  Q_PROPERTY(bool ocupado READ ocupado NOTIFY cambio)
+  Q_PROPERTY(int enCola READ enCola NOTIFY cambio)
+  Q_PROPERTY(bool hayLote READ hayLote NOTIFY cambio)
+public:
+  QList<QVariantList> consultas;
+  QList<bool> vigias, resueltas;
+  QString errorResolver;
+  int cola = 0;
+  bool lote = false;
+  bool confirmado() const { return true; }
+  bool ocupado() const { return false; }
+  int enCola() const { return cola; }
+  bool hayLote() const { return lote; }
+  Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica,
+                             QString idAudio, QString modo, QString accion, QString anterior, QVariantList historial) {
+    consultas.append({pregunta, tecnica, fuentes, imagen, monitor, automatica, idAudio, modo, accion, anterior, historial});
+    return true;
+  }
+  Q_INVOKABLE void cancelar() {}
+  Q_INVOKABLE void descartarClip() {}
+  Q_INVOKABLE void vigiar(bool a) { vigias.append(a); }
+  Q_INVOKABLE QString anexar(QString) {
+    if (cola >= 4) return "La cola ya tiene 4 capturas. Resuelve o límpiala.";
+    ++cola;
+    emit cambio();
+    return {};
+  }
+  Q_INVOKABLE QString resolver(QString, bool reusar = false) {
+    if (!errorResolver.isEmpty()) return errorResolver;
+    resueltas.append(reusar);
+    cola = 0;
+    lote = true;
+    emit cambio();
+    return {};
+  }
+  Q_INVOKABLE void limpiarRapido() { cola = 0; lote = false; emit cambio(); }
+signals:
+  void cambio();
+  void respuesta(QString texto, QString envio, bool ok);
+  void parcial(QString texto);
+};
+
+class VozFalsa : public QObject {
+  Q_OBJECT
+public:
+  Q_INVOKABLE void iniciar(const QString &, bool) {}
+  Q_INVOKABLE void detener() {}
+  Q_INVOKABLE void audioAuto(bool) {}
+signals:
+  void evento(QVariantMap datos);
+};
+
+static int fallos = 0;
+static QStringList errores;
+
+static void verificar(bool c, const std::string &t) {
+  fallos += !c;
+  std::cout << (c ? "  ok    " : "  FALLA ") << t << "\n";
+}
+
+static void avisos(QtMsgType tipo, const QMessageLogContext &, const QString &m) {
+  if (tipo >= QtWarningMsg && (m.contains(".qml") || m.contains("Error"))) errores << m;
+}
+
+static void esperar(int ms = 30) {
+  QElapsedTimer t;
+  t.start();
+  while (t.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+}
+
+// Busca un elemento visible cuya propiedad «text» sea exactamente esa.
+static bool hayTexto(QQuickItem *raiz, const QString &texto) {
+  if (!raiz) return false;
+  if (raiz->isVisible() && raiz->property("text").toString() == texto) return true;
+  for (auto *hijo : raiz->childItems())
+    if (hayTexto(hijo, texto)) return true;
+  return false;
+}
+
+int main(int argc, char **argv) {
+  if (argc < 2) {
+    std::cerr << "uso: feed <carpeta ui/qt>\n";
+    return 2;
+  }
+  qputenv("QT_QPA_PLATFORM", "offscreen");
+  qInstallMessageHandler(avisos);
+  QGuiApplication app(argc, argv);
+  QCoreApplication::setOrganizationName("ghost");
+  QCoreApplication::setApplicationName("prueba-feed");
+  QQmlEngine motor;
+  GeminiFalso gemini;
+  VozFalsa voz;
+  Formato formato;
+  motor.rootContext()->setContextProperty("gemini", &gemini);
+  motor.rootContext()->setContextProperty("formato", &formato);
+  motor.rootContext()->setContextProperty("vozFalsa", &voz);
+  QQmlComponent componente(&motor);
+  componente.setData(QByteArray(R"(
+    import QtQuick
+    import "file://)") + QByteArray(argv[1]) + R"("
+    Item {
+      width: 800; height: 600
+      property alias vista: v
+      property alias panel: p
+      QtObject {
+        id: p
+        property var voz: vozFalsa
+        property bool claro: false
+        property bool reducirMovimiento: true
+        property color avisoColor: "orange"
+        property bool arrastreExterno: false
+        property bool abierto: false
+        property bool hud: false
+        property var estado: ({privacidad: "activa"})
+        property bool hudTecnico: false
+        property bool hudRapido: false
+        property real altoHud: hudRapido ? 130 : hudTecnico ? 400 : 320
+        property color tinta: "white"
+        property color suave: "#aaaaaa"
+        property real opacidadLectura: 0.55
+        property bool moverPorSistema: false
+        property bool contornoFuerte: false
+        property color contorno: "#cc000000"
+        property bool atravesar: false
+        signal accionRecibida(string nombre)
+        function capa(a) { return Qt.rgba(1, 1, 1, a) }
+        function mover(x, y) {}
+        function arrastreInicio() {}
+        function ajustarLectura(d) {}
+      }
+      Voz { id: v; panel: p; width: 800 }
+    })", QUrl::fromLocalFile(QString(argv[1]) + "/prueba-feed.qml"));
+  QObject *raiz = componente.create();
+  if (!raiz) {
+    std::cerr << componente.errorString().toStdString();
+    return 1;
+  }
+  auto *vista = raiz->property("vista").value<QObject *>();
+  auto *panel = raiz->property("panel").value<QObject *>();
+  // Los id de Voz.qml (feed, turnos…) viven en el contexto de sus hijos, no en el de la raíz.
+  QQmlContext *ctx = qmlContext(qobject_cast<QQuickItem *>(vista)->childItems().value(0));
+  const auto eval = [&](const QString &js) {
+    QQmlExpression e(ctx, vista, js);
+    const auto r = e.evaluate();
+    if (e.hasError()) errores << e.error().toString();
+    return r;
+  };
+  const auto accion = [&](const char *nombre) {
+    QMetaObject::invokeMethod(panel, "accionRecibida", Q_ARG(QString, nombre));
+    esperar();
+  };
+  const auto evento = [&](QVariantMap d) {
+    emit voz.evento(d);
+    esperar();
+  };
+
+  std::cout << "Carga\n";
+  verificar(componente.isReady() && vista, "Voz.qml se carga con el panel, Gemini y la voz simulados");
+  vista->setProperty("fase", "escuchando");
+  vista->setProperty("automatico", true);
+  vista->setProperty("fuentes", true);
+  esperar();
+  verificar(panel->property("hud").toBool(), "al escuchar, el panel pasa a la franja HUD");
+
+  std::cout << "Q&A\n";
+  evento({{"tipo", "turno"}, {"canal", "sistema"}, {"idioma", "en"}, {"texto", "Why did you choose that major?"}});
+  verificar(eval("turnos.count").toInt() == 1, "el turno entra en la transcripción");
+  evento({{"tipo", "consulta"}, {"texto", "Why did you choose that major?"}});
+  verificar(gemini.consultas.size() == 1 && gemini.consultas[0][7] == "qa" && gemini.consultas[0][5].toBool(),
+            "Auto consulta en Q&A al detectar la pregunta");
+  verificar(eval("feed.count").toInt() == 2 && vista->property("pendiente").toBool(), "el feed muestra la pregunta y la espera");
+  emit gemini.parcial("I chose");
+  esperar();
+  verificar(eval("feed.get(1).texto").toString() == "I chose" && eval("feed.get(1).espera").toBool(),
+            "el texto llega por trozos sin cerrar la espera");
+  const QString conCv = "Contexto enviado: 1 fuente · 9 caracteres.";
+  emit gemini.respuesta("I chose computer engineering.", conCv, true);
+  esperar();
+  verificar(!vista->property("pendiente").toBool() && !eval("feed.get(1).espera").toBool() &&
+                eval("feed.get(1).envio").toString() == conCv,
+            "la respuesta cierra la espera con la línea de contexto");
+
+  std::cout << "Técnico\n";
+  eval("vista.preguntar('Write a function that reverses a linked list')");
+  esperar();
+  verificar(gemini.consultas.size() == 2 && gemini.consultas[1][7] == "tecnico", "una pregunta de código va a Técnico");
+  const auto historial = gemini.consultas.value(1).value(10).toList();
+  verificar(historial.size() == 1 && historial[0].toMap()["envio"].toString() == conCv,
+            "los turnos previos viajan con su línea de contexto (Asistente decide si se filtran)");
+  verificar(panel->property("hudTecnico").toBool(), "el panel pasa a la altura de Técnico");
+  emit gemini.respuesta("### Fase 1 · Recorrer\n[ESCRIBE]\n```python\nprev = None\n```\n"
+                        "### Fase 2 · Invertir\n[TEST] [1, 2] devuelve [2, 1]\n",
+                        "Sin fuentes: «Incluir fuentes» está apagado (0 activas).", true);
+  esperar();
+  verificar(eval("datosTecnicos.fases.length").toInt() == 2, "la respuesta se parte en dos fases");
+  accion("fase_siguiente");
+  verificar(eval("indiceFase").toInt() == 1, "el atajo «fase siguiente» avanza de fase");
+  accion("fase_anterior");
+  verificar(eval("indiceFase").toInt() == 0, "el atajo «fase anterior» retrocede");
+  accion("solucion");
+  verificar(gemini.consultas.size() == 3 && gemini.consultas[2][8] == "solucion" &&
+                gemini.consultas[2][9].toString().contains("Fase 1"),
+            "«Solución» reenvía el ejercicio anterior");
+  emit gemini.respuesta("```python\ndef reverse(h): ...\n```", "", true);
+  esperar();
+
+  std::cout << "Rápido\n";
+  for (int i = 0; i < 4; ++i) accion("rapido_anexar");
+  verificar(vista->property("rapido").toBool() && panel->property("hudRapido").toBool(),
+            "anexar pasa a Rápido y a la franja pequeña");
+  verificar(gemini.enCola() == 4, "la cola llega a 4");
+  verificar(hayTexto(qobject_cast<QQuickItem *>(raiz), "Resolver 4"), "con la cola llena el botón dice «Resolver 4»");
+  accion("rapido_resolver");
+  verificar(gemini.resueltas.size() == 1 && vista->property("rapidoLote").toInt() == 4 &&
+                vista->property("esperaRapida").toBool(),
+            "resolver envía el lote de 4");
+  emit gemini.parcial("B) 15.6%");
+  esperar();
+  verificar(vista->property("rapidoLinea1").toString() == "B) 15.6%", "la primera línea aparece mientras llega");
+  emit gemini.respuesta("B) 15.6%\n(624 - 540) / 540 = 15.6 %", "Rápido · 4 capturas · sin fuentes.", true);
+  esperar();
+  verificar(vista->property("rapidoLinea2").toString().startsWith("(624") && vista->property("rapidoEstado") == "listo" &&
+                !vista->property("pendiente").toBool(),
+            "resultado y comprobación en dos líneas, estado listo");
+
+  std::cout << "Auto-pantalla\n";
+  gemini.vigias.clear();
+  vista->setProperty("autoPantalla", true);
+  esperar();
+  verificar(gemini.vigias == QList<bool>{true}, "con «Pantalla» y la cola vacía, el vigía se enciende");
+  accion("rapido_auto");
+  verificar(gemini.resueltas.size() == 2 && vista->property("rapidoLote").toInt() == 1,
+            "un disparo del vigía resuelve la ventana actual");
+  verificar(!gemini.vigias.isEmpty() && !gemini.vigias.last(), "mientras analiza, el vigía se pausa");
+  emit gemini.respuesta("A) 3\n2 + 1", "Rápido · 1 captura · sin fuentes.", true);
+  esperar();
+  verificar(!gemini.vigias.isEmpty() && gemini.vigias.last(), "al terminar, vuelve a vigilar");
+  accion("rapido_anexar");
+  verificar(!gemini.vigias.last(), "con capturas en la cola, el vigía se pausa");
+  accion("rapido_auto");
+  verificar(gemini.resueltas.size() == 2, "y un disparo del vigía no resuelve nada");
+  gemini.limpiarRapido();
+  esperar();
+  verificar(gemini.vigias.last(), "al limpiar la cola, vuelve a vigilar");
+
+  std::cout << "Errores y cierre\n";
+  gemini.errorResolver = "No encontré la ventana del ejercicio. Haz clic en ella y vuelve a intentarlo.";
+  accion("rapido_resolver");
+  verificar(vista->property("rapidoEstado") == "error" && vista->property("rapidoLinea1") == gemini.errorResolver &&
+                !vista->property("pendiente").toBool(),
+            "si no hay ventana, lo dice y no queda esperando");
+  gemini.errorResolver.clear();
+  vista->setProperty("fase", "lista");
+  esperar();
+  verificar(!panel->property("hud").toBool() && !gemini.vigias.last(), "al detener, el panel sale del HUD y el vigía se apaga");
+
+  verificar(errores.isEmpty(), "sin errores de QML");
+  for (const auto &e : errores) std::cout << "        " << e.toStdString() << "\n";
+  std::cout << (fallos ? "FALLOS: " : "Feed de Voz OK, fallos: ") << fallos << "\n";
+  delete raiz;
+  return fallos != 0;
+}
+
+#include "feed.moc"
