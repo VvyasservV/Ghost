@@ -1023,38 +1023,48 @@ Column {
     }
     ListModel { id: turnos }
     ListModel { id: feed }
-    ListView {
-        id: lista
+    // La transcripción lleva la superficie de las burbujas, con un mínimo de opacidad: son varias
+    // líneas seguidas, y sobre un documento claro el tinte normal no basta para leerlas.
+    Rectangle {
+        id: fondoLista
         visible: vista.activa && vista.verTranscripcion && !vista.rapido
-        width: parent.width; height: Math.min(contentHeight, 132); spacing: 6; clip: true
-        model: turnos
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        delegate: Item {
-            required property string origen
-            required property string idioma
-            required property string frase
-            width: lista.width - 8
-            height: Math.max(fila.height, responder.height) + 8
-            Column {
-                id: fila
-                width: parent.width - responder.width - 8
-                spacing: 2
-                Texto {
-                    font.pixelSize: 11; font.weight: Font.DemiBold
-                    color: origen==="micro" ? vista.menta : (vista.panel ? vista.panel.suave : vista.tinta)
-                    text: (origen==="micro" ? "TÚ" : "SISTEMA") + "  ·  " + idioma.toUpperCase() + (["es","en"].includes(idioma) ? "" : "  ·  Revisar idioma")
+        width: parent.width; height: lista.height + 16
+        radius: 14
+        color: Qt.rgba(vista.burbuja.r, vista.burbuja.g, vista.burbuja.b, Math.max(vista.tinte, 0.82))
+        border.color: vista.bordeBurbuja
+        ListView {
+            id: lista
+            x: 12; y: 8
+            width: parent.width - 18; height: Math.min(contentHeight, 132); spacing: 6; clip: true
+            model: turnos
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+            delegate: Item {
+                required property string origen
+                required property string idioma
+                required property string frase
+                width: lista.width - 8
+                height: Math.max(fila.height, responder.height) + 8
+                Column {
+                    id: fila
+                    width: parent.width - responder.width - 8
+                    spacing: 2
+                    Texto {
+                        font.pixelSize: 11; font.weight: Font.DemiBold
+                        color: origen==="micro" ? vista.menta : (vista.panel ? vista.panel.suave : vista.tinta)
+                        text: (origen==="micro" ? "TÚ" : "SISTEMA") + "  ·  " + idioma.toUpperCase() + (["es","en"].includes(idioma) ? "" : "  ·  Revisar idioma")
+                    }
+                    Texto { width: parent.width; font.pixelSize: 14; text: frase }
                 }
-                Texto { width: parent.width; font.pixelSize: 14; text: frase }
-            }
-            Accion {
-                id: responder
-                anchors.right: parent.right
-                enabled: !vista.pendiente
-                text: "Responder"
-                Accessible.name: "Responder con Gemini a este turno"
-                leftPadding: 12; rightPadding: 12
-                onClicked: { const f=frase; vista.conGemini(() => vista.preguntar(f)) }
+                Accion {
+                    id: responder
+                    anchors.right: parent.right
+                    enabled: !vista.pendiente
+                    text: "Responder"
+                    Accessible.name: "Responder con Gemini a este turno"
+                    leftPadding: 12; rightPadding: 12
+                    onClicked: { const f=frase; vista.conGemini(() => vista.preguntar(f)) }
+                }
             }
         }
     }
@@ -1140,7 +1150,7 @@ Column {
                         visible: elemento.tipo === "respuesta"
                         readonly property real ancho: Math.round(elemento.width * 0.85)
                         readonly property real limite: Math.max(110, (vista.panel ? vista.panel.altoHud : 320) - vista.altoBarra - vista.altoPregunta - 28
-                                                         - (lista.visible ? lista.height + 10 : 0) - (menuVoz.visible ? menuVoz.height + 10 : 0))
+                                                         - (fondoLista.visible ? fondoLista.height + 10 : 0) - (menuVoz.visible ? menuVoz.height + 10 : 0))
                         anchors.right: parent.right
                         width: ancho
                         height: desliza.height + pie.alto + 20
@@ -1287,7 +1297,7 @@ Column {
         Rectangle {
             id: hojaTecnica
             width: parent.width
-            height: cabeceraFase.height + codigoFase.height + 26
+            height: cabeceraFase.height + codigoFase.height + 26 + pieFase.alto
             radius: 14
             color: vista.burbuja
             border.color: vista.bordeBurbuja
@@ -1308,7 +1318,7 @@ Column {
                 id: codigoFase
                 x: 14; y: cabeceraFase.y + cabeceraFase.height + 8
                 width: parent.width - 20
-                readonly property real limite: (vista.panel ? vista.panel.altoHud : 400) - vista.altoBarra - 34 - 16 - cabeceraFase.height - 30
+                readonly property real limite: (vista.panel ? vista.panel.altoHud : 400) - vista.altoBarra - 34 - 16 - cabeceraFase.height - 30 - pieFase.alto
                                                - (menuVoz.visible ? menuVoz.height + 10 : 0)
                 height: Math.max(80, Math.min(cuerpoFase.height, limite))
                 contentHeight: cuerpoFase.height
@@ -1345,17 +1355,23 @@ Column {
                         colorContorno: vista.contornoFuerte
                     }
                     NotaIncompleta { motivo: vista.esperaActual ? "" : vista.incompletaVisible }
-                    Texto {
-                        visible: !vista.esperaActual && vista.envioVisible.length > 0
-                        width: parent.width
-                        colorContorno: vista.contornoFuerte
-                        font.pixelSize: 11
-                        wrapMode: Text.NoWrap
-                        elide: Text.ElideRight
-                        color: vista.menta
-                        text: vista.envioVisible
-                    }
                 }
+            }
+            // Fuera del desplazamiento, para que no compita con la última línea de código.
+            Texto {
+                id: pieFase
+                x: 14
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+                width: parent.width - 28
+                readonly property bool hayPie: !vista.esperaActual && vista.envioVisible.length > 0
+                readonly property real alto: hayPie ? implicitHeight + 4 : 0
+                visible: hayPie
+                colorContorno: vista.contornoFuerte
+                font.pixelSize: 11
+                wrapMode: Text.NoWrap
+                elide: Text.ElideRight
+                color: vista.menta
+                text: vista.envioVisible
             }
         }
         // Barra inferior: la prueba de la fase y las acciones rápidas sobre este ejercicio.

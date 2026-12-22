@@ -1,6 +1,7 @@
 // Prueba de Voz.qml sin pantalla ni red: Gemini, la voz y el panel son simulados;
 // Formato es el real. Recorre Q&A, Técnico, los atajos y el modo Rápido.
 #include "Formato.h"
+#include <QColor>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -104,6 +105,21 @@ static bool hayTexto(QQuickItem *raiz, const QString &texto) {
   return false;
 }
 
+// El primer elemento visible con ese texto, para comprobar dónde está.
+static QQuickItem *buscar(QQuickItem *raiz, const QString &texto) {
+  if (!raiz || !raiz->isVisible()) return nullptr;
+  if (raiz->property("text").toString() == texto) return raiz;
+  for (auto *hijo : raiz->childItems())
+    if (auto *x = buscar(hijo, texto)) return x;
+  return nullptr;
+}
+
+static bool dentroDe(QQuickItem *i, const char *clase) {
+  for (; i; i = i->parentItem())
+    if (i->inherits(clase)) return true;
+  return false;
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) {
     std::cerr << "uso: feed <carpeta ui/qt>\n";
@@ -141,7 +157,7 @@ int main(int argc, char **argv) {
         property var estado: ({privacidad: "activa"})
         property bool hudTecnico: false
         property bool hudRapido: false
-        property real altoHud: hudRapido ? 130 : hudTecnico ? 400 : 320
+        property real altoHud: hudRapido ? 130 : hudTecnico ? 445 : 320
         property color tinta: "white"
         property color suave: "#aaaaaa"
         property real opacidadLectura: 0.55
@@ -233,6 +249,8 @@ int main(int argc, char **argv) {
   verificar(eval("indiceFase").toInt() == 1, "el atajo «fase siguiente» avanza de fase");
   accion("fase_anterior");
   verificar(eval("indiceFase").toInt() == 0, "el atajo «fase anterior» retrocede");
+  auto *pieTecnico = buscar(qobject_cast<QQuickItem *>(raiz), "Sin fuentes: «Incluir fuentes» está apagado (0 activas).");
+  verificar(pieTecnico && !dentroDe(pieTecnico, "QQuickFlickable"), "el pie de contexto queda fuera del desplazamiento del código");
   accion("fase_siguiente");
   eval("vista.pausaRestante = 20");
   evento({{"tipo", "turno"}, {"canal", "micro"}, {"idioma", "es"}, {"texto", "Primero guardo el siguiente nodo"}});
@@ -247,8 +265,19 @@ int main(int argc, char **argv) {
   emit gemini.respuesta("```python\ndef reverse(h): ...\n```", "", true);
   esperar();
 
-  std::cout << "Respuestas cortadas\n";
   auto *item = qobject_cast<QQuickItem *>(raiz);
+  vista->setProperty("verTranscripcion", true);
+  esperar(60);
+  auto *turno = buscar(item, "Primero guardo el siguiente nodo");
+  auto *fondo = turno;
+  while (fondo && !fondo->inherits("QQuickRectangle")) fondo = fondo->parentItem();
+  const auto tono = fondo ? fondo->property("color").value<QColor>() : QColor(), burbuja = vista->property("burbuja").value<QColor>();
+  verificar(tono.rgb() == burbuja.rgb() && tono.alphaF() > 0.8 && burbuja.alphaF() < 0.6,
+            "la transcripción desplegada lleva el color de las burbujas, más opaco para leerse sobre fondos claros");
+  vista->setProperty("verTranscripcion", false);
+  esperar();
+
+  std::cout << "Respuestas cortadas\n";
   eval("vista.preguntar('Why REST?')");
   esperar();
   emit gemini.parcial("REST uses reso");

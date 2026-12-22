@@ -16,18 +16,18 @@ Rectangle {
     onEstadoChanged: if (!estado) audio = false
     property bool reducirMovimiento: true
     property Component conversacion: null
-    // Ancho que pide el panel: 360 px plegado; en Voz o Chat, el ancho de lectura elegido
+    // Ancho que pide el panel: 388 px plegado; en Voz o Chat, el ancho de lectura elegido
     // (640–1040 px). Franja panorámica: Voz en sesión no pasa de ~320 px de alto y Chat
     // se acota al 55 % de la pantalla; más allá, desplazan las vistas por dentro.
     property int anchoLectura: 800
     // Voz en sesión se dibuja como HUD: sin cabecera ni fondo, solo su barra y sus burbujas.
     property bool hud: false
     readonly property bool hudVisible: hud && !abierto
-    // Q&A cabe en ~320 px; Técnico necesita ~400 para el código. El ancho no cambia.
+    // Q&A cabe en ~320 px; Técnico necesita ~445 para el código y su pie. El ancho no cambia.
     property bool hudTecnico: false
     // Rápido: mini-HUD de ~380 × 130 px para gráficas, tablas y opción múltiple.
     property bool hudRapido: false
-    readonly property int altoHud: hudRapido ? 130 : hudTecnico ? 400 : 320
+    readonly property int altoHud: hudRapido ? 130 : hudTecnico ? 445 : 320
     property bool arrastreExterno: false
     // Atajos globales. La opacidad y el click-through los resuelve el panel; el resto, Voz.
     property bool atravesar: false
@@ -40,7 +40,7 @@ Rectangle {
         else accionRecibida(nombre)
     }
     readonly property real anchoDeseado: audio && hudRapido && hudVisible ? 380
-        : (chat && cargaChat.item) || audio ? anchoLectura : 360
+        : (chat && cargaChat.item) || audio ? anchoLectura : 388
     readonly property real altoMaximo: Math.round(Screen.height * 0.55)
     readonly property bool pausado: !!estado && estado.privacidad === "pausada"
     readonly property var obs: estado ? estado.observacion : null

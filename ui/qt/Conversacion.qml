@@ -88,17 +88,54 @@ Column {
     }
 
     Rectangle { width: parent.width; height: 1; color: chat.capa(0.15) }
-    Row {
+    // Estado y modo en una fila: lo que ahorran los controles lo gana la lectura.
+    Item {
         width: parent.width
+        height: Math.max(opciones.height, pausa.height)
         Texto {
-            width: parent.width - pausa.width
+            visible: !chat.activa
             anchors.verticalCenter: parent.verticalCenter
-            text: chat.activa ? (chat.nube ? "Chat · Gemini" : "Chat local") : "Privacidad en pausa"
-            color: chat.activa ? chat.suave : chat.avisoColor
+            text: "Privacidad en pausa"
+            color: chat.avisoColor
             font.pixelSize: 12
+        }
+        // Con textos largos o un panel estrecho, pasa a dos líneas en vez de encimarse.
+        Flow {
+            id: opciones
+            visible: chat.activa
+            width: parent.width - pausa.width - 6
+            spacing: 6
+            Accion {
+                enabled: !(gestor.item && gestor.item.pendiente)
+                text: chat.gestion ? "Volver al chat" : "Contexto · " + ["General","Técnico","Presentación"][chat.contexto.perfil] + " · " + chat.contexto.activas
+                primaria: chat.gestion
+                sugerencia: !chat.gestion
+                onClicked: chat.gestion=!chat.gestion
+            }
+            Accion {
+                visible: !chat.gestion && !revision.active
+                text: chat.nube ? "Gemini ✓" : "Activar Gemini"
+                primaria: chat.nube
+                sugerencia: true
+                onClicked: if (chat.nube) chat.desconectar(); else if (gemini.confirmado) chat.nube=true; else chat.avisoIA=!chat.avisoIA
+            }
+            Accion {
+                visible: chat.nube && !chat.gestion && !revision.active
+                text: chat.fuentesIA ? "Con fuentes ✓" : "Incluir fuentes"
+                sugerencia: true
+                onClicked: chat.fuentesIA=!chat.fuentesIA
+            }
+            Accion {
+                visible: chat.nube && !chat.gestion && !revision.active
+                text: "Datos"
+                Accessible.name: "Qué datos recibe Google"
+                sugerencia: true
+                onClicked: chat.avisoIA=!chat.avisoIA
+            }
         }
         Accion {
             id: pausa
+            anchors.right: parent.right
             text: chat.activa ? "Pausar privacidad" : "Reanudar"
             enabled: !!chat.estado
             onClicked: chat.solicitar(chat.activa ? "pausar_privacidad" : "reanudar_privacidad")
@@ -108,47 +145,6 @@ Column {
         visible: !chat.activa
         width: parent.width
         text: "Chat y borrador borrados. Las fuentes guardadas siguen en el equipo y quedan desactivadas."
-    }
-    Row {
-        visible: chat.activa
-        width: parent.width
-        Accion {
-            enabled: !(gestor.item && gestor.item.pendiente)
-            text: chat.gestion ? "Volver al chat" : "Contexto · " + chat.contexto.activas
-            primaria: chat.gestion
-            sugerencia: !chat.gestion
-            onClicked: chat.gestion=!chat.gestion
-        }
-        Texto {
-            width: Math.max(0,parent.width-parent.children[0].width)
-            anchors.verticalCenter: parent.verticalCenter
-            horizontalAlignment: Text.AlignHCenter
-            text: ["General","Técnico","Presentación"][chat.contexto.perfil]
-            font.pixelSize: 12
-        }
-    }
-    Row {
-        visible: chat.activa && !chat.gestion && !revision.active
-        spacing: 6
-        Accion {
-            text: chat.nube ? "Gemini ✓" : "Activar Gemini"
-            primaria: chat.nube
-            sugerencia: true
-            onClicked: if (chat.nube) chat.desconectar(); else if (gemini.confirmado) chat.nube=true; else chat.avisoIA=!chat.avisoIA
-        }
-        Accion {
-            visible: chat.nube
-            text: chat.fuentesIA ? "Con fuentes ✓" : "Incluir fuentes"
-            sugerencia: true
-            onClicked: chat.fuentesIA=!chat.fuentesIA
-        }
-        Accion {
-            visible: chat.nube
-            text: "Datos"
-            Accessible.name: "Qué datos recibe Google"
-            sugerencia: true
-            onClicked: chat.avisoIA=!chat.avisoIA
-        }
     }
     Loader {
         width: parent.width
@@ -169,21 +165,14 @@ Column {
         font.pixelSize: 12
     }
     Accion {
-        visible: chat.nube && !chat.gestion && !revision.active && !chat.lectura.ocupada
-        text: "Enviar pantalla completa a Gemini"
-        width: parent.width
-        sugerencia: true
-        enabled: !gemini.ocupado
-        onClicked: historial.item.enviar("Resuelve el ejercicio visible en la pantalla.",true,true,true)
-    }
-    Accion {
         visible: chat.visible && gemini.ocupado
         text: "Cancelar respuesta"
         onClicked: historial.item.cancelarIA()
     }
-    Row {
+    Flow {
+        width: parent.width
         visible: chat.activa && !chat.gestion && !revision.active
-        spacing: 8
+        spacing: 6
         Accion {
             visible: !chat.lectura.ocupada
             text: "Leer pantalla completa"
@@ -196,6 +185,13 @@ Column {
             text: chat.lectura.ocupada ? "Cancelar" : "Elegir área"
             sugerencia: true
             onClicked: chat.lectura.ocupada ? chat.limpiarLectura() : chat.lectura.iniciar()
+        }
+        Accion {
+            visible: chat.nube && !chat.lectura.ocupada
+            text: "Enviar pantalla completa a Gemini"
+            sugerencia: true
+            enabled: !gemini.ocupado
+            onClicked: historial.item.enviar("Resuelve el ejercicio visible en la pantalla.",true,true,true)
         }
     }
     Texto {
@@ -369,7 +365,7 @@ Column {
                 ListView {
                     id: lista
                     width: parent.width
-                    height: Math.min(Math.max(contentHeight, 40), Math.max(220, chat.altoMaximo - 390))
+                    height: Math.min(Math.max(contentHeight, 40), Math.max(340, chat.altoMaximo - (chat.nube ? 252 : 298)))
                     property bool nuevas: false
                     readonly property bool alFinal: atYEnd || contentHeight <= height + 4
                     onAtYEndChanged: if (atYEnd) nuevas = false
