@@ -94,7 +94,8 @@ def solo_relleno(texto):
     return bool(palabras) and all(RELLENO.fullmatch(p) for p in palabras)
 
 # Reglas locales por palabras. Pueden omitir consultas o confundir una frase con una.
-INICIO = r"^\W*(?:(?:bueno|ok|okay|entonces|a ver|oye|y|so|now|and|well)\W+)*"
+INICIO = (r"^\W*(?:(?:bueno|ok|okay|entonces|a ver|oye|y|pues|perfecto|muy bien|"
+          r"so|now|and|well|great|perfect|alright|all right)\W+)*")
 PREGUNTA = re.compile(r"[¿?]|" + INICIO + r"(?:(?:(?:por|para|con|en|de|a) )?(?:qué|cuál(?:es)?|quién(?:es)?)|"
     r"cómo|dónde|cuándo|cuánt[oa]s?|cuéntame|expl[ií]ca(?:me|nos)?|descr[ií]be(?:me|nos)?|"
     r"what|why|how|when|where|which|who|(?:can|could|would) you|tell me|explain|describe)\b", re.I)
@@ -108,9 +109,49 @@ TECNICO = re.compile(r"\b(?:algoritmos?|funci[oó]n(?:es)?|c[oó]digo|programa|c
     r"strings?|complexity|recursi(?:on|ve)|databases?|quer(?:y|ies)|tables?|servers?|threads?|memory|"
     r"systems?|models?|api|sql|python|java|javascript|rust|docker|kubernetes|git|aws|linux)\b", re.I)
 
+# Invitaciones a hablar, comunes en entrevistas. Cuentan al principio de cualquier frase del turno.
+INVITACION = re.compile(INICIO + r"(?:h[aá]bl[ae](?:me|nos)|cu[eé]nt[ae](?:me|nos)|plat[ií](?:ca|que)(?:me|nos)|(?:me |nos )?podr[ií]as|"
+    r"(?:me|nos) gustar[ií]a (?:saber|conocer|escuchar|que (?:me|nos))|(?:quisiera|quiero) (?:saber|conocer)|"
+    r"dame (?:un|otro|alg[uú]n) ejemplo|"
+    r"tell (?:me|us)|give (?:me|us)|(?:please )?walk (?:me|us) through|talk about|"
+    r"let'?s talk about (?:your|you|a time)|i(?:'d| would) (?:like|love) (?:to (?:know|hear)|you to))\b", re.I)
+
+# Frases completas de cortesía o de prueba de sonido. Llevan «?», pero no esperan una respuesta preparada.
+_ES = (r"(?:(?:s[ií] )?(?:me|nos) (?:escuchan?|escuchas|oyen?|oyes|ven?|ves|copian?)|"
+       r"se (?:escucha|oye|ve|alcanza a (?:ver|o[ií]r|escuchar))(?: (?:mi|la) (?:pantalla|voz))?|"
+       r"(?:ya )?(?:pueden|puedes|alcanzan a|alcanzas a) (?:ver|o[ií]r|escuchar)(?:me|nos)?(?: (?:mi|la) (?:pantalla|voz))?|"
+       r"est[aá](?:n|s)? (?:ah[ií]|listos?|lista)|(?:todo|vamos) bien|qu[eé] tal|c[oó]mo (?:est[aá](?:n|s)?|(?:te|les|le) va)|"
+       r"de acuerdo|vale|sale|va|verdad|cierto|correcto|listos?|lista|perd[oó]n|mande|qu[eé]|s[ií]|no|s[ií] o no|"
+       r"(?:me |nos )?(?:puedes|podr[ií]as|pueden|podr[ií]an) (?:por favor )?(?:repetir(?:lo|me)?(?: (?:la pregunta|eso))?|"
+       r"compartir (?:tu |la )?pantalla|hablar m[aá]s (?:fuerte|alto|despacio|lento)|"
+       r"(?:prender|encender|apagar|activar) (?:tu |el |la )?(?:c[aá]mara|micr[oó]fono|micro)|"
+       r"esperar(?:me)?(?: un (?:momento|segundo|minuto))?|dar(?:me)? un (?:momento|segundo|minuto)))"
+       r"(?: (?:bien|todos|todas|ah[ií]|ahora|ya|hoy|por favor))*")
+_EN = (r"(?:(?:can|could|do) you (?:hear|see) (?:me|us|my screen|the screen|that|this)|"
+       r"(?:it|this|that|everything) (?:works?|is working|looks good|sounds good|makes sense)|(?:does (?:that|this|it) )?make sense|"
+       r"is (?:that|this|everything) (?:ok|okay|fine|all right|alright)|how are you(?: doing)?|how'?s it going|"
+       r"are you (?:there|ready|with (?:me|us))|ready|all good|right|okay|ok|yeah|yes|no|sorry|pardon|huh|really|you know|what|"
+       r"(?:can you )?(?:just )?give (?:me|us) (?:a|one|just a) (?:quick )?(?:second|sec|minute|moment)|"
+       r"(?:can|could|would) you (?:please )?(?:share your screen|speak up|repeat(?: (?:that|the question|yourself))?|mute|unmute|"
+       r"turn (?:on|off) your (?:camera|mic|microphone)|give (?:me|us) (?:a|one) (?:second|sec|minute|moment)))"
+       r"(?: (?:ok|okay|fine|well|clearly|now|today|to you|please|all right|alright|right|yeah))*")
+CORTESIA = re.compile(rf"(?:{_ES}|{_EN})", re.I)
+_INICIO_LIMPIO = re.compile(r"(?:(?:bueno|entonces|a ver|oye|hola|y|so|and|well|hi|hello) )+")
+
+def frases(texto):
+    return [f for f in re.findall(r"[^.?!…]+[.?!…]*", texto) if re.search(r"\w", f)]
+
+def es_cortesia(frase):
+    limpia = " ".join(re.findall(r"[\w']+", frase.lower().replace("’", "'")))
+    return bool(CORTESIA.fullmatch(limpia) or CORTESIA.fullmatch(_INICIO_LIMPIO.sub("", limpia, count=1)))
+
 def es_consulta(texto):
-    """Una pregunta, o una petición técnica dicha sin entonación de pregunta."""
-    return bool(PREGUNTA.search(texto) or PETICION.search(texto) and TECNICO.search(texto))
+    """Una pregunta, una invitación a hablar o una petición técnica dicha sin entonación de
+    pregunta. Las frases de cortesía del turno no cuentan."""
+    utiles = [f.strip() for f in frases(texto) if not es_cortesia(f)]
+    resto = " ".join(utiles)
+    return bool(PREGUNTA.search(resto) or any(INVITACION.search(f) for f in utiles) or
+                PETICION.search(resto) and TECNICO.search(resto))
 
 class AudioAuto:
     """Posiciones absolutas en bytes de PCM16 mono, sin depender del reloj de Whisper."""

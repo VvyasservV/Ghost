@@ -14,6 +14,64 @@ for frase in ("Buenos días a todos.", "Ayer cambiamos la base de datos.", "Dime
               "Que tengan buen día.", "Como les decía, ya terminamos.", "The API is ready.", "Gracias.", ""):
     assert not es_consulta(frase), frase
 
+# Frases reales de entrevista y de prueba de sonido. Si una frase real falla, se agrega aquí.
+CONSULTAS = """
+Háblame de tu experiencia.
+Hábleme de un proyecto del que estés orgulloso.
+Buenos días. Háblanos un poco de ti.
+Podrías contarme de un reto que hayas tenido
+¿Me podrías explicar cómo funciona un índice?
+Me gustaría saber por qué dejaste ese proyecto
+Muy bien, cuéntanos de tu último trabajo.
+Platícame de un conflicto con tu equipo.
+Dame un ejemplo de eso.
+Quisiera saber cómo organizas tu tiempo.
+¿Tienes alguna pregunta para nosotros?
+¿Por qué?
+¿Cómo están organizados los índices?
+Walk me through your resume.
+Great. Give me an example of a conflict.
+Talk about a challenge you faced.
+Let's talk about your last project.
+I'd like to know how you handle pressure.
+Tell us about yourself.
+Can you hear the difference between these two designs?
+It works in linear time, right?
+What makes sense here, a stack or a queue?
+¿Me escuchan bien? Perfecto. ¿Qué es una pila?
+Can you hear me? Great. Walk me through your solution.
+"""
+CORTESIAS = """
+¿Me escuchan bien?
+¿Sí me oyen?
+Hola, ¿me escuchas?
+¿Se ve mi pantalla?
+¿Ya pueden ver la pantalla?
+¿Todo bien?
+Hola, ¿cómo estás?
+¿Están ahí?
+¿De acuerdo?
+¿Verdad?
+¿Podrías repetir la pregunta, por favor?
+¿Puedes compartir tu pantalla?
+It works, right?
+Can you hear me okay?
+Can you see my screen now?
+Hi, how are you today?
+Does that make sense?
+Is that okay?
+Give me one second.
+Could you please share your screen?
+¿Me escuchan? ¿Sí? Perfecto.
+Vamos a hablar de la agenda.
+We can talk about it later.
+Ella podría contarles más.
+"""
+for frase in CONSULTAS.strip().splitlines():
+    assert es_consulta(frase), "no dispara: " + frase
+for frase in CORTESIAS.strip().splitlines():
+    assert not es_consulta(frase), "dispara: " + frase
+
 # Dispara una sola vez, a los 1.5 s de la última voz.
 c = Consultas()
 c.agregar("¿Qué es una pila?")
