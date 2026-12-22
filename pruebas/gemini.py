@@ -141,6 +141,16 @@ def validar():
             r=Mock(status=429,read=Mock(return_value=json.dumps({"error":{"details":[detalle]}}).encode()))
             assert esperado in g.aviso_cuota(r)
 
+def dos_lineas():
+    # La línea 1 decide qué opción se marca: ni el número de la opción ni el signo se pueden perder.
+    for dado, visto in [("3) 45\n40 + 5","3) 45\n40 + 5"), ("2. 1,024\n2^10","2. 1,024\n2^10"),
+                        ("- 16.7%\n(5-6)/6","- 16.7%\n(5-6)/6"), ("-16.7%\nbaja","-16.7%\nbaja"),
+                        ("**3) -45**\n- 5 - 40 = -45","3) -45\n- 5 - 40 = -45"), ("1) 2) y 3)\nregla","1) 2) y 3)\nregla"),
+                        # Las viñetas de verdad sí se quitan.
+                        ("* 3) 45\n• 40 + 5","3) 45\n40 + 5"), ("- B) 7\n- Suma los pares","B) 7\nSuma los pares"),
+                        ("1. B) 7\n- (3+4)","B) 7\n(3+4)"), ("\n\nB) 7\n\nregla\nsobra","B) 7\nregla")]:
+        assert g.dos_lineas(dado)==visto, (dado, g.dos_lineas(dado))
+
 def rapido():
     con=Mock()
     png=base64.b64encode(b"\x89PNG\r\n\x1a\n"+b"x"*100).decode()
@@ -252,6 +262,7 @@ async def privacidad():
 
 if __name__=="__main__":
     validar()
+    dos_lineas()
     rapido()
     llavero()
     reserva()

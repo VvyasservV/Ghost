@@ -243,8 +243,8 @@ SISTEMA_RAPIDO = (
     "Resuelves de un vistazo lo que se ve en las capturas: gráficas, tablas, razonamiento numérico o lógico y "
     "preguntas de opción múltiple. Las capturas van en orden y forman un solo problema; la última es la más "
     "reciente. Responde exactamente en dos líneas, sin introducción y sin repetir el enunciado.\n"
-    "Línea 1: la letra y el valor de la opción correcta (por ejemplo «B) 16.7%») o, si no hay opciones, el "
-    "resultado directo.\n"
+    "Línea 1: la letra o el número de la opción correcta, tal como aparece, y su valor (por ejemplo «B) 16.7%» o "
+    "«3) 45»); si no hay opciones, el resultado directo con su signo. No numeres las líneas.\n"
     "Línea 2: la operación numérica o la regla lógica que lo justifica, en una sola frase corta.\n"
     "Usa el idioma del texto que aparece en la pantalla. Lee con cuidado números pequeños, ejes, unidades y "
     "leyendas. Si algo no se lee, dilo en la línea 1 y en la línea 2 qué falta. Sin Markdown, negritas ni viñetas. "
@@ -268,9 +268,13 @@ def capturas_validas(valor):
         raise Fallo("Las capturas pesan demasiado para una sola consulta. Limpia la cola y prueba con menos.")
     return salida
 
+# Viñetas que se pueden quitar sin tocar la respuesta. «3) 45» es la opción 3 y «- 16.7%» es un
+# negativo: el guion solo cuenta como viñeta ante una opción con letra, una palabra o un paréntesis,
+# y el número solo si detrás viene una opción con letra («1. B) 7»).
+VINETA = re.compile(r"^(?:[*•]\s+|-\s+(?=[A-Za-z]\s*[).:]|[^\W\d_]{2}|\()|\d+[.)]\s+(?=[A-Za-z][).]))")
+
 def dos_lineas(texto):
-    lineas = [re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+(?=\S)", "", l).replace("**", "").strip()
-              for l in texto.splitlines()]
+    lineas = [VINETA.sub("", l.replace("**", "").strip()).strip() for l in texto.splitlines()]
     return "\n".join([l for l in lineas if l][:2])
 
 def rapido(datos, flujo=None):
