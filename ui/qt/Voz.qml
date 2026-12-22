@@ -46,7 +46,7 @@ Column {
         if (pendiente || !activa) return
         conGemini(() => {
             if (vista.pendiente) return
-            const n = reusar ? 0 : gemini.enCola + 1
+            const n = reusar ? 0 : Math.min(gemini.enCola + 1, 4)
             const e = gemini.resolver(vista.Screen.name, reusar)
             if (e) { vista.rapidoEstado = "error"; vista.rapidoLinea1 = e; vista.rapidoLinea2 = ""; return }
             vista.rapidoLote = n
@@ -131,7 +131,7 @@ Column {
         for (let i = 0; i < feed.count; ++i) {
             const f = feed.get(i)
             if (f.tipo === "pregunta") q = f.consulta
-            else if (f.tipo === "respuesta" && q && !f.espera && f.ok && f.texto) { pares.push({pregunta: q, respuesta: f.texto}); q = "" }
+            else if (f.tipo === "respuesta" && q && !f.espera && f.ok && f.texto) { pares.push({pregunta: q, respuesta: f.texto, envio: f.envio}); q = "" }
         }
         return pares.slice(-4)
     }
@@ -1130,7 +1130,7 @@ Column {
             }
             Chip {
                 visible: !vista.pendiente
-                text: gemini.enCola ? "Resolver " + (gemini.enCola + 1) : "Resolver"
+                text: gemini.enCola ? "Resolver " + Math.min(gemini.enCola + 1, 4) : "Resolver"
                 Accessible.name: "Capturar la ventana activa y resolver" + (gemini.enCola ? " junto con las anexadas" : "")
                 onClicked: vista.rapidoResolver(false)
             }

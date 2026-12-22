@@ -30,6 +30,32 @@ int main(int argc, char **argv) {
     QSettings().setValue("gemini/aviso", Asistente::AVISO + 1);
     assert(!Asistente::confirmado());
   }
+  {
+    // Rápido y Fix error: la ventana anterior a Ghost solo vale si está en un escritorio visible.
+    const auto cli = [](const char *clase, int ws, int foco, int x) {
+      return QJsonObject{{"class", clase}, {"mapped", true}, {"hidden", false}, {"workspace", QJsonObject{{"id", ws}}},
+                         {"focusHistoryID", foco}, {"at", QJsonArray{x, 40}}, {"size", QJsonArray{1200, 800}}};
+    };
+    const QJsonArray mons{QJsonObject{{"activeWorkspace", QJsonObject{{"id", 3}}}, {"specialWorkspace", QJsonObject{{"id", 0}}}}};
+    const auto ghost = cli("ghost-ui", 3, 0, 0);
+    assert(Asistente::elegirZona(cli("code", 3, 0, 7), {}, mons) == "7,40 1200x800");
+    assert(Asistente::elegirZona(ghost, {ghost, cli("brave", 5, 1, 1), cli("code", 3, 2, 2)}, mons) == "2,40 1200x800");
+    assert(Asistente::elegirZona(ghost, {ghost, cli("brave", 5, 1, 1)}, mons).isEmpty());
+    assert(Asistente::elegirZona({}, {}, {}).isEmpty());
+    // Con «Incluir fuentes» apagado no viajan las respuestas hechas con tus documentos.
+    const QVariantList turnos{QVariantMap{{"pregunta", "a"}, {"respuesta", "con CV"}, {"envio", "Contexto enviado: 1 fuente · 9 caracteres."}},
+                              QVariantMap{{"pregunta", "b"}, {"respuesta", "sin"}, {"envio", "Sin fuentes: «Incluir fuentes» está apagado (0 activas)."}}};
+    assert(Asistente::historialPara(turnos, true).size() == 2);
+    const auto sin = Asistente::historialPara(turnos, false);
+    assert(sin.size() == 1 && sin[0].toObject()["respuesta"] == "sin" && !sin[0].toObject().contains("envio"));
+    // Un temporizador viejo no borra el lote nuevo, aunque se haya limpiado entre medias.
+    LoteRapido lote;
+    const auto a = lote.guardar({QByteArray("A")});
+    lote.olvidar();
+    const auto b = lote.guardar({QByteArray("B")});
+    assert(a != b && !lote.caducar(a) && lote.capturas.size() == 1);
+    assert(lote.caducar(b) && lote.capturas.isEmpty());
+  }
   Contexto ctx;
   assert(ctx.preparar("SQL", -1).isEmpty());
   ctx.privacidad(true);

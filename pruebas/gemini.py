@@ -64,6 +64,16 @@ def validar():
         g.responder({"solicitud":{"pregunta":"Arregla","instrucciones":""},"imagen":True,"monitor":"ventana:eDP-1"})
         assert ejecutar.call_args.args[0]==["/usr/bin/grim","-g","0,40 1200x900","-"], ejecutar.call_args.args[0]
         assert g.recorte_ventana("HDMI-A-1") is None
+        # Sin una ventana verificable, «Fix error» no captura el monitor entero: falla.
+        clientes=json.dumps([{"class":"ghost-ui","mapped":True,"hidden":False,"monitor":0,"workspace":{"id":3},
+                                           "focusHistoryID":0,"at":[10,10],"size":[800,300]}]).encode()
+        ejecutar.reset_mock()
+        try:
+            g.responder({"solicitud":{"pregunta":"Arregla","instrucciones":""},"imagen":True,"monitor":"ventana:eDP-1"})
+            raise AssertionError("capturó sin ventana")
+        except g.Fallo as e:
+            assert "No encontré la ventana" in str(e)
+        assert not any(c.args[0][0]=="/usr/bin/grim" for c in ejecutar.call_args_list)
         ejecutar.side_effect=None
         # Streaming: cada trozo avisa del texto acumulado; la ruta pide alt=sse.
         trozos=[b'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"omitir"}]}}]}\n', b"\n",

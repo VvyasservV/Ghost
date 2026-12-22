@@ -127,13 +127,15 @@ fn zona_activa() -> Option<String> {
     (w >= 40 && h >= 40).then(|| format!("{x},{y} {w}x{h}"))
 }
 
+// Sin una ventana verificable no hay miniatura: el vigía nunca mira la pantalla entera.
+fn args_miniatura(zona: Option<String>) -> Option<Vec<String>> {
+    let z = zona?;
+    Some(["-k", "1s", "2s", "grim", "-s", "0.0625", "-t", "ppm", "-g", &z, "-"].map(String::from).to_vec())
+}
+
 fn miniatura() -> Option<u64> {
-    let mut c = Command::new("timeout");
-    c.args(["-k", "1s", "2s", "grim", "-s", "0.0625", "-t", "ppm"]);
-    if let Some(z) = zona_activa() {
-        c.args(["-g", &z]);
-    }
-    let o = c.arg("-").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let args = args_miniatura(zona_activa())?;
+    let o = Command::new("timeout").args(&args).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     let (g, w, h) = ppm_a_grises(&o.stdout)?;
     dhash(&g, w, h)
 }
@@ -164,6 +166,14 @@ pub fn hilo(activo: Arc<AtomicBool>, tx: Sender<Ev>) {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn sin_ventana_no_hay_miniatura() {
+        assert_eq!(args_miniatura(None), None);
+        let a = args_miniatura(Some("10,40 1200x800".into())).unwrap();
+        assert!(a.windows(2).any(|w| w == ["-g", "10,40 1200x800"]));
+        assert!(!a.iter().any(|x| x == "-o"));
+    }
 
     fn imagen(f: impl Fn(usize, usize) -> u8) -> Vec<u8> {
         (0..64 * 48).map(|i| f(i % 64, i / 64)).collect()

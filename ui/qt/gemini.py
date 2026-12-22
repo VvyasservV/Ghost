@@ -276,7 +276,7 @@ def rapido(datos, flujo=None):
 
 def recorte_ventana(monitor):
     """Geometría «x,y anchoxalto» de la última ventana usada en ese monitor que no sea Ghost.
-    Si Hyprland no responde o no hay ninguna, se captura el monitor entero."""
+    Si Hyprland no responde o no hay ninguna, devuelve None y no se captura nada."""
     def hypr(*args):
         r = subprocess.run(["/usr/bin/hyprctl","-j",*args],stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=2)
@@ -408,6 +408,8 @@ def responder(datos, flujo=None):
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",monitor):
             raise Fallo("No se pudo identificar el monitor.")
         zona = recorte_ventana(monitor) if ventana else None
+        if ventana and not zona:
+            raise Fallo("No encontré la ventana del ejercicio. Haz clic en ella y vuelve a intentarlo.")
         r = subprocess.run(["/usr/bin/grim"]+(["-g",zona] if zona else ["-o",monitor])+["-"],stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=6)
         if r.returncode or not r.stdout.startswith(b"\x89PNG") or len(r.stdout)>13000000:

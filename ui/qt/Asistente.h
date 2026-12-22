@@ -11,6 +11,20 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+// Último lote de Rápido, para «Re-analizar». Cada lote recibe un número que nunca se repite
+// (ni al limpiar), así el temporizador de uno viejo no borra uno nuevo.
+struct LoteRapido {
+    QList<QByteArray> capturas;
+    quint64 id = 0;
+    quint64 guardar(const QList<QByteArray> &c) { capturas = c; return ++id; }
+    bool caducar(quint64 viejo) {
+        if (viejo != id || capturas.isEmpty()) return false;
+        capturas.clear();
+        return true;
+    }
+    void olvidar() { capturas.clear(); }
+};
+
 class Asistente : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool ocupado READ ocupado NOTIFY cambio)
@@ -30,9 +44,8 @@ private:
     quint64 secuencia = 0;
     bool enviandoAudio = false;
     // Modo Rápido (ADR-0005): capturas PNG solo en memoria. «cola» espera a «Resolver»;
-    // «lote» es lo último enviado, para «Re-analizar», y caduca a los 120 s.
-    QList<QByteArray> cola, lote;
-    quint64 idLote = 0;
+    QList<QByteArray> cola;
+    LoteRapido lote;
     bool vigiaPedido = false;
 
     static QByteArray ejecutar(const QString &programa, const QStringList &args, int ms) {
@@ -50,37 +63,61 @@ private:
         if (at.size() < 2 || size.size() < 2 || w < 40 || h < 40) return {};
         return QString("%1,%2 %3x%4").arg(x).arg(y).arg(w).arg(h);
     }
-    // Ventana enfocada según Hyprland. Ghost nunca pide el foco, pero si lo tuviera
-    // se usa la anterior en el historial de foco, nunca la propia ventana de Ghost.
     static QString zonaActiva() {
-        const auto activa = QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "activewindow"}, 1500)).object();
+        return elegirZona(QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "activewindow"}, 1500)).object(),
+                          QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "clients"}, 1500)).array(),
+                          QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "monitors"}, 1500)).array());
+    }
+    // Captura nativa (sin reescalar) por tubería: nunca toca el disco. Sin una ventana verificable
+    // no se captura nada: nunca se cambia en silencio a la pantalla entera.
+    static QByteArray capturar() {
+        const auto zona = zonaActiva();
+        if (zona.isEmpty()) return {};
+        const auto png = ejecutar("/usr/bin/grim", {"-g", zona, "-"}, 5000);
+        return png.startsWith("\x89PNG\r\n\x1a\n") && png.size() <= 13000000 ? png : QByteArray();
+    }
+    void olvidarLote() { lote.olvidar(); }
+public:
+    static constexpr auto SIN_VENTANA = "No encontré la ventana del ejercicio. Haz clic en ella y vuelve a intentarlo.";
+    // Ventana enfocada según Hyprland. Ghost nunca pide el foco, pero si lo tuviera se usa la
+    // anterior en el historial de foco, y solo si está en un escritorio visible: otra, en un
+    // escritorio oculto, daría unas coordenadas que ahora muestran otra cosa.
+    static QString elegirZona(const QJsonObject &activa, const QJsonArray &clientes, const QJsonArray &monitores) {
         if (!activa.isEmpty() && !activa["class"].toString().startsWith("ghost")) return geometria(activa);
+        QSet<int> visibles;
+        for (const auto &m : monitores)
+            for (const auto clave : {"activeWorkspace", "specialWorkspace"}) {
+                const int id = m.toObject()[clave].toObject()["id"].toInt(0);
+                if (id) visibles.insert(id);
+            }
         QJsonObject mejor;
-        for (const auto &c : QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "clients"}, 1500)).array()) {
+        for (const auto &c : clientes) {
             const auto o = c.toObject();
             if (!o["mapped"].toBool() || o["hidden"].toBool() || o["class"].toString().startsWith("ghost")) continue;
+            if (!o["pinned"].toBool() && !visibles.contains(o["workspace"].toObject()["id"].toInt(0))) continue;
             if (mejor.isEmpty() || o["focusHistoryID"].toInt(1 << 30) < mejor["focusHistoryID"].toInt(1 << 30)) mejor = o;
         }
         return mejor.isEmpty() ? QString() : geometria(mejor);
     }
-    // Captura nativa (sin reescalar) por tubería: nunca toca el disco.
-    static QByteArray capturar(const QString &monitor) {
-        const auto zona = zonaActiva();
-        static const QRegularExpression nombre("^[A-Za-z0-9_.-]{1,100}$");
-        if (zona.isEmpty() && !nombre.match(monitor).hasMatch()) return {};
-        const auto png = ejecutar("/usr/bin/grim", zona.isEmpty() ? QStringList{"-o", monitor, "-"} : QStringList{"-g", zona, "-"}, 5000);
-        return png.startsWith("\x89PNG\r\n\x1a\n") && png.size() <= 13000000 ? png : QByteArray();
+    // Con «Incluir fuentes» apagado no viajan turnos cuya respuesta se hizo con tus documentos.
+    static QJsonArray historialPara(const QVariantList &turnos, bool fuentes) {
+        QJsonArray r;
+        for (const auto &t : turnos) {
+            const auto m = t.toMap();
+            if (!fuentes && m["envio"].toString().startsWith("Contexto enviado")) continue;
+            r.append(QJsonObject{{"pregunta", m["pregunta"].toString()}, {"respuesta", m["respuesta"].toString()}});
+        }
+        while (r.size() > 5) r.removeFirst();
+        return r;
     }
-    void olvidarLote() { lote.clear(); idLote = 0; }
-public:
     int enCola() const { return cola.size(); }
-    bool hayLote() const { return !lote.isEmpty(); }
+    bool hayLote() const { return !lote.capturas.isEmpty(); }
     // Devuelve un aviso o una cadena vacía si la captura quedó en la cola.
-    Q_INVOKABLE QString anexar(QString monitor) {
+    Q_INVOKABLE QString anexar(QString) {
         if (!permiso) return "Privacidad en pausa: no se captura la pantalla.";
         if (cola.size() >= 4) return "La cola ya tiene 4 capturas. Resuelve o límpiala.";
-        const auto png = capturar(monitor);
-        if (png.isEmpty()) return "No se pudo capturar la ventana.";
+        const auto png = capturar();
+        if (png.isEmpty()) return SIN_VENTANA;
         cola.append(png);
         emit cambio();
         return {};
@@ -99,19 +136,19 @@ public:
     }
     bool vigiando() const { return vigiaPedido; }
     // reusar: «Re-analizar» reenvía el último lote al modelo más capaz.
-    Q_INVOKABLE QString resolver(QString monitor, bool reusar = false) {
+    Q_INVOKABLE QString resolver(QString, bool reusar = false) {
         if (!permiso) return "Privacidad en pausa: no se captura la pantalla.";
         if (!confirmado()) return "Acepta antes el aviso de Gemini.";
         if (actual) return "Ya hay una consulta en curso.";
         QList<QByteArray> envio;
         if (reusar) {
-            if (lote.isEmpty()) return "No hay un lote reciente que re-analizar.";
-            envio = lote;
+            if (lote.capturas.isEmpty()) return "No hay un lote reciente que re-analizar.";
+            envio = lote.capturas;
         } else {
             if (cola.size() >= 4) envio = cola;
             else {
-                const auto png = capturar(monitor);
-                if (png.isEmpty()) return "No se pudo capturar la ventana.";
+                const auto png = capturar();
+                if (png.isEmpty()) return SIN_VENTANA;
                 envio = cola;
                 envio.append(png);
             }
@@ -119,9 +156,8 @@ public:
         QJsonArray imagenes;
         for (const auto &png : envio) imagenes.append(QString::fromLatin1(png.toBase64()));
         cola.clear();
-        lote = envio;
-        const auto id = ++idLote;
-        QTimer::singleShot(120000, this, [this, id]{ if (id == idLote) { olvidarLote(); emit cambio(); } });
+        const auto id = lote.guardar(envio);
+        QTimer::singleShot(120000, this, [this, id]{ if (lote.caducar(id)) emit cambio(); });
         resumen = QString("Rápido · %1 %2 · sin fuentes.").arg(envio.size()).arg(envio.size() == 1 ? "captura" : "capturas");
         qInfo("ghost-ui: rapido capturas=%d fuerte=%d", int(envio.size()), int(reusar));
         lanzar(QJsonObject{{"modo", "rapido"}, {"imagenes", imagenes}, {"fuerte", reusar}});
@@ -211,7 +247,8 @@ public:
             }
         }
         // Últimos turnos de la sesión, para que Gemini entienda las repreguntas.
-        if (!historial.isEmpty()) datos["historial"]=QJsonArray::fromVariantList(historial.mid(qMax(0, historial.size()-5)));
+        const auto previos = historialPara(historial, fuentes);
+        if (!previos.isEmpty()) datos["historial"]=previos;
         if (automatica && !imagen) {
             datos["automatica"]=true;
             if (!idAudio.isEmpty() && idAudio==idClip && confirmado()) {

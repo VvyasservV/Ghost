@@ -318,7 +318,7 @@ Column {
                     if (chat.nube) {
                         const previos = []
                         for (let i = Math.max(0, mensajes.count - 4); i < mensajes.count; ++i)
-                            if (mensajes.get(i).ia) previos.push({pregunta: mensajes.get(i).pregunta, respuesta: mensajes.get(i).respuesta})
+                            if (mensajes.get(i).ia) previos.push({pregunta: mensajes.get(i).pregunta, respuesta: mensajes.get(i).respuesta, envio: mensajes.get(i).envio})
                         esperando = gemini.consultar(texto, !!ejercicio, chat.fuentesIA, !!imagen, imagen ? chat.Screen.name : "",
                                                      false, "", "", "", "", previos)
                         salida = esperando ? "Consultando a Gemini…" : "Consulta no iniciada. Revisa la privacidad y vuelve a intentar."
