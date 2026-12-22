@@ -1,6 +1,7 @@
 #pragma once
 #include <QCoreApplication>
 #include "Contexto.h"
+#include <QElapsedTimer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QLocale>
@@ -37,6 +38,11 @@ public:
 private:
     Contexto *ctx;
     QProcess *actual = nullptr;
+    // Proceso de reserva: gemini.py --reserva con la clave leída y la conexión TLS abierta,
+    // esperando la consulta. Solo mientras Voz lo pide (Auto encendido) y con permiso.
+    QProcess *reserva = nullptr;
+    QElapsedTimer vidaReserva;
+    bool calentando = false;
     bool permiso = false;
     // Resumen del contexto de la consulta en curso; solo se publica con su respuesta.
     QString resumen;
@@ -196,7 +202,17 @@ public:
         s.sync();
         emit cambio();
     }
-    void privacidad(bool p) {permiso=p; if (!p) {descartarClip(); cancelar(); cola.clear(); olvidarLote(); vigiar(false); emit cambio();}}
+    void privacidad(bool p) {
+        permiso=p;
+        if (!p) {soltarReserva(); descartarClip(); cancelar(); cola.clear(); olvidarLote(); vigiar(false); emit cambio();}
+        else prepararReserva();
+    }
+    // Voz la enciende con Auto: la siguiente consulta llega sin arrancar Python ni abrir TLS.
+    // No se envía nada a Gemini hasta que hay consulta; solo se abre la conexión.
+    Q_INVOKABLE void calentar(bool activo) {
+        calentando=activo;
+        if (activo) prepararReserva(); else soltarReserva();
+    }
     Q_INVOKABLE void cancelar() {
         auto *p=actual;
         actual=nullptr;
@@ -211,6 +227,7 @@ public:
             p->kill();
         }
         emit cambio();
+        prepararReserva();
     }
     // modo «tecnico» pide la respuesta por fases; accion (fix, fases, solucion) trabaja
     // sobre la respuesta técnica anterior, que llega en «anterior».
@@ -261,12 +278,52 @@ public:
         return true;
     }
 private:
-    void lanzar(const QJsonObject &datos) {
-        auto *p=actual=new QProcess(this);
+    static QString adaptador() { return QCoreApplication::applicationDirPath()+"/../../ui/qt/gemini.py"; }
+    QProcess *proceso() {
+        auto *p=new QProcess(this);
         auto env=QProcessEnvironment::systemEnvironment();
         env.remove("LD_LIBRARY_PATH");
         p->setProcessEnvironment(env);
         p->setStandardErrorFile(QProcess::nullDevice());
+        return p;
+    }
+    void prepararReserva() {
+        if (!calentando || !permiso || reserva || actual) return;
+        auto *p=reserva=proceso();
+        vidaReserva.start();
+        connect(p,&QProcess::finished,this,[this,p]{
+            if (p!=reserva) return;
+            // gemini.py sale a los 45 s sin consulta: se prepara otra. Si murió enseguida
+            // (sin red, sin clave), no se insiste; la próxima consulta irá por la vía normal.
+            const bool breve=vidaReserva.elapsed()<3000;
+            reserva=nullptr;
+            p->deleteLater();
+            if (!breve) QTimer::singleShot(0,this,[this]{prepararReserva();});
+        });
+        connect(p,&QProcess::errorOccurred,this,[this,p](auto e){
+            if (p==reserva && e==QProcess::FailedToStart) {reserva=nullptr; p->deleteLater();}
+        });
+        p->start("/usr/bin/python3",{"-I","-B",adaptador(),"--reserva"});
+    }
+    void soltarReserva() {
+        auto *p=reserva;
+        reserva=nullptr;
+        if (!p) return;
+        p->disconnect(this);
+        connect(p,&QProcess::finished,p,&QObject::deleteLater);
+        if (p->state()==QProcess::NotRunning) p->deleteLater(); else p->kill();
+    }
+    void lanzar(const QJsonObject &datos) {
+        // La reserva sirve si sigue viva y su conexión es reciente (gemini.py la renueva a los 40 s).
+        QProcess *p=nullptr;
+        if (reserva && reserva->state()==QProcess::Running && vidaReserva.elapsed()<40000) {
+            p=reserva;
+            reserva=nullptr;
+            p->disconnect(this);
+        } else soltarReserva();
+        const bool nuevo=!p;
+        if (nuevo) p=proceso();
+        actual=p;
         // gemini.py escribe una línea {"parcial": texto} por trozo y, al final, la respuesta.
         auto leer=[this,p]{
             while (p->canReadLine()) {
@@ -301,7 +358,7 @@ private:
         QTimer::singleShot(60000,p,[this,p]{
             if(p==actual) {cancelar();emit respuesta("Gemini tardó demasiado. Vuelve a intentarlo.", "Sin respuesta; no se confirma ningún envío de contexto.", false);}
         });
-        p->start("/usr/bin/python3",{"-I","-B",QCoreApplication::applicationDirPath()+"/../../ui/qt/gemini.py"});
+        if (nuevo) p->start("/usr/bin/python3",{"-I","-B",adaptador()});
         p->write(QJsonDocument(datos).toJson(QJsonDocument::Compact));
         p->closeWriteChannel();
         emit cambio();

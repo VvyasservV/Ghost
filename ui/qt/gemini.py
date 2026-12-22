@@ -5,6 +5,7 @@ import io
 import json
 import re
 import resource
+import select
 import socket
 import ssl
 import struct
@@ -22,6 +23,16 @@ MODELOS_FUERTES = ("gemini-pro-latest", "gemini-3.5-flash", "gemini-flash-latest
 PENSAR_RESPALDO = 8192
 HOST = "generativelanguage.googleapis.com"
 SIN_CLAVE = "Falta la clave de Gemini. Configura el llavero de Ghost o desbloquéalo."
+# Proceso de reserva (--reserva): llega con la clave leída y la conexión TLS abierta, y espera
+# la consulta. Así la primera palabra no carga con el arranque de Python, el llavero ni el TLS.
+RESERVA_ESPERA = 45   # s sin consulta: la reserva se cierra y Ghost prepara otra
+CLAVE = None
+CONEXION = None       # (conexión ya abierta, instante en que se abrió)
+# Sin pensamiento, Gemini empieza a responder en 0,5-2 s (1,3 s con audio). Si no ha llegado nada
+# en este plazo, el primer intento se da por colgado y se repite al momento; el segundo espera el
+# plazo largo. En las mediciones, cerca de 1 de cada 20 solicitudes se colgaba.
+PRIMER_BYTE = 4
+PRIMER_BYTE_AUDIO = 5
 class Fallo(Exception):
     pass
 
@@ -33,6 +44,8 @@ class Temporal(Fallo):
 
 def clave():
     # Solo Secret Service (IA3 del ADR-0008). Las variables de entorno se ignoran.
+    if CLAVE:
+        return CLAVE
     try:
         r = subprocess.run(["/usr/bin/secret-tool","lookup","servicio","ghost","proveedor","gemini"],
                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8)
@@ -57,18 +70,20 @@ def aviso_cuota(r):
         pass
     return "Cuota de Gemini agotada o límite temporal. Revisa AI Studio."
 
-def generar(key, sistema, partes, audio=False, flujo=None, **opciones):
+def generar(key, sistema, partes, audio=False, flujo=None, primer=None, **opciones):
     for intento in range(2):
         try:
             if flujo and intento:
                 flujo("")  # el reintento empieza de cero en la vista
-            return solicitar(key,sistema,partes,audio,flujo=flujo,**opciones)
+            # El plazo corto al primer byte solo vale para el primer intento.
+            return solicitar(key,sistema,partes,audio,flujo=flujo,primer=None if intento else primer,**opciones)
         except (ssl.SSLError, socket.gaierror):
             raise
         except (Temporal, TimeoutError, ConnectionError, http.client.IncompleteRead) as fallo:
             if intento:
                 raise
-            time.sleep(.6)
+            if not isinstance(fallo, TimeoutError):
+                time.sleep(.6)  # un 503 o un corte piden un respiro; un cuelgue, no
 
 def leer_flujo(r, flujo):
     """Lee la respuesta SSE de streamGenerateContent y avisa del texto acumulado."""
@@ -92,7 +107,19 @@ def leer_flujo(r, flujo):
             flujo("".join(texto))
     return {"candidates":[{"finishReason":fin,"content":{"parts":[{"text":"".join(texto)}]}}]}
 
-def solicitar(key, sistema, partes, audio, *, hibrida=False, flujo=None, modelo=MODELO, config=None, espera=None):
+def conexion(espera):
+    """La conexión de la reserva si sigue fresca; si no, una nueva."""
+    global CONEXION
+    lista, CONEXION = CONEXION, None
+    if lista and time.monotonic() - lista[1] < RESERVA_ESPERA - 5:
+        lista[0].sock.settimeout(espera)
+        return lista[0], True
+    if lista:
+        lista[0].close()
+    return http.client.HTTPSConnection(HOST,timeout=espera), False
+
+def solicitar(key, sistema, partes, audio, *, hibrida=False, flujo=None, modelo=MODELO, config=None, espera=None,
+              primer=None):
     config = config or {"temperature":0.1 if audio else 0.35,"maxOutputTokens":768 if audio else 4096}
     if audio:
         config.update(responseMimeType="application/json",responseSchema={
@@ -100,13 +127,26 @@ def solicitar(key, sistema, partes, audio, *, hibrida=False, flujo=None, modelo=
             "texto":{"type":"STRING"}},"required":["idioma","texto"]})
     cuerpo = {"systemInstruction":{"parts":[{"text":sistema}]},
               "contents":[{"role":"user","parts":partes}],"generationConfig":config}
-    c = http.client.HTTPSConnection(HOST,timeout=espera or (8 if audio else (12 if hibrida else 20)))
+    espera = espera or (8 if audio else (12 if hibrida else 20))
+    c, reusada = conexion(min(primer or espera, espera))
     try:
         flujo = None if audio else flujo
         ruta = ":streamGenerateContent?alt=sse" if flujo else ":generateContent"
-        c.request("POST","/v1beta/models/"+modelo+ruta,json.dumps(cuerpo).encode(),
-                  {"Content-Type":"application/json","x-goog-api-key":key})
-        r = c.getresponse()
+        envio = (json.dumps(cuerpo).encode(), {"Content-Type":"application/json","x-goog-api-key":key})
+        try:
+            c.request("POST","/v1beta/models/"+modelo+ruta,*envio)
+            r = c.getresponse()
+        except (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError):
+            if not reusada:
+                raise
+            # El servidor cerró la conexión de la reserva antes de leer la consulta: se repite
+            # al momento por una nueva, sin gastar uno de los dos intentos.
+            c.close()
+            c = http.client.HTTPSConnection(HOST,timeout=min(primer or espera, espera))
+            c.request("POST","/v1beta/models/"+modelo+ruta,*envio)
+            r = c.getresponse()
+        if getattr(c, "sock", None):
+            c.sock.settimeout(espera)  # ya responde: el cuerpo lleva el plazo normal
         if r.status in (500,502,503,504):
             raise Temporal(f"Gemini no está disponible temporalmente (HTTP {r.status}). Inténtalo más tarde.")
         if r.status == 429:
@@ -392,7 +432,8 @@ def responder(datos, flujo=None):
             # Una sola subida de voz. Si falla, queda tiempo para la ruta de texto.
             # AUDIO_INSUFICIENTE no debe asomar en la vista mientras llega.
             vigia = (lambda t: None if "AUDIO_INSUFICIENTE".startswith(t.strip()) else flujo(t)) if flujo else None
-            respuesta = solicitar(key, instrucciones, mixtas, False, hibrida=True, flujo=vigia)
+            respuesta = solicitar(key, instrucciones, mixtas, False, hibrida=True, flujo=vigia,
+                                  primer=PRIMER_BYTE_AUDIO)
             if respuesta.strip() != "AUDIO_INSUFICIENTE":
                 return {"texto":respuesta, "via":"audio"}
         except (AdjuntoRechazado, Temporal, TimeoutError, ConnectionError, http.client.IncompleteRead):
@@ -415,15 +456,32 @@ def responder(datos, flujo=None):
         if r.returncode or not r.stdout.startswith(b"\x89PNG") or len(r.stdout)>13000000:
             raise Fallo("No se pudo leer la pantalla. Usa el texto del ejercicio.")
         partes.append(adjunto("image/png",r.stdout))
-    resultado = {"texto":generar(key,sistema,partes,flujo=flujo)}
+    # Una captura grande tarda en subir: el plazo corto al primer byte es solo para texto.
+    resultado = {"texto":generar(key,sistema,partes,flujo=flujo,primer=None if datos.get("imagen") else PRIMER_BYTE)}
     if auto:
         resultado["via"] = "texto"
     return resultado
 
+def reservar():
+    """Lee la clave y abre la conexión antes de que llegue la consulta. Si no llega a tiempo, sale."""
+    global CLAVE, CONEXION
+    try:
+        CLAVE = clave()
+        c = http.client.HTTPSConnection(HOST,timeout=10)
+        c.connect()
+        CONEXION = (c, time.monotonic())
+    except (Fallo, OSError, ssl.SSLError):
+        pass  # la consulta lo intentará de nuevo y dará el error con su mensaje
+    if not select.select([sys.stdin], [], [], RESERVA_ESPERA)[0]:
+        sys.exit(0)
+
 def main():
     resource.setrlimit(resource.RLIMIT_CORE,(0,0))
     try:
-        if sys.argv[1:]==["--audio"]:
+        if sys.argv[1:]==["--reserva"]:
+            reservar()
+            salida=responder(json.loads(sys.stdin.buffer.read(80_000_000)), parcial)
+        elif sys.argv[1:]==["--audio"]:
             salida=transcribir(sys.stdin.buffer.read(480001))
         elif sys.argv[1:]==["--clave"]:
             clave()

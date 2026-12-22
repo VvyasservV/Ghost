@@ -197,6 +197,48 @@ def llavero():
         except g.Fallo as e:
             assert str(e)==g.SIN_CLAVE
 
+def reserva():
+    # Plazo al primer byte: solo el primer intento lo lleva; el reintento espera el plazo largo.
+    with patch.object(g,"solicitar",side_effect=[TimeoutError(),"bien"]) as pedir, patch.object(g.time,"sleep") as dormir:
+        assert g.generar("k","s",[],primer=6)=="bien"
+        assert [c.kwargs["primer"] for c in pedir.call_args_list]==[6,None]
+        dormir.assert_not_called()  # tras un cuelgue se reintenta al momento
+    with patch.object(g,"solicitar",side_effect=[g.Temporal("503"),"bien"]), patch.object(g.time,"sleep") as dormir:
+        assert g.generar("k","s",[])=="bien" and dormir.called
+    with patch.object(g,"solicitar",return_value="bien") as pedir, patch.object(g,"clave",return_value="k"):
+        g.responder({"solicitud":{"pregunta":"¿Qué es REST?","instrucciones":""}})
+        assert pedir.call_args.kwargs["primer"]==g.PRIMER_BYTE
+    # La reserva entrega su conexión abierta a la primera consulta.
+    lista,nueva=Mock(),Mock()
+    lista.getresponse.return_value=respuesta("Desde la reserva")
+    nueva.getresponse.return_value=respuesta("Por conexión nueva")
+    datos={"solicitud":{"pregunta":"¿Qué es REST?","instrucciones":""}}
+    with patch.object(g.http.client,"HTTPSConnection",return_value=nueva) as https, patch.object(g,"clave",return_value="k"):
+        g.CONEXION=(lista,g.time.monotonic())
+        assert g.responder(dict(datos))["texto"]=="Desde la reserva" and not https.called and g.CONEXION is None
+        # Si el servidor ya la cerró, se repite al momento por otra, sin gastar un intento ni esperar.
+        lista.getresponse.side_effect=g.http.client.RemoteDisconnected()
+        g.CONEXION=(lista,g.time.monotonic())
+        with patch.object(g.time,"sleep") as dormir:
+            assert g.responder(dict(datos))["texto"]=="Por conexión nueva"
+            dormir.assert_not_called()
+        assert https.call_count==1 and lista.close.called
+        # Una conexión vieja no se usa.
+        vieja=Mock()
+        g.CONEXION=(vieja,g.time.monotonic()-g.RESERVA_ESPERA)
+        assert g.responder(dict(datos))["texto"]=="Por conexión nueva"
+        assert vieja.close.called and not vieja.request.called
+    # Sin consulta a tiempo, la reserva sale sin escribir nada ni llamar a Gemini.
+    abierta=Mock()
+    with patch.object(g,"clave",return_value="k"), patch.object(g.http.client,"HTTPSConnection",return_value=abierta), \
+         patch.object(g.select,"select",return_value=([],[],[])):
+        try:
+            g.reservar()
+            raise AssertionError("La reserva debía salir")
+        except SystemExit as e:
+            assert e.code==0 and abierta.connect.called and not abierta.request.called
+    g.CLAVE=g.CONEXION=None
+
 async def privacidad():
     sesion=v.Sesion()
     sesion.permiso=AsyncMock(side_effect=v.Fin("pausa"))
@@ -212,5 +254,6 @@ if __name__=="__main__":
     validar()
     rapido()
     llavero()
+    reserva()
     asyncio.run(privacidad())
-    print("Texto, imagen, recorte de ventana, Rápido, streaming, historial, Técnico, WAV, cuota, llavero y pausa OK")
+    print("Texto, imagen, recorte de ventana, Rápido, streaming, historial, Técnico, WAV, cuota, llavero, reserva y pausa OK")

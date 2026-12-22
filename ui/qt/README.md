@@ -74,6 +74,19 @@ El anillo y el WAV están en memoria. El panel guarda como máximo un clip pendi
 
 Prueba sin red con `python3 -B pruebas/prueba_auto_audio.py`.
 
+### Latencia hasta la primera palabra
+
+Con Auto encendido y la sesión en marcha, Ghost deja preparado un `gemini.py --reserva` con la clave leída y la conexión TLS abierta. No envía nada hasta que hay consulta. Si en 45 s no la recibe, se cierra y se prepara otra. Así la respuesta no espera a que arranque Python, se lea el llavero ni se abra el TLS. Sin Auto, cada consulta arranca su propio proceso.
+
+Sin imagen, el primer intento espera como mucho 4 s (5 s con audio) a que Gemini empiece a responder. Si no llega nada, se repite al momento, y el segundo intento espera el plazo largo. En las mediciones se colgaba cerca de una solicitud de cada veinte.
+
+Para medir con Gemini real, con preguntas públicas y sin fuentes, historial ni audio del usuario:
+
+- `pruebas/latencia.sh`: abre una ventana de medición unos dos minutos y mide hasta el primer fotograma con texto, en frío y con la reserva.
+- `python3 -I -B pruebas/medir_gemini.py`: tiempo de cada etapa (llavero, conexión, cabeceras, primer texto). Con `--adaptador CARPETA_DRAL` compara la ruta de texto con la de audio usando clips de DRAL, y con `--contexto` mide el peso de 16 000 caracteres de fuentes.
+
+El plan gratuito limita las solicitudes por minuto, así que las dos herramientas esperan 7 s entre consultas.
+
 ### Modo Rápido
 
 En la barra de Voz, el selector `Q&A | Técnico | Rápido` encoge Ghost a una franja de unos 380 × 130 px para gráficas, tablas, cálculos y preguntas de opción múltiple. La primera línea da la opción o el resultado exacto; la segunda, la cuenta o la regla que lo comprueba.

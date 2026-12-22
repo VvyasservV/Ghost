@@ -179,8 +179,13 @@ Column {
             vista.preguntar(turno,true,id)
         }
     }
+    // Con Auto en marcha, Gemini tiene un proceso preparado (clave leída y conexión abierta):
+    // la primera palabra llega unos 250 ms antes. No envía nada hasta que hay consulta.
+    readonly property bool calentar: automatico && activa
+    onCalentarChanged: gemini.calentar(calentar)
     Component.onDestruction: {
         cancelar()
+        gemini.calentar(false)
         gemini.vigiar(false)
         gemini.limpiarRapido()
         if (vista.panel && vista.panel.voz && vista.usarAudio) vista.panel.voz.audioAuto(false)

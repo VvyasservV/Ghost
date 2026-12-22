@@ -35,6 +35,8 @@ public:
   Q_INVOKABLE void cancelar() {}
   Q_INVOKABLE void descartarClip() {}
   Q_INVOKABLE void vigiar(bool a) { vigias.append(a); }
+  QList<bool> calientes;
+  Q_INVOKABLE void calentar(bool a) { calientes.append(a); }
   Q_INVOKABLE QString anexar(QString) {
     if (cola >= 4) return "La cola ya tiene 4 capturas. Resuelve o límpiala.";
     ++cola;
@@ -177,6 +179,7 @@ int main(int argc, char **argv) {
   vista->setProperty("fuentes", true);
   esperar();
   verificar(panel->property("hud").toBool(), "al escuchar, el panel pasa a la franja HUD");
+  verificar(!gemini.calientes.isEmpty() && gemini.calientes.last(), "con Auto y la sesión en marcha, Gemini prepara su reserva");
 
   std::cout << "Q&A\n";
   evento({{"tipo", "turno"}, {"canal", "sistema"}, {"idioma", "en"}, {"texto", "Why did you choose that major?"}});
@@ -269,6 +272,7 @@ int main(int argc, char **argv) {
   vista->setProperty("fase", "lista");
   esperar();
   verificar(!panel->property("hud").toBool() && !gemini.vigias.last(), "al detener, el panel sale del HUD y el vigía se apaga");
+  verificar(!gemini.calientes.last(), "al detener, la reserva de Gemini se suelta");
 
   verificar(errores.isEmpty(), "sin errores de QML");
   for (const auto &e : errores) std::cout << "        " << e.toStdString() << "\n";
