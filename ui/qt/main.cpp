@@ -3,6 +3,7 @@
 #include "Contexto.h"
 #include "Lectura.h"
 #include "Asistente.h"
+#include "Formato.h"
 #include <QQmlContext>
 #include <atomic>
 #include <csignal>
@@ -257,6 +258,8 @@ int main(int argc, char **argv) {
     Voz voz;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("gemini",&ia);
+    Formato formato;
+    engine.rootContext()->setContextProperty("formato",&formato);
     Util util;
     // Al terminar (también por SIGTERM de ghostd), devuelve el cursor de los bordes.
     std::signal(SIGTERM, [](int) { terminar = true; });

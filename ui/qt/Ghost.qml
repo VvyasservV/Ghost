@@ -28,7 +28,7 @@ Window {
     }
     signal solicitud(string orden)
     visible: false
-    width: 360
+    width: panel.anchoDeseado
     height: panel.implicitHeight
     color: "transparent"
     flags: Qt.FramelessWindowHint
@@ -53,6 +53,7 @@ Window {
                 claro: panel.claro
                 estado: ventana.estado
                 reducirMovimiento: ventana.reducirMovimiento
+                altoMaximo: panel.altoMaximo
                 onSolicitar: orden => ventana.solicitud(orden)
                 onCerrar: panel.chat = false
             }

@@ -25,6 +25,8 @@ Column {
     onActivaChanged: if (!activa) { desconectar(); limpiarLectura(); gestion=false; borrador=""; anchoTexto=0 }
     required property var estado
     required property bool reducirMovimiento
+    // Alto máximo de la ventana; el hilo desplaza por dentro a partir de ahí.
+    property real altoMaximo: 700
     signal solicitar(string orden)
     signal cerrar()
     readonly property bool activa: !!estado && estado.privacidad === "activa"
@@ -161,7 +163,7 @@ Column {
     Texto {
         width: parent.width
         visible: chat.nube && !chat.gestion
-        text: "Google recibirá la pregunta y tu plantilla" + (chat.fuentesIA ? " con extractos de fuentes activas." : ".") + " Puede consumir crédito."
+        text: "Google recibirá la pregunta y tu plantilla" + (chat.fuentesIA ? " con el texto de tus fuentes activas." : ".") + " Puede consumir crédito."
         font.pixelSize: 12
     }
     Accion {
@@ -286,21 +288,22 @@ Column {
                 id: hilo
                 spacing: 12
                 property bool esperando: false
-                function terminarIA(texto) {
+                function terminarIA(texto, envio, ok) {
                     if (!esperando || !mensajes.count) return
                     esperando=false
-                    mensajes.setProperty(mensajes.count-1,"respuesta",texto)
-                    Qt.callLater(function(){if (lista) lista.positionViewAtIndex(mensajes.count-1,ListView.Beginning)})
+                    mensajes.set(mensajes.count-1, {respuesta: texto, envio: envio || "", ok: ok !== false, ia: ok !== false})
+                    lista.seguir(mensajes.count-1)
                 }
                 function cancelarIA() {
                     if (esperando) {
                         gemini.cancelar()
-                        terminarIA("Consulta cancelada.")
+                        terminarIA("Consulta cancelada.", "No se confirma ningún envío de contexto.", false)
                     }
                 }
                 Connections {
                     target: gemini
-                    function onRespuesta(texto) { if (chat.visible && chat.activa) hilo.terminarIA(texto) }
+                    function onRespuesta(texto, envio, ok) { if (chat.visible && chat.activa) hilo.terminarIA(texto, envio, ok) }
+                    function onFuentesCaducadas() { chat.fuentesIA = false }
                 }
                 function enviar(pregunta, sugerencia, ejercicio, imagen) {
                     const texto = ejercicio ? pregunta : pregunta.trim()
@@ -314,9 +317,10 @@ Column {
                         salida = ejercicio ? "Ejercicio local. Activa Gemini para resolverlo." : Local.respuesta(texto, chat.estado, peticion.referencias, chat.contexto.activas)
                     }
                     if (mensajes.count >= 12) mensajes.remove(0)
-                    mensajes.append({ pregunta: texto, respuesta: salida, categoria: peticion.categoria, instrucciones: peticion.instrucciones })
+                    mensajes.append({ pregunta: texto, respuesta: salida, categoria: peticion.categoria, instrucciones: peticion.instrucciones,
+                                      envio: "", ok: true, ia: false })
                     if (!sugerencia) editor.text = ""
-                    Qt.callLater(function() { if (lista) lista.positionViewAtEnd() })
+                    lista.seguir(mensajes.count-1)
                 }
                 ListModel { id: mensajes }
                 Connections {
@@ -345,11 +349,25 @@ Column {
                         }
                     }
                 }
+                Item {
+                    visible: lista.count > 0
+                    width: parent.width
+                    height: lista.height
                 ListView {
                     id: lista
-                    visible: count > 0
                     width: parent.width
-                    height: Math.min(Math.max(contentHeight, 40), 242)
+                    height: Math.min(Math.max(contentHeight, 40), Math.max(220, chat.altoMaximo - 390))
+                    property bool nuevas: false
+                    readonly property bool alFinal: atYEnd || contentHeight <= height + 4
+                    onAtYEndChanged: if (atYEnd) nuevas = false
+                    // Solo sigue la conversación si ya estabas al final; si subiste a leer, avisa.
+                    function seguir(i) {
+                        const estaba = alFinal || count <= 1
+                        Qt.callLater(function() {
+                            if (estaba) { lista.forceLayout(); lista.positionViewAtIndex(i, ListView.Beginning); lista.nuevas = false }
+                            else lista.nuevas = true
+                        })
+                    }
                     clip: true
                     spacing: 18
                     model: mensajes
@@ -360,6 +378,9 @@ Column {
                         required property string respuesta
                         required property string categoria
                         required property string instrucciones
+                        required property string envio
+                        required property bool ok
+                        required property bool ia
                         property bool verRegla: false
                         id: intercambio
                         width: lista.width - 8
@@ -391,13 +412,53 @@ Column {
                             width: parent.width
                         }
                         Texto {
+                            visible: !intercambio.ia
                             text: respuesta
                             width: parent.width
                             color: chat.tinta
                             lineHeight: 1.23
                             font.pixelSize: 14
                         }
+                        Loader {
+                            width: parent.width
+                            active: intercambio.ia
+                            visible: active
+                            sourceComponent: Respuesta {
+                                texto: intercambio.respuesta
+                                claro: chat.claro
+                                reducirMovimiento: chat.reducirMovimiento
+                                tamano: 14
+                            }
+                        }
+                        Texto {
+                            visible: intercambio.envio.length > 0
+                            width: parent.width
+                            text: intercambio.envio
+                            font.pixelSize: 11
+                            opacity: 0.75
+                            color: intercambio.ok ? chat.suave : chat.avisoColor
+                        }
                     }
+                }
+                Button {
+                    id: avisoNuevas
+                    visible: lista.nuevas
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: lista.bottom; anchors.bottomMargin: 8
+                    implicitHeight: 30
+                    leftPadding: 14; rightPadding: 14
+                    scale: down ? 0.97 : 1
+                    Behavior on scale { enabled: !chat.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
+                    background: Rectangle { radius: 15; color: chat.acento; border.color: avisoNuevas.visualFocus ? chat.tinta : "transparent" }
+                    contentItem: Text {
+                        text: "Nueva respuesta ↓"
+                        textFormat: Text.PlainText
+                        color: chat.claro ? "#f4f4f1" : "#141414"
+                        font.pixelSize: 12; font.weight: Font.DemiBold
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: { lista.positionViewAtEnd(); lista.nuevas = false }
+                }
                 }
                 Rectangle {
                     width: parent.width

@@ -18,24 +18,42 @@ Column {
         if (gemini.confirmado) accion()
         else { alAceptar=accion; avisoIA=true }
     }
-    property string respuestaIA: ""
-    property string preguntaIA: ""
     property string siguiente: ""
+    property bool verTranscripcion: false
+    function hora() { return Qt.formatTime(new Date(), "HH:mm") }
+    // Feed de lectura: preguntas, intervenciones propias y respuestas, en orden.
+    function agregar(datos) {
+        if (feed.count >= 40) feed.remove(0, 2)
+        datos.visto = vista.panel ? vista.panel.reducirMovimiento : true
+        feed.append(datos)
+        flujo.seguir(feed.count - 1)
+    }
     function preguntar(frase, auto = false) {
         if (!activa || !visible || !frase.trim() || pendiente) return
         pendiente = gemini.consultar(frase,false,fuentes,false,"",auto)
         if (pendiente) {
-            preguntaIA=frase
-            respuestaIA="Consultando a Gemini…"
+            agregar({tipo: "pregunta", texto: frase, hora: hora(), envio: "", ok: true, espera: false})
+            agregar({tipo: "respuesta", texto: "", hora: "", envio: "", ok: true, espera: true})
         } else aviso="No se pudo iniciar la consulta."
+    }
+    function cerrarEspera(texto, envio, ok) {
+        for (let i = feed.count - 1; i >= 0; --i) {
+            const f = feed.get(i)
+            if (f.tipo === "respuesta" && f.espera) {
+                feed.set(i, {texto: texto, envio: envio, ok: ok, espera: false})
+                flujo.seguir(i - 1)
+                return
+            }
+        }
     }
     function cancelar() {
         esperaAuto.stop()
         siguiente=""
-        if (pendiente) gemini.cancelar()
+        if (pendiente) {
+            gemini.cancelar()
+            cerrarEspera("Consulta cancelada.", "No se confirma ningún envío de contexto.", false)
+        }
         pendiente=false
-        respuestaIA=""
-        preguntaIA=""
     }
     Timer {
         id: esperaAuto
@@ -50,13 +68,14 @@ Column {
     Component.onDestruction: cancelar()
     Connections {
         target: gemini
-        function onRespuesta(texto) {
+        function onRespuesta(texto, envio, ok) {
             if (!vista.visible || !vista.activa || !vista.pendiente) return
             vista.pendiente=false
-            vista.respuestaIA=texto
-            respuestaScroll.contentY=0
+            vista.cerrarEspera(texto, envio, ok)
             if (vista.siguiente && vista.automatico) esperaAuto.restart()
         }
+        // Hay una fuente activa nueva: el permiso de incluir fuentes se vuelve a pedir.
+        function onFuentesCaducadas() { vista.fuentes = false }
     }
     readonly property bool activa: fase === "cargando" || fase === "escuchando"
     readonly property color tinta: panel ? panel.tinta : "white"
@@ -73,6 +92,8 @@ Column {
         fase = "lista"
         panel.voz.detener()
         turnos.clear()
+        feed.clear()
+        verTranscripcion = false
         aviso = ""
     }
     Connections {
@@ -85,6 +106,7 @@ Column {
                 if (turnos.count >= 30) turnos.remove(0)
                 turnos.append({origen: datos.canal, idioma: datos.idioma, frase: datos.texto})
                 if (seguir) { lista.forceLayout(); lista.positionViewAtEnd() }
+                if (datos.canal === "micro") vista.agregar({tipo: "propio", texto: datos.texto, hora: vista.hora(), envio: "", ok: true, espera: false})
             }
             // vivo.py ya comprobó la pregunta y la pausa de 1.5 s.
             if (datos.tipo === "consulta" && vista.automatico) {
@@ -194,7 +216,7 @@ Column {
     Texto {
         width: parent.width; font.pixelSize: 12
         text: (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini preguntas detectadas en Sistema" : "Responder envía a Gemini el turno elegido") +
-              " y tu plantilla" + (vista.fuentes ? ", con extractos de fuentes activas." : ".") + " Puede consumir crédito."
+              " y tu plantilla" + (vista.fuentes ? ", con el texto de tus fuentes activas." : ".") + " Puede consumir crédito."
     }
     Loader {
         width: parent.width
@@ -208,56 +230,217 @@ Column {
         }
     }
     ListModel { id: turnos }
+    ListModel { id: feed }
+    // Transcripción en una línea; al tocarla se despliegan los últimos turnos.
+    Rectangle {
+        visible: vista.activa
+        width: parent.width
+        height: linea.height + 14
+        radius: 10
+        color: vista.panel ? vista.panel.capa(vista.verTranscripcion ? 0.12 : 0.07) : "transparent"
+        Row {
+            id: linea
+            x: 11; y: 7
+            width: parent.width - 22
+            spacing: 8
+            Texto {
+                anchors.verticalCenter: parent.verticalCenter
+                font.pixelSize: 11; font.weight: Font.DemiBold
+                text: !turnos.count ? "" : (turnos.get(turnos.count-1).origen === "micro" ? "TÚ" : "SISTEMA")
+                visible: turnos.count > 0
+                color: vista.panel ? vista.panel.suave : vista.tinta
+            }
+            Texto {
+                width: parent.width - 120
+                anchors.verticalCenter: parent.verticalCenter
+                wrapMode: Text.NoWrap
+                elide: Text.ElideLeft
+                text: turnos.count ? turnos.get(turnos.count-1).frase
+                    : vista.fase==="cargando" ? "Cargando el modelo local…" : "Esperando voz…"
+                opacity: turnos.count ? 1 : 0.7
+            }
+        }
+        Texto {
+            anchors.right: parent.right; anchors.rightMargin: 11
+            anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: 12
+            visible: turnos.count > 0
+            text: vista.verTranscripcion ? "Ocultar" : "Ver " + turnos.count
+        }
+        MouseArea {
+            anchors.fill: parent
+            enabled: turnos.count > 0
+            onClicked: vista.verTranscripcion = !vista.verTranscripcion
+        }
+        Accessible.role: Accessible.Button
+        Accessible.name: vista.verTranscripcion ? "Ocultar transcripción" : "Ver transcripción"
+    }
     ListView {
         id: lista
-        visible: vista.activa
-        width: parent.width; height: vista.respuestaIA.length ? 126 : 180; spacing: 7; clip: true
+        visible: vista.activa && vista.verTranscripcion
+        width: parent.width; height: Math.min(contentHeight, 200); spacing: 6; clip: true
         model: turnos
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
-        Texto {
-            anchors.centerIn: parent; visible: !turnos.count
-            text: vista.fase==="cargando" ? "Cargando el modelo local…" : "Esperando voz…"
-        }
-        delegate: Rectangle {
-            width: lista.width-8; height: contenido.height+16; radius: 10
-            color: vista.velo
+        delegate: Item {
+            required property string origen
+            required property string idioma
+            required property string frase
+            width: lista.width - 8
+            height: Math.max(fila.height, responder.height) + 8
             Column {
-                id: contenido
-                x: 11; y: 8; width: parent.width-22; spacing: 4
+                id: fila
+                width: parent.width - responder.width - 8
+                spacing: 2
                 Texto {
                     font.pixelSize: 11; font.weight: Font.DemiBold
-                    color: origen==="micro" ? vista.menta : vista.tinta
-                    text: (origen==="micro" ? "MICRÓFONO" : "SISTEMA") + "  ·  " + idioma.toUpperCase() + (["es","en"].includes(idioma) ? "" : "  ·  Revisar idioma")
+                    color: origen==="micro" ? vista.menta : (vista.panel ? vista.panel.suave : vista.tinta)
+                    text: (origen==="micro" ? "TÚ" : "SISTEMA") + "  ·  " + idioma.toUpperCase() + (["es","en"].includes(idioma) ? "" : "  ·  Revisar idioma")
                 }
-                Texto { width: parent.width; font.pixelSize: 15; text: frase }
-                Accion {
-                    width: parent.width
-                    enabled: !vista.pendiente
-                    text: "Responder con Gemini"
-                    onClicked: { const f=frase; vista.conGemini(() => vista.preguntar(f)) }
-                }
+                Texto { width: parent.width; font.pixelSize: 14; text: frase }
+            }
+            Accion {
+                id: responder
+                anchors.right: parent.right
+                enabled: !vista.pendiente
+                text: "Responder"
+                Accessible.name: "Responder con Gemini a este turno"
+                leftPadding: 12; rightPadding: 12
+                onClicked: { const f=frase; vista.conGemini(() => vista.preguntar(f)) }
             }
         }
     }
-    Flickable {
-        id: respuestaScroll
-        visible: vista.respuestaIA.length > 0
-        width: parent.width; height: Math.min(184, salida.height)
-        clip: true
-        contentHeight: salida.height
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        Column {
-            id: salida; width: parent.width-10; spacing: 6
-            Texto { width: parent.width; color: vista.menta; text: vista.preguntaIA }
-            Texto { width: parent.width; font.pixelSize: 15; text: vista.respuestaIA }
+    // Feed de lectura. Solo sigue al final si ya estabas ahí; si subiste a leer, avisa.
+    Item {
+        visible: vista.activa && feed.count > 0
+        width: parent.width
+        height: flujo.height
+        ListView {
+            id: flujo
+            width: parent.width
+            height: Math.min(contentHeight, vista.panel ? Math.max(180, vista.panel.altoMaximo - 330) : 360)
+            clip: true
+            spacing: 14
+            model: feed
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+            property bool nuevas: false
+            readonly property bool alFinal: atYEnd || contentHeight <= height + 4
+            onAtYEndChanged: if (atYEnd) nuevas = false
+            // Lleva a la vista el principio del elemento i (la pregunta y el inicio de su respuesta).
+            function seguir(i) {
+                const estaba = alFinal || count <= 2
+                Qt.callLater(function() {
+                    if (estaba) { flujo.forceLayout(); flujo.positionViewAtIndex(Math.max(0, i), ListView.Beginning); flujo.nuevas = false }
+                    else flujo.nuevas = true
+                })
+            }
+            delegate: Item {
+                id: elemento
+                required property int index
+                required property string tipo
+                required property string texto
+                required property string hora
+                required property string envio
+                required property bool ok
+                required property bool espera
+                required property bool visto
+                width: flujo.width - 10
+                height: contenido.height
+                // Entrada única: aparece y sube 6 px en 180 ms. Sin movimiento si se pidió reducirlo.
+                property real aparicion: visto ? 1 : 0
+                opacity: aparicion
+                transform: Translate { y: (1 - elemento.aparicion) * 6 }
+                NumberAnimation on aparicion {
+                    running: !elemento.visto
+                    to: 1; duration: 180; easing.type: Easing.OutQuint
+                    onFinished: feed.setProperty(elemento.index, "visto", true)
+                }
+                Column {
+                    id: contenido
+                    width: parent.width
+                    spacing: 6
+                    // Pregunta detectada o elegida.
+                    Rectangle {
+                        visible: elemento.tipo === "pregunta"
+                        width: Math.min(parent.width, pregunta.implicitWidth + 22)
+                        height: visible ? pregunta.height + 12 : 0
+                        radius: 9
+                        color: vista.panel ? vista.panel.capa(0.10) : "transparent"
+                        Texto {
+                            id: pregunta
+                            x: 11; y: 6
+                            width: Math.min(implicitWidth, contenido.width - 22)
+                            font.pixelSize: 13
+                            color: vista.menta
+                            text: elemento.texto
+                        }
+                    }
+                    // Lo que dijiste tú por el micrófono, a la derecha y más tenue.
+                    Texto {
+                        visible: elemento.tipo === "propio"
+                        width: parent.width
+                        horizontalAlignment: Text.AlignRight
+                        font.pixelSize: 13
+                        opacity: 0.72
+                        text: "Tú · " + elemento.texto
+                    }
+                    Texto {
+                        visible: elemento.tipo === "respuesta" && elemento.espera
+                        font.pixelSize: 13
+                        opacity: 0.75
+                        text: "Consultando a Gemini…"
+                    }
+                    Loader {
+                        width: parent.width
+                        active: elemento.tipo === "respuesta" && !elemento.espera
+                        visible: active
+                        sourceComponent: Respuesta {
+                            texto: elemento.texto
+                            claro: vista.panel ? vista.panel.claro : false
+                            reducirMovimiento: vista.panel ? vista.panel.reducirMovimiento : true
+                        }
+                    }
+                    Texto {
+                        visible: elemento.tipo === "respuesta" && !elemento.espera && elemento.envio.length > 0
+                        width: parent.width
+                        font.pixelSize: 11
+                        opacity: 0.7
+                        color: elemento.ok ? vista.tinta : (vista.panel ? vista.panel.avisoColor : vista.tinta)
+                        text: elemento.envio
+                    }
+                }
+            }
+        }
+        Button {
+            id: avisoNuevas
+            visible: flujo.nuevas
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: flujo.bottom; anchors.bottomMargin: 8
+            implicitHeight: 30
+            leftPadding: 14; rightPadding: 14
+            hoverEnabled: true
+            scale: down ? 0.97 : 1
+            Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
+            background: Rectangle {
+                radius: 15
+                color: vista.menta
+                border.color: avisoNuevas.visualFocus ? vista.tinta : "transparent"
+            }
+            contentItem: Text {
+                text: "Nueva respuesta ↓"
+                textFormat: Text.PlainText
+                color: vista.panel && vista.panel.claro ? "white" : "#092e24"
+                font.pixelSize: 12; font.weight: Font.DemiBold
+                verticalAlignment: Text.AlignVCenter
+            }
+            onClicked: { flujo.positionViewAtEnd(); flujo.nuevas = false }
         }
     }
     Accion {
-        visible: vista.respuestaIA.length > 0
+        visible: vista.pendiente || vista.siguiente.length > 0
         width: parent.width
-        text: vista.pendiente ? "Cancelar respuesta" : vista.siguiente.length ? "Responder siguiente pregunta" : "Cerrar respuesta"
+        text: vista.pendiente ? "Cancelar respuesta" : "Responder siguiente pregunta"
         onClicked: {
             const prox=vista.pendiente ? "" : vista.siguiente
             vista.cancelar()

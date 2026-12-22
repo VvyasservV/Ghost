@@ -16,9 +16,11 @@ Rectangle {
     onEstadoChanged: if (!estado) audio = false
     property bool reducirMovimiento: true
     property Component conversacion: null
-    // Ancho que pide el panel: 360 px plegado; con el chat abierto, lo que pida el texto,
-    // hasta 600 px. Más allá, el texto se parte y la ventana crece en alto.
-    readonly property real anchoDeseado: chat && cargaChat.item ? Math.round(Math.min(600, Math.max(360, cargaChat.item.anchoDeseado + 32))) : 360
+    // Ancho que pide el panel: 360 px plegado; en Voz o Chat, el ancho de lectura elegido
+    // (440–720 px). El alto lo acota altoMaximo: más allá, desplazan las vistas por dentro.
+    property int anchoLectura: 560
+    readonly property real anchoDeseado: (chat && cargaChat.item) || audio ? anchoLectura : 360
+    readonly property real altoMaximo: Math.round(Screen.height * 0.70)
     readonly property bool pausado: !!estado && estado.privacidad === "pausada"
     readonly property var obs: estado ? estado.observacion : null
     readonly property var valor: estado ? estado.valoracion : null
@@ -41,6 +43,7 @@ Rectangle {
         category: "panel"
         property alias tema: panel.tema
         property alias opacidad: panel.opacidad
+        property alias anchoLectura: panel.anchoLectura
     }
     // Fondo translúcido: lo de debajo debe verse (GHOST_CONTEXT, Notch flotante).
     property real opacidad: 0.32
@@ -332,6 +335,17 @@ Rectangle {
                 }
                 Boton { id: menos; titulo: "−"; onPulsado: panel.opacidad = Math.max(0.1, Math.round((panel.opacidad - 0.1) * 10) / 10) }
                 Boton { id: mas; titulo: "+"; onPulsado: panel.opacidad = Math.min(0.9, Math.round((panel.opacidad + 0.1) * 10) / 10) }
+            }
+            Row {
+                width: parent.width
+                spacing: 6
+                Etiqueta {
+                    width: parent.width - estrecho.width - ancho.width - 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Ancho de lectura " + panel.anchoLectura + " px"
+                }
+                Boton { id: estrecho; titulo: "−"; Accessible.name: "Estrechar lectura"; onPulsado: panel.anchoLectura = Math.max(440, panel.anchoLectura - 40) }
+                Boton { id: ancho; titulo: "+"; Accessible.name: "Ensanchar lectura"; onPulsado: panel.anchoLectura = Math.min(720, panel.anchoLectura + 40) }
             }
             Row {
                 visible: !panel.moverPorSistema

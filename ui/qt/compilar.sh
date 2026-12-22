@@ -26,17 +26,18 @@ if [[ ! -f "$lib/qt6/plugins/wayland-shell-integration/liblayer-shell.so" || ! -
     echo "Falta layer-shell-qt para este Qt. Consulta ui/qt/README.md." >&2
     exit 1
 fi
-if [[ ! -x "$out/ghost-ui" || ui/qt/Lectura.h -nt "$out/ghost-ui" || ui/qt/Asistente.h -nt "$out/ghost-ui" || ui/qt/Plantillas.h -nt "$out/ghost-ui" || ui/qt/Contexto.h -nt "$out/ghost-ui" || ui/qt/main.cpp -nt "$out/ghost-ui" || "$0" -nt "$out/ghost-ui" ||
+if [[ ! -x "$out/ghost-ui" || ui/qt/Lectura.h -nt "$out/ghost-ui" || ui/qt/Asistente.h -nt "$out/ghost-ui" || ui/qt/Plantillas.h -nt "$out/ghost-ui" || ui/qt/Contexto.h -nt "$out/ghost-ui" || ui/qt/Formato.h -nt "$out/ghost-ui" || ui/qt/main.cpp -nt "$out/ghost-ui" || "$0" -nt "$out/ghost-ui" ||
       "$sdk/lib64/libQt6Core.so" -nt "$out/ghost-ui" ]]; then
     "$("${pc[@]}" --variable=libexecdir Qt6Core)/moc" ui/qt/main.cpp -o "$out/main.moc"
     "$("${pc[@]}" --variable=libexecdir Qt6Core)/moc" ui/qt/Contexto.h -o "$out/contexto_moc.cpp"
     "$("${pc[@]}" --variable=libexecdir Qt6Core)/moc" ui/qt/Asistente.h -o "$out/asistente_moc.cpp"
     "$("${pc[@]}" --variable=libexecdir Qt6Core)/moc" ui/qt/Lectura.h -o "$out/lectura_moc.cpp"
+    "$("${pc[@]}" --variable=libexecdir Qt6Core)/moc" ui/qt/Formato.h -o "$out/formato_moc.cpp"
     flags=$("${pc[@]}" --cflags --libs Qt6Quick Qt6Network)
-    g++ -std=c++17 -O2 -Wall -Wextra -I"$out" ui/qt/main.cpp "$out/asistente_moc.cpp" "$out/lectura_moc.cpp" "$out/contexto_moc.cpp" -o "$out/ghost-ui.new" $flags
+    g++ -std=c++17 -O2 -Wall -Wextra -I"$out" ui/qt/main.cpp "$out/asistente_moc.cpp" "$out/lectura_moc.cpp" "$out/contexto_moc.cpp" "$out/formato_moc.cpp" -o "$out/ghost-ui.new" $flags
     mv "$out/ghost-ui.new" "$out/ghost-ui"
 fi
-for qml in Ghost.qml GhostVentana.qml PanelGhost.qml Conversacion.qml Contexto.qml Voz.qml AvisoGemini.qml Local.js; do
+for qml in Ghost.qml GhostVentana.qml PanelGhost.qml Conversacion.qml Contexto.qml Voz.qml AvisoGemini.qml Respuesta.qml Local.js; do
     cp "ui/qt/$qml" "$out/$qml.new"
     mv "$out/$qml.new" "$out/$qml"
 done

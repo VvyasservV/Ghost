@@ -96,6 +96,7 @@ Window {
                 claro: panel.claro
                 estado: ventana.estado
                 reducirMovimiento: ventana.reducirMovimiento
+                altoMaximo: panel.altoMaximo
                 onSolicitar: orden => ventana.solicitud(orden)
                 onCerrar: panel.chat = false
             }

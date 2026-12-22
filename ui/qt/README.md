@@ -32,9 +32,13 @@ Usa `GHOST_REDUCIR_MOVIMIENTO=1 ./ghost` al iniciar una sesión nueva para desac
 
 En Chat, «Leer pantalla completa» captura una vez el monitor de Ghost con grim. «Elegir área» abre slurp y permite seleccionar un rectángulo. El monitor puede incluir mensajes privados y notificaciones. Tesseract usa los idiomas spa y eng. La imagen pasa por memoria y no se guarda en archivos. La lectura completa busca un enunciado por palabras y secciones en español o inglés. Si ofrece un extracto, «Ver todo» recupera el resto. Revisa los símbolos y las restricciones antes de pulsar «Usar ejercicio». El chat aplica la plantilla técnica al texto aceptado. Con Gemini activado, «Resolver con Gemini» envía el texto revisado. El botón «Enviar pantalla completa a Gemini» envía una imagen nueva del monitor de Ghost, incluidas las notificaciones visibles.
 
+## Lectura de respuestas
+
+Con Voz o Chat abiertos, el panel usa el ancho de lectura (560 px por defecto, de 440 a 720 en ••• → «Ancho de lectura») y crece como mucho hasta el 70 % del alto de la pantalla; a partir de ahí desplaza por dentro. Las respuestas de Gemini se muestran en Markdown sin HTML, imágenes ni enlaces activos (`Formato.h`). El código aparece en bloques con JetBrains Mono, resaltado básico, desplazamiento horizontal y «Copiar» (usa `wl-copy`, porque el portapapeles de Wayland exige foco). La lista solo baja sola si ya estabas al final; si subiste a leer, aparece «Nueva respuesta ↓». `pruebas/formato.cpp` comprueba el saneado y los bloques de código.
+
 ## Voz
 
-La vista Voz permite iniciar manualmente la transcripción de la salida del sistema, el micrófono o ambos. El [adaptador local](../../prototipos/p4-local/README.md) necesita una compilación independiente. Al dejar la vista o al ocultar Ghost se cierra la captura y se vacía el texto. Los controles están en las dos variantes de Qt.
+La vista Voz permite iniciar manualmente la transcripción de la salida del sistema, el micrófono o ambos. La transcripción ocupa una línea con el último turno; al tocarla se despliegan los últimos turnos, cada uno con «Responder». Debajo, el feed reúne las preguntas enviadas, lo que dices por el micrófono y las respuestas. El [adaptador local](../../prototipos/p4-local/README.md) necesita una compilación independiente. Al dejar la vista o al ocultar Ghost se cierra la captura y se vacía el texto. Los controles están en las dos variantes de Qt.
 
 ## Contexto y plantillas de respuesta
 
