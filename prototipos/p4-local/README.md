@@ -68,7 +68,7 @@ La prueba con un servidor PipeWire aislado y dos fuentes virtuales simultáneas 
 
 ### Latencia de Auto con audio
 
-Con transcripción local y Audio activado, Ghost puede empezar a transcribir el turno del sistema tras 14 bloques de pausa (448 ms de señal baja). La pausa la decide el detector de voz, así que también cuenta el ruido de fondo de una llamada. Solo usa el motor si está libre, sin turnos en cola y lejos del corte de 11 s. El motor recibe el audio capturado hasta ese momento, con ceros en lugar de la pausa que falta para cerrar el turno. El WAV de Auto siempre se arma a partir de la captura real.
+Con transcripción local y Audio activado, Ghost puede empezar a transcribir el turno del sistema tras 14 bloques de pausa (448 ms de señal baja). La pausa la decide el detector de voz, así que también cuenta el ruido de fondo de una llamada. Solo usa el motor si está libre, sin turnos en cola y lejos del corte de 11 s. El motor recibe el audio capturado hasta ese momento, y la pausa que falta para cerrar el turno se completa continuando su propio ruido de fondo. El WAV de Auto siempre se arma a partir de la captura real.
 
 Al cerrar el turno, Ghost comprueba que empiece con el mismo PCM, que tenga el tamaño previsto y que la pista de idioma no haya cambiado. Si vuelve la voz, aunque sea débil, el turno se alarga y el tamaño ya no coincide: entonces drena la respuesta pendiente y repite con el audio final completo. Si el turno tiene varias pausas, la última puede reemplazar a una anticipación anterior que ya terminó. El resultado provisional no alimenta el historial ni dispara consultas. Se mantiene la pausa mínima de 1,5 s y la comprobación de privacidad. Si el detector confunde el ruido con voz no hay ahorro. Si se reanuda la voz, el trabajo descartado puede retrasar otro turno del mismo motor. Para desactivar la anticipación usa `GHOST_ANTICIPAR=0` en el entorno del proceso de voz.
 
@@ -94,6 +94,19 @@ El banco local reproduce ocho cortes en tiempo real con silencio digital añadid
 | ES_004_11 | 4234 | 3170 |
 | ES_001_42 | Sin consulta | Sin consulta |
 
-En esta ejecución la mediana de las siete consultas pasó de 2 526 a 1 578 ms. Coincidieron los ocho textos y las decisiones de consulta y adjunto. ES_001_42 se transcribió en ambos casos, pero el detector de preguntas no lo activó. La prueba separada del adaptador usa cinco segundos de PCM generado, 16 000 caracteres sintéticos y una respuesta inmediata simulada. No consulta el llavero ni hace peticiones de red. Esa tabla se midió con silencio digital, antes de aceptar ruido. Con ruido de ±40 por muestra solo hay una simulación, con un detector por amplitud y un motor falso que tarda 1,1 s: de la última voz a la consulta pasan 1 550 ms, contra 2 381 ms sin este cambio. Falta repetirla con Silero y Whisper reales, y ahí `medir_latencia.py --ruido` avisa si algún texto cambia por terminar en ceros.
+En esta ejecución la mediana de las siete consultas pasó de 2 526 a 1 578 ms. Coincidieron los ocho textos y las decisiones de consulta y adjunto. ES_001_42 se transcribió en ambos casos, pero el detector de preguntas no lo activó. La prueba separada del adaptador usa cinco segundos de PCM generado, 16 000 caracteres sintéticos y una respuesta inmediata simulada. No consulta el llavero ni hace peticiones de red. Esa tabla se midió con silencio digital. Con `--ruido 40`, que rellena las pausas añadidas con ruido blanco de ±40 por muestra, y con Silero y Whisper reales, el tiempo hasta la consulta fue:
+
+| Corte | Sin anticipación (ms) | Con anticipación (ms) |
+| --- | ---: | ---: |
+| EN_078_24 | 2364 | 1516 |
+| ES_050_24 | Sin consulta | Sin consulta |
+| EN_062_2 | 2602 | 1504 |
+| ES_028_5 | 2347 | 1558 |
+| ES_002_40 | 2482 | 1585 |
+| EN_081_33 | 2380 | 1525 |
+| ES_004_11 | 2406 | 1536 |
+| ES_001_42 | Sin consulta | Sin consulta |
+
+La mediana de las seis consultas pasó de 2 393 a 1 531 ms. El único texto distinto fue el de ES_028_5, que también cambió entre dos pasadas sin anticipación. ES_050_24 no se activó en ninguna porque Whisper escribió «como te está yendo en el app», sin tilde ni signos. Completar la pausa con ceros en lugar de ruido subía ES_028_5 y ES_004_11 a unos 3 200 ms. Es ruido sintético y falta medir con el audio de una llamada.
 
 Para medir el tiempo hasta la primera respuesta visible aún hace falta una sesión con el proveedor y el panel.

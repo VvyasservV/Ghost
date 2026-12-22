@@ -1,4 +1,5 @@
 """Audio local por turnos. El cierre de stdin pertenece a la UI y detiene la sesión."""
+from array import array
 import asyncio
 import base64
 import io
@@ -298,6 +299,13 @@ class Turnos:
             self.voz = self.silencio = 0
             return turno
 
+def continuar(audio, faltan):
+    """Alarga la pausa con su propio ruido de fondo, de ida y vuelta para que no haya saltos.
+    Con ceros, Whisper tardaba casi el triple en algunos turnos."""
+    fondo = array("h", b"".join(audio[-8:]))
+    vuelta = fondo[::-1]
+    return b"".join((fondo if i % 2 else vuelta).tobytes() for i in range(-(-faltan // 8)))[:faltan * BLOQUE]
+
 class MotorLocal:
     """Un lector por tubería. Solo se publica el resultado del turno confirmado."""
     def __init__(self, proceso, grupo, idiomas):
@@ -319,8 +327,8 @@ class MotorLocal:
 
     def anticipar(self, turno):
         # Tras 448 ms de pausa, la voz del turno ya está completa si nadie sigue hablando. Lo que
-        # falta es ruido de fondo, que no se puede predecir: se completa con ceros. Decide el
-        # detector de voz, no el valor de las muestras, porque una llamada real nunca trae ceros.
+        # falta es ruido de fondo: no se puede predecir, pero sí continuar con uno parecido. Decide
+        # el detector de voz, no el valor de las muestras: una llamada real nunca trae ceros.
         if (self.ocupado or turno.silencio != ANTICIPO or turno.voz < 8
                 or len(turno.audio) + turno.espera() - turno.silencio >= 344):
             return
@@ -331,7 +339,7 @@ class MotorLocal:
         faltan = turno.espera() - turno.silencio
         voz = b"".join(turno.audio)
         pista = self.idiomas.pista("sistema", time.monotonic() + faltan * .032)
-        entrada = voz + bytes(faltan * BLOQUE)
+        entrada = voz + continuar(turno.audio, faltan)
         tarea = self.grupo.create_task(self.ejecutar(pista, entrada))
         self.pendiente = (pista, voz, len(entrada), tarea)
 

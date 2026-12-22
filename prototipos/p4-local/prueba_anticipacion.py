@@ -47,6 +47,15 @@ async def caso(cambio, fondo):
         local.anticipar(t)
         assert local.pendiente
         local.anticipar(t)
+        await asyncio.sleep(0)
+        entrada = proceso.stdin.write.call_args.args[0][5:]
+        voz, cola = entrada[:len(t.audio)*vivo.BLOQUE], entrada[len(t.audio)*vivo.BLOQUE:]
+        assert voz == b"".join(t.audio) and len(cola) == (t.espera() - vivo.ANTICIPO)*vivo.BLOQUE
+        # La cola suena como la pausa: ruido con ruido, ceros con ceros, y nada de la voz.
+        muestras = struct.unpack(f"<{len(cola)//2}h", cola)
+        assert max(map(abs, muestras)) <= 40 and any(muestras) == (fondo is ruido)
+        assert all(any(cola[i:i+vivo.BLOQUE]) for i in range(0, len(cola), vivo.BLOQUE)) == (fondo is ruido)
+        assert muestras[0] == struct.unpack("<h", voz[-2:])[0]
         if cambio == "voz":
             t.agregar(b"a"*vivo.BLOQUE, 1)
         if cambio == "débil":

@@ -86,7 +86,7 @@ async def medir(raiz, claves, anticipar, ruido=0):
                 resultados[k] = (texto, consulta, clip)
                 ms = lambda t: round((t-s.ultima_voz)*1000) if t else "-"
                 print(k, ms(t_turno), ms(t_auto), int(clip), len(marcas),
-                      ms(marcas[-1][0]), round((marcas[-1][1]-marcas[-1][0])*1000), flush=True)
+                      ms(marcas[-1][0]), round((marcas[-1][1]-marcas[-1][0])*1000), *texto, flush=True)
         finally:
             tarea.cancel()
             await asyncio.gather(tarea, return_exceptions=True)
@@ -104,7 +104,7 @@ if __name__ == "__main__":
     args = cli.parse_args()
     if faltan := [k for k in CLAVES if not (args.clips/(k+".wav")).is_file()]:
         cli.error("faltan clips en esa carpeta: " + " ".join(faltan))
-    print("corte texto_ms consulta_ms audio pasadas inicio_motor_ms duracion_motor_ms")
+    print("corte texto_ms consulta_ms audio pasadas inicio_motor_ms duracion_motor_ms texto")
     print("Referencia")
     antes = asyncio.run(medir(args.clips, CLAVES, False, args.ruido))
     print("Con anticipación")
