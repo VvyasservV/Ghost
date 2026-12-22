@@ -1,6 +1,8 @@
 """Reproduce DRAL a velocidad real. Sin dispositivos, credenciales ni red."""
 import argparse
 import asyncio
+import random
+import struct
 import time
 import wave
 from pathlib import Path
@@ -27,7 +29,13 @@ class Banco(vivo.Sesion):
         return SimpleNamespace(stdout=self.entrada)
 
 
-async def medir(raiz, claves, anticipar):
+def fondo(n, ruido):
+    """n bytes de pausa: ceros, o ruido blanco repetible de ±ruido por muestra."""
+    azar = random.Random(n)
+    return struct.pack(f"<{n//2}h", *(azar.randint(-ruido, ruido) for _ in range(n//2))) if ruido else bytes(n)
+
+
+async def medir(raiz, claves, anticipar, ruido=0):
     marcas = []
     class Medido(vivo.MotorLocal):
         async def ejecutar(self, pista, datos):
@@ -54,8 +62,8 @@ async def medir(raiz, claves, anticipar):
                     assert (f.getframerate(), f.getnchannels(), f.getsampwidth()) == (16000, 1, 2)
                     pcm = f.readframes(f.getnframes())
                 marcas.clear()
+                datos = fondo(vivo.BLOQUE*32, ruido) + pcm + fondo(32000*10, ruido)
                 inicio = time.monotonic()
-                datos = bytes(vivo.BLOQUE*32) + pcm + bytes(32000*10)
                 texto, consulta, t_turno, t_auto, clip = [], None, None, None, False
                 for i in range(0, len(datos)-vivo.BLOQUE+1, vivo.BLOQUE):
                     await asyncio.sleep(max(0, inicio + i/32000 - time.monotonic()))
@@ -92,12 +100,13 @@ async def medir(raiz, claves, anticipar):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("clips", type=Path)
+    cli.add_argument("--ruido", type=int, default=0, help="amplitud del ruido en las pausas añadidas (0 = silencio digital)")
     args = cli.parse_args()
     print("corte texto_ms consulta_ms audio pasadas inicio_motor_ms duracion_motor_ms")
     print("Referencia")
-    antes = asyncio.run(medir(args.clips, CLAVES, False))
+    antes = asyncio.run(medir(args.clips, CLAVES, False, args.ruido))
     print("Con anticipación")
-    despues = asyncio.run(medir(args.clips, CLAVES, True))
+    despues = asyncio.run(medir(args.clips, CLAVES, True, args.ruido))
     if antes != despues:
         raise SystemExit("Diferencias en texto, activación o adjunto")
     print("Coinciden los textos, consultas y presencia de audio")
