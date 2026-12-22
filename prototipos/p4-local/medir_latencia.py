@@ -102,11 +102,21 @@ if __name__ == "__main__":
     cli.add_argument("clips", type=Path)
     cli.add_argument("--ruido", type=int, default=0, help="amplitud del ruido en las pausas añadidas (0 = silencio digital)")
     args = cli.parse_args()
+    if faltan := [k for k in CLAVES if not (args.clips/(k+".wav")).is_file()]:
+        cli.error("faltan clips en esa carpeta: " + " ".join(faltan))
     print("corte texto_ms consulta_ms audio pasadas inicio_motor_ms duracion_motor_ms")
     print("Referencia")
     antes = asyncio.run(medir(args.clips, CLAVES, False, args.ruido))
     print("Con anticipación")
     despues = asyncio.run(medir(args.clips, CLAVES, True, args.ruido))
-    if antes != despues:
+    if distintos := [k for k in CLAVES if antes[k] != despues[k]]:
+        # Otra referencia igual a la primera dice si la diferencia viene de la anticipación
+        # o si el motor ya variaba por su cuenta.
+        print("Hay diferencias. Repito la referencia para comparar")
+        otra = asyncio.run(medir(args.clips, CLAVES, False, args.ruido))
+        print("corte pasada texto consulta audio")
+        for k in distintos:
+            for nombre, r in (("referencia", antes), ("anticipada", despues), ("repetición", otra)):
+                print(k, nombre, *r[k], flush=True)
         raise SystemExit("Diferencias en texto, activación o adjunto")
     print("Coinciden los textos, consultas y presencia de audio")
