@@ -29,6 +29,7 @@ Column {
     }
     property string siguiente: ""
     property string idSiguiente: ""
+    property var contextoSiguiente: []
     // Modo Rápido: un estado de la vista (no de cada turno). Captura la ventana activa,
     // la envía con las anexadas en cola y muestra solo el resultado y su comprobación.
     property bool rapido: false
@@ -149,7 +150,7 @@ Column {
             actualizarModo()
         }
     }
-    function preguntar(frase, auto = false, idAudio = "", modo = "", accion = "", imagen = false) {
+    function preguntar(frase, auto = false, idAudio = "", modo = "", accion = "", imagen = false, contexto = []) {
         if (!activa || !visible || !frase.trim() || pendiente) return
         const m = modo || modoPara(frase)
         const r = indicePagina("respuesta")
@@ -157,7 +158,7 @@ Column {
         const envioAnterior = accion && r >= 0 ? feed.get(r).envio : ""
         // «Fix error» recorta la última ventana usada (el editor), no la pantalla entera.
         pendiente = gemini.consultar(frase, m === "tecnico", fuentes, imagen, imagen ? "ventana:" + vista.Screen.name : "", auto,
-                                     auto && usarAudio ? idAudio : "", m, accion, anterior, turnosPrevios(), envioAnterior)
+                                     auto && usarAudio ? idAudio : "", m, accion, anterior, turnosPrevios(), envioAnterior, contexto)
         if (pendiente) {
             const rotulo = ({fix: "Fix error", fases: "+ Fases", solucion: "Solución"})[accion]
             agregar({tipo: "pregunta", texto: rotulo ? rotulo + " · " + frase : frase, consulta: frase, modo: m, hora: hora(), envio: "", ok: true, espera: false})
@@ -217,6 +218,7 @@ Column {
         idSiguiente=""
         esperaAuto.stop()
         siguiente=""
+        contextoSiguiente=[]
         if (pendiente) {
             gemini.cancelar()
             if (esperaRapida) { esperaRapida = false; rapidoEstado = "error"; rapidoLinea1 = "Consulta cancelada."; rapidoLinea2 = "" }
@@ -231,9 +233,11 @@ Column {
             if (!vista.automatico || !vista.siguiente || vista.pendiente || vista.rapido) return
             const turno=vista.siguiente
             const id= vista.idSiguiente
+            const contexto=vista.contextoSiguiente
             vista.siguiente=""
             vista.idSiguiente=""
-            vista.preguntar(turno,true,id)
+            vista.contextoSiguiente=[]
+            vista.preguntar(turno,true,id,"","",false,contexto)
         }
     }
     // Con Auto en marcha, Gemini tiene un proceso preparado (clave leída y conexión abierta):
@@ -461,8 +465,9 @@ Column {
                 if (vista.pendiente || esperaAuto.running) {
                     vista.siguiente=datos.texto
                     vista.idSiguiente=id
+                    vista.contextoSiguiente=datos.contexto || []
                     if (!id) gemini.descartarClip()
-                } else vista.preguntar(datos.texto,true,id)
+                } else vista.preguntar(datos.texto,true,id,"","",false,datos.contexto || [])
             }
             if (datos.tipo === "retraso") vista.aviso = "Audio acumulado. Se omitió un turno."
             if (datos.tipo === "error") {
@@ -900,7 +905,7 @@ Column {
                 colorContorno: vista.contornoFuerte
                 font.pixelSize: 12
                 text: (vista.nube ? "Audio a Gemini: cada turno se envía a Google. " : "") +
-                      (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini las preguntas detectadas en Sistema" : "Responder envía a Gemini el turno elegido") +
+                      (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini las preguntas detectadas en Sistema y lo dicho en el minuto anterior" : "Responder envía a Gemini el turno elegido") +
                       (vista.fuentes ? ", con el texto de tus fuentes activas." : ".") +
                       (vista.usarAudio ? " Con Audio se envían hasta 15 s por consulta." : "") +
                       " Cerrar u ocultar detiene la sesión y borra el texto."
@@ -1000,7 +1005,7 @@ Column {
     Texto {
         visible: !vista.activa
         width: parent.width; font.pixelSize: 12
-        text: (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini preguntas detectadas en Sistema" : "Responder envía a Gemini el turno elegido") +
+        text: (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini las preguntas detectadas en Sistema, lo dicho en el minuto anterior" : "Responder envía a Gemini el turno elegido") +
               " y tu plantilla" + (vista.fuentes ? ", con el texto de tus fuentes activas." : ".") + (vista.automatico && !vista.nube && vista.fuente !== "micro" ?
                   (vista.usarAudio ? " Se envían hasta 15 s por consulta, incluidas notificaciones. Si falla el audio se usa texto." :
                    " Solo texto. Para incluir clips de hasta 15 s, pide permiso a los participantes.") : "") + " Puede consumir crédito. Cerrar u ocultar detiene la sesión y borra el texto."
@@ -1390,8 +1395,9 @@ Column {
         onClicked: {
             const prox=vista.pendiente ? "" : vista.siguiente
             const id=vista.idSiguiente
+            const contexto=vista.contextoSiguiente
             vista.cancelar(!!prox)
-            if (prox) vista.preguntar(prox,true,id)
+            if (prox) vista.preguntar(prox,true,id,"","",false,contexto)
         }
     }
     Texto { width: parent.width; visible: text.length>0; text: vista.aviso; color: vista.panel ? vista.panel.avisoColor : "white" }

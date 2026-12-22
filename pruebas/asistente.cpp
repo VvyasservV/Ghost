@@ -53,6 +53,9 @@ int main(int argc, char **argv) {
             "sin aceptar el aviso, Auto no envía nada");
   ia.calentar(true);
   verificar(ia.findChildren<QProcess *>().isEmpty(), "ni abre la conexión de reserva");
+  QSettings().setValue("gemini/aviso", 4);
+  verificar(!Asistente::confirmado() && !ia.consultar("Hola", false, false, false, "", true),
+            "quien aceptó la versión 4 vuelve a ver el aviso, porque ahora se envía más");
   ia.confirmar(true);
   ia.calentar(true);
   verificar(ia.findChildren<QProcess *>().size() == 1, "con el aviso aceptado, sí la prepara");
@@ -61,6 +64,14 @@ int main(int argc, char **argv) {
   esperar();
   verificar(QJsonDocument(enviado()).toJson().contains("DATO_DEL_CV") && llegada.value(2).startsWith("Contexto enviado: 1 fuente"),
             "aceptado una vez, Auto consulta con las fuentes elegidas");
+  guion("{\"texto\":\"ok\"}\n");
+  ia.consultar("¿Cómo buscarías?", false, false, false, "", true, {}, "qa", {}, {}, {}, {}, {"Un arreglo ordenado."});
+  esperar();
+  verificar(enviado()["contextoReciente"].toArray() == QJsonArray{"Un arreglo ordenado."}, "Auto lleva lo que se dijo antes de la pregunta");
+  guion("{\"texto\":\"ok\"}\n");
+  ia.consultar("¿Cómo buscarías?", false, false, false, "", false, {}, "qa", {}, {}, {}, {}, {"Un arreglo ordenado."});
+  esperar();
+  verificar(!enviado().contains("contextoReciente"), "las demás consultas, no");
   for (const auto accion : {"fix", "fases", "solucion"}) {
     guion("{\"texto\":\"ok\"}\n");
     ia.consultar("Escribe una función", true, false, false, "", false, {}, "tecnico", accion, "hecha con DATO_DEL_CV", {}, conCv);

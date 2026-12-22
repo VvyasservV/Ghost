@@ -208,6 +208,34 @@ class Consultas:
         texto, self.texto = self.texto, ""
         return texto
 
+class Recientes:
+    """Lo que dijo el sistema antes de la pregunta: el planteamiento suele llegar en turnos aparte.
+    Vive en memoria, solo sale junto con una consulta y nunca incluye el micrófono."""
+    VENTANA = 60     # s antes del primer turno de la consulta
+    LIMITE = 2000    # caracteres; se conservan los turnos más cercanos
+
+    def __init__(self):
+        self.turnos = deque(maxlen=60)
+        self.consulta = []
+
+    def agregar(self, texto, instante, en_consulta):
+        (self.consulta if en_consulta else self.turnos).append((instante, texto))
+
+    def tomar(self, ahora):
+        """El contexto de la consulta que sale. Sus propios turnos pasan a ser contexto de la siguiente."""
+        desde = (self.consulta[0][0] if self.consulta else ahora) - self.VENTANA
+        salida, total = [], 0
+        for instante, texto in reversed(self.turnos):
+            if instante < desde or total + len(texto) > self.LIMITE:
+                break
+            if all(es_cortesia(f) for f in frases(texto)):
+                continue
+            salida.append(texto)
+            total += len(texto)
+        self.turnos.extend(self.consulta)
+        self.consulta = []
+        return salida[::-1]
+
 class Idiomas:
     def __init__(self):
         self.ultimo = {}
@@ -356,6 +384,7 @@ class Sesion:
         self.epoca = 0
         self.tramo = None
         self.consultas = Consultas()
+        self.recientes = Recientes()
         self.ultima_voz = 0
         self.hablando = False
 
@@ -445,6 +474,7 @@ class Sesion:
         if canal == "sistema":
             continuacion = bool(self.consultas.texto)
             self.consultas.agregar(texto)
+            self.recientes.agregar(texto, time.monotonic(), bool(self.consultas.texto))
             if self.consultas.texto:
                 if not rango or rango[0] != self.epoca:
                     self.tramo = None
@@ -459,6 +489,7 @@ class Sesion:
             return
         if texto := self.consultas.tomar(self.ultima_voz, time.monotonic()):
             tramo, self.tramo = self.tramo, None
+            previos = self.recientes.tomar(time.monotonic())
             extra = {}
             if self.audio and tramo and tramo[0] == self.epoca:
                 try:
@@ -470,6 +501,8 @@ class Sesion:
             await self.permiso()
             if extra.get("epoca") != self.epoca:
                 extra.clear()
+            if previos:
+                extra["contexto"] = previos
             emitir("consulta", texto=texto, **extra)
 
     async def gemini(self, pcm):

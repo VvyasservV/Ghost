@@ -95,6 +95,16 @@ def validar():
         assert "conversacion_previa" in cuerpo["systemInstruction"]["parts"][0]["text"]
         g.responder({"solicitud":{"pregunta":"Hola","instrucciones":""}})
         assert "conversacion_previa" not in json.dumps(json.loads(con.request.call_args.args[2]),ensure_ascii=False)
+        # Contexto reciente: lo que dijo el sistema antes de la pregunta, como dato y recortado por lo viejo.
+        g.responder({"solicitud":{"pregunta":"¿Cómo buscarías?","instrucciones":""},"automatica":True,
+                     "contextoReciente":["viejo"+"x"*2990,"Arreglo ordenado."," ",7,"No cabe en memoria."]})
+        cuerpo=json.loads(con.request.call_args.args[2])
+        partes=[json.loads(x["text"]) for x in cuerpo["contents"][0]["parts"]]
+        assert partes[0]=={"contexto_reciente":["Arreglo ordenado.","No cabe en memoria."]} and partes[-1]["pregunta"]=="¿Cómo buscarías?"
+        assert "contexto_reciente" in cuerpo["systemInstruction"]["parts"][0]["text"]
+        for vacio in (None,[],"texto",[""]):
+            g.responder({"solicitud":{"pregunta":"Hola","instrucciones":""},"contextoReciente":vacio})
+            assert b"contexto_reciente" not in con.request.call_args.args[2]
         # Modo Técnico: instrucción por fases; las acciones llevan la solución anterior.
         tec={"solicitud":{"pregunta":"Invierte una lista ligada","instrucciones":""},"modo":"tecnico",
              "accion":"fix","anterior":"### Fase 1 · Base\n[ESCRIBE]","imagen":True,"monitor":"eDP-1"}

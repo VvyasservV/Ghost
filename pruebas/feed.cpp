@@ -29,8 +29,8 @@ public:
   int enCola() const { return cola; }
   bool hayLote() const { return lote; }
   Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica,
-                             QString idAudio, QString modo, QString accion, QString anterior, QVariantList historial, QString envioAnterior) {
-    consultas.append({pregunta, tecnica, fuentes, imagen, monitor, automatica, idAudio, modo, accion, anterior, historial, envioAnterior});
+                             QString idAudio, QString modo, QString accion, QString anterior, QVariantList historial, QString envioAnterior, QStringList contexto = {}) {
+    consultas.append({pregunta, tecnica, fuentes, imagen, monitor, automatica, idAudio, modo, accion, anterior, historial, envioAnterior, contexto});
     return true;
   }
   Q_INVOKABLE void cancelar() {}
@@ -200,9 +200,10 @@ int main(int argc, char **argv) {
   std::cout << "Q&A\n";
   evento({{"tipo", "turno"}, {"canal", "sistema"}, {"idioma", "en"}, {"texto", "Why did you choose that major?"}});
   verificar(eval("turnos.count").toInt() == 1, "el turno entra en la transcripción");
-  evento({{"tipo", "consulta"}, {"texto", "Why did you choose that major?"}});
+  evento({{"tipo", "consulta"}, {"texto", "Why did you choose that major?"}, {"contexto", QVariantList{"You study at a big school."}}});
   verificar(gemini.consultas.size() == 1 && gemini.consultas[0][7] == "qa" && gemini.consultas[0][5].toBool(),
             "Auto consulta en Q&A al detectar la pregunta");
+  verificar(gemini.consultas[0][12].toStringList() == QStringList{"You study at a big school."}, "con lo que se dijo antes de la pregunta");
   verificar(eval("feed.count").toInt() == 2 && vista->property("pendiente").toBool(), "el feed muestra la pregunta y la espera");
   emit gemini.parcial("I chose");
   esperar();
@@ -283,6 +284,20 @@ int main(int argc, char **argv) {
   verificar(eval("feed.get(feed.count-1).texto").toString() == "REST uses resources." && !hayTexto(item, "Continuar") &&
                 eval("feed.count").toInt() == entradas,
             "al completarse, se queda en la misma burbuja y sin aviso");
+
+  std::cout << "Preguntas en espera\n";
+  evento({{"tipo", "consulta"}, {"texto", "Why TCP?"}});
+  const int enCurso = gemini.consultas.size();
+  evento({{"tipo", "consulta"}, {"texto", "And why UDP?"}, {"contexto", QVariantList{"We stream live video."}}});
+  verificar(gemini.consultas.size() == enCurso && vista->property("siguiente") == "And why UDP?",
+            "una pregunta que llega durante otra espera su turno");
+  emit gemini.respuesta("TCP is reliable.", "", true);
+  esperar();
+  verificar(gemini.consultas.size() == enCurso + 1 && gemini.consultas.last()[0] == "And why UDP?" &&
+                gemini.consultas.last()[12].toStringList() == QStringList{"We stream live video."},
+            "y sale con su propio contexto");
+  emit gemini.respuesta("UDP is faster.", "", true);
+  esperar();
 
   std::cout << "Rápido\n";
   for (int i = 0; i < 4; ++i) accion("rapido_anexar");

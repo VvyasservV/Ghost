@@ -121,6 +121,46 @@ async def sesion():
         await s.despachar()
         emitir.assert_called_once_with("consulta", texto="¿Qué es una cola?")
 
+def contexto():
+    """El planteamiento viaja con la pregunta, por orden, con límite de tiempo y de tamaño."""
+    s = Sesion()
+    s.permiso = AsyncMock()
+    reloj = [0]
+    def decir(t, canal, *turnos):
+        reloj[0] = t
+        for x in turnos:
+            s.anotar(canal, "es", x)
+    def salida(emitir):
+        reloj[0] += 5
+        asyncio.run(s.despachar())
+        r = [c.kwargs for c in emitir.call_args_list if c.args == ("consulta",)]
+        emitir.reset_mock()
+        return r
+    with patch.object(vivo, "emitir") as emitir, patch.object(vivo.time, "monotonic", lambda: reloj[0]):
+        decir(10, "sistema", "Esto se dijo mucho antes.")
+        decir(100, "sistema", "Tenemos un arreglo ordenado de un millón de elementos.")
+        decir(101, "micro", "Esto lo dije yo.")
+        decir(105, "sistema", "¿Me escuchan bien?", "Los datos no caben en memoria.")
+        assert not salida(emitir), "sin pregunta no sale nada"
+        decir(120, "sistema", "¿Cómo buscarías", "un elemento?")
+        assert salida(emitir) == [{"texto": "¿Cómo buscarías un elemento?", "contexto": [
+            "Tenemos un arreglo ordenado de un millón de elementos.", "Los datos no caben en memoria."]}]
+        # La pregunta anterior sirve de contexto a la que sigue; lo de hace más de 60 s, ya no.
+        decir(170, "sistema", "¿Y si hay repetidos?")
+        assert salida(emitir) == [{"texto": "¿Y si hay repetidos?", "contexto": ["¿Cómo buscarías", "un elemento?"]}]
+        decir(400, "sistema", "¿Qué es una pila?")
+        assert salida(emitir) == [{"texto": "¿Qué es una pila?"}]
+        # Una pregunta larga no expulsa su propio planteamiento: la ventana cuenta desde que empezó.
+        decir(500, "sistema", "Hay dos tablas.")
+        decir(550, "sistema", "¿Cómo las unirías")
+        decir(590, "sistema", "sin perder filas?")
+        assert salida(emitir)[0]["contexto"] == ["Hay dos tablas."]
+        # Con mucho texto se quedan los turnos más cercanos, enteros.
+        decir(700, "sistema", *(f"Dato {i} " + "x" * 600 for i in range(5)))
+        decir(701, "sistema", "¿Qué opinas?")
+        previos = salida(emitir)[0]["contexto"]
+        assert [p[:6] for p in previos] == ["Dato 2", "Dato 3", "Dato 4"]
+
 async def captura():
     """La voz del sistema reinicia la espera. La del micrófono no."""
     for canal, esperado in (("sistema", 50), ("micro", 0)):
@@ -139,4 +179,5 @@ async def captura():
 
 asyncio.run(sesion())
 asyncio.run(captura())
-print("Consultas, espera de 1.5 s y privacidad OK")
+contexto()
+print("Consultas, frases, contexto reciente, espera de 1.5 s y privacidad OK")

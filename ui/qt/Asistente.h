@@ -34,7 +34,7 @@ class Asistente : public QObject {
     Q_PROPERTY(bool hayLote READ hayLote NOTIFY cambio)
 public:
     // Subir si cambia lo que se envía o las condiciones descritas en AvisoGemini.qml.
-    static constexpr int AVISO = 4;
+    static constexpr int AVISO = 5;
 private:
     Contexto *ctx;
     QProcess *actual = nullptr;
@@ -279,7 +279,7 @@ public:
     // modo «tecnico» pide la respuesta por fases; accion (fix, fases, solucion) trabaja
     // sobre la respuesta técnica anterior, que llega en «anterior» con su línea de contexto.
     Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica = false, QString idAudio = {},
-                               QString modo = {}, QString accion = {}, QString anterior = {}, QVariantList historial = {}, QString envioAnterior = {}) {
+                               QString modo = {}, QString accion = {}, QString anterior = {}, QVariantList historial = {}, QString envioAnterior = {}, QStringList contexto = {}) {
         if (!permiso || !confirmado() || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
         // El mismo filtro que el historial: con las fuentes apagadas no sale lo que se hizo con ellas.
         if (!fuentes && conFuentes(envioAnterior)) {
@@ -323,6 +323,8 @@ public:
         // Últimos turnos de la sesión, para que Gemini entienda las repreguntas.
         const auto previos = historialPara(historial, fuentes);
         if (!previos.isEmpty()) datos["historial"]=previos;
+        // Lo que dijo el sistema en el minuto anterior a la pregunta. Lo reúne vivo.py, solo para Auto.
+        if (automatica && !contexto.isEmpty()) datos["contextoReciente"]=QJsonArray::fromStringList(contexto.mid(qMax(0, contexto.size()-60)));
         if (automatica && !imagen) {
             datos["automatica"]=true;
             if (!idAudio.isEmpty() && idAudio==idClip) {

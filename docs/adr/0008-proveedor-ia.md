@@ -28,7 +28,7 @@ Un error local que impida reconocer la consulta también impide la segunda escuc
 | Función | Contenido que recibe el proveedor |
 | --- | --- |
 | Transcripción local con Auto apagado | Ninguno por transcribir |
-| Auto de texto | Consulta del sistema, plantilla, turnos previos disponibles y hasta 16 000 caracteres de fuentes activas si se incluyen |
+| Auto de texto | Consulta del sistema, transcripción de lo dicho por el sistema en el minuto anterior (hasta 2000 caracteres, desde la versión 5 del aviso), plantilla, turnos previos disponibles y hasta 16 000 caracteres de fuentes activas si se incluyen |
 | Auto con audio | Los mismos datos y un WAV en memoria de hasta 15 s del sistema. Puede incluir otras voces, música y notificaciones. No se mezcla el canal del micrófono |
 | Transcripción en la nube seleccionada explícitamente | Los turnos de los canales elegidos, incluido el micrófono si se habilita. Es una ruta distinta de Auto con audio |
 | Chat y acciones de pantalla | Texto y contexto solicitados, hasta 60 000 caracteres de fuentes según el modo. Las acciones de imagen pueden adjuntar capturas. Rápido admite hasta cuatro por consulta y Auto-pantalla requiere activación aparte |
