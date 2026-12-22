@@ -268,8 +268,10 @@ impl Core {
 }
 
 /// Acciones que la interfaz atiende desde atajos globales (ghostctl).
-pub const ACCIONES_UI: [&str; 7] =
-    ["fase_siguiente", "fase_anterior", "mas_opaco", "menos_opaco", "atravesar", "fix", "portapapeles"];
+pub const ACCIONES_UI: [&str; 11] = [
+    "fase_siguiente", "fase_anterior", "mas_opaco", "menos_opaco", "atravesar", "fix", "portapapeles",
+    "copiar", "solucion", "fases", "capturar",
+];
 
 fn ruta_ipc() -> std::path::PathBuf {
     let rt = std::env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR");

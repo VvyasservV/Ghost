@@ -235,8 +235,34 @@ Column {
                 const texto = formato.pegar()
                 if (!texto) { vista.aviso = "El portapapeles no tiene texto."; return }
                 vista.conGemini(() => vista.preguntar(texto.slice(0, 8000)))
+            } else if (nombre === "copiar") {
+                vista.copiarActual()
+            } else if (nombre === "solucion" || nombre === "fases") {
+                if (vista.modoActual === "tecnico" && vista.preguntaActual()) vista.accionTecnica(nombre)
+                else vista.aviso = "Abre antes un ejercicio en Técnico."
+            } else if (nombre === "capturar") {
+                if (vista.pendiente) return
+                vista.conGemini(() => vista.preguntar("Lee lo que se ve en la pantalla: explica el enunciado o el error y cómo resolverlo.", false, "", "", "", true))
             }
         }
+    }
+    // Copia sin tocar el ratón: en Técnico el código de la fase actual, en Q&A la respuesta.
+    property string copiado: ""
+    Timer { id: finCopiado; interval: 1400; onTriggered: vista.copiado = "" }
+    function copiarActual() {
+        let texto = "", rotulo = ""
+        if (modoActual === "tecnico" && faseActual) {
+            texto = (faseActual.bloques || []).filter(b => b.tipo !== "texto" && b.crudo).map(b => b.crudo).join("\n\n")
+            rotulo = "Fase " + (Math.min(indiceFase, datosTecnicos.fases.length - 1) + 1) + " copiada"
+        }
+        if (!texto) {
+            const r = indicePagina("respuesta")
+            if (r >= 0 && !feed.get(r).espera) texto = feed.get(r).texto
+            rotulo = "Respuesta copiada"
+        }
+        if (!texto) { aviso = "No hay nada que copiar."; return }
+        if (formato.copiar(texto)) { copiado = rotulo + " ✓"; finCopiado.restart() }
+        else aviso = "No se pudo copiar al portapapeles."
     }
     function accionTecnica(a) {
         const q = preguntaActual()
@@ -474,6 +500,11 @@ Column {
                 resaltada: true
                 text: "Clics pasan"
                 Accessible.name: "Los clics pasan a la ventana de detrás; vuelve con el atajo"
+            }
+            Pastilla {
+                visible: vista.copiado.length > 0
+                resaltada: true
+                text: vista.copiado
             }
             // Selector de interfaz. Marca la del turno visible; tocar la otra la fija y vuelve
             // a pedir ese turno en ese modo. «Elegir solo» (en •••) devuelve la decisión a Ghost.
