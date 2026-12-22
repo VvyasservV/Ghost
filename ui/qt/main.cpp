@@ -18,6 +18,7 @@
 #include <QWindow>
 
 #include <QProcessEnvironment>
+#include <sys/resource.h>
 
 // QML recibe un identificador de un solo uso. El WAV nunca llega al modelo visual.
 class Voz : public QObject {
@@ -275,6 +276,10 @@ public:
 static std::atomic_bool terminar{false};
 
 int main(int argc, char **argv) {
+    // Sin volcados de memoria: este proceso guarda capturas, audio, documentos y respuestas, y un
+    // fallo los dejaría en disco (ADR-0005). Los procesos que lanza heredan el límite.
+    const rlimit sinVolcado{0, 0};
+    setrlimit(RLIMIT_CORE, &sinVolcado);
     if (qEnvironmentVariableIsEmpty("XDG_RUNTIME_DIR"))
         return 1;
     qputenv("QT_QPA_PLATFORM", "wayland");

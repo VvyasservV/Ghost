@@ -146,6 +146,19 @@ int main(int argc, char **argv) {
                                    QFile::WriteOther | QFile::WriteGroup)) ==
          0);
   assert(archivo.readAll() == "[]");
+  {
+    // La carpeta es solo del usuario, y una creada antes con 0755 se cierra al abrir Ghost.
+    const auto carpeta = datos.filePath("ghost");
+    const auto otros = QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup | QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
+    const auto abierta = [&] { return bool(QFileInfo(carpeta).permissions() & otros); };
+    assert(!abierta());
+    QFile::setPermissions(carpeta, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner | QFile::ReadGroup |
+                                       QFile::ExeGroup | QFile::ReadOther | QFile::ExeOther);
+    assert(abierta());
+    Contexto otra;
+    otra.privacidad(true);
+    assert(!abierta());
+  }
   if (argc == 2) {
     ctx.pdf(QUrl::fromLocalFile(QFileInfo(argv[1]).absoluteFilePath()));
     QElapsedTimer reloj;

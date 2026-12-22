@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
   QObject::connect(&ia, &Asistente::cortada, [&](QString t, QString e, QString m) { llegada = {"cortada", t, e, m}; });
   const auto guion = [&](const char *lineas) {
     QFile f(carpeta.filePath("guion"));
-    f.open(QIODevice::WriteOnly);
+    if (!f.open(QIODevice::WriteOnly)) return;
     f.write(lineas);
     QFile::remove(carpeta.filePath("enviado.json"));
     llegada.clear();

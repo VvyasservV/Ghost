@@ -50,13 +50,18 @@ class Contexto : public QObject {
     }
     return -1;
   }
+  // Carpeta solo para el usuario (ADR-0005, D10a). También cierra la que se creó antes con 0755.
+  static bool carpetaPrivada(const QString &carpeta) {
+    return QDir().mkpath(carpeta) &&
+           QFile::setPermissions(carpeta, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+  }
   bool guardar(QJsonArray nuevos) {
     if (!permitido || !valido)
       return false;
     QSaveFile archivo(ruta);
     const auto bytes = QJsonDocument(nuevos).toJson(QJsonDocument::Compact);
     if (bytes.size() > 4 * 1024 * 1024 ||
-        !QDir().mkpath(QFileInfo(ruta).absolutePath()) ||
+        !carpetaPrivada(QFileInfo(ruta).absolutePath()) ||
         !archivo.open(QIODevice::WriteOnly) ||
         !archivo.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
         archivo.write(bytes) != bytes.size() || !archivo.commit()) {
@@ -159,6 +164,7 @@ public:
       valido = true;
       QFile file(ruta);
       if (file.exists()) {
+        carpetaPrivada(QFileInfo(ruta).absolutePath());
         valido =
             file.size() <= 4 * 1024 * 1024 && file.open(QIODevice::ReadOnly);
         auto doc =
