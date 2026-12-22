@@ -106,10 +106,13 @@ Column {
         datos.visto = vista.panel ? vista.panel.reducirMovimiento : true
         feed.append(datos)
         recalcularPaginas()
-        // Salta a la nueva solo si ya estabas en la última; si lees otra, el contador avisa.
-        if (seguia) irA(inicios.length - 1)
-        else if (datos.tipo === "pregunta") nuevaSinVer = true
-        else actualizarModo()
+        // Solo una pregunta cambia de turno, y solo si ya estabas en el último; si lees otro, el
+        // contador avisa. Lo que dices por el micrófono no mueve la fase ni la cuenta atrás.
+        if (datos.tipo === "pregunta" && seguia) irA(inicios.length - 1)
+        else {
+            if (datos.tipo === "pregunta") nuevaSinVer = true
+            actualizarModo()
+        }
     }
     function preguntar(frase, auto = false, idAudio = "", modo = "", accion = "", imagen = false) {
         if (!activa || !visible || !frase.trim() || pendiente) return

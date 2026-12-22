@@ -217,6 +217,13 @@ int main(int argc, char **argv) {
   verificar(eval("indiceFase").toInt() == 1, "el atajo «fase siguiente» avanza de fase");
   accion("fase_anterior");
   verificar(eval("indiceFase").toInt() == 0, "el atajo «fase anterior» retrocede");
+  accion("fase_siguiente");
+  eval("vista.pausaRestante = 20");
+  evento({{"tipo", "turno"}, {"canal", "micro"}, {"idioma", "es"}, {"texto", "Primero guardo el siguiente nodo"}});
+  verificar(eval("indiceFase").toInt() == 1 && eval("pausaRestante").toInt() == 20 &&
+                eval("feed.get(feed.count-1).tipo").toString() == "propio",
+            "hablar por el micrófono no cambia de fase ni para la cuenta atrás");
+  accion("fase_anterior");
   accion("solucion");
   verificar(gemini.consultas.size() == 3 && gemini.consultas[2][8] == "solucion" &&
                 gemini.consultas[2][9].toString().contains("Fase 1"),
