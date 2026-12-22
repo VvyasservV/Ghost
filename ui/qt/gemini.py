@@ -42,6 +42,13 @@ class AdjuntoRechazado(Fallo):
 class Temporal(Fallo):
     pass
 
+class Cortada(Fallo):
+    """La respuesta se interrumpió cuando ya se había mostrado algo. Ese texto no se pierde ni se
+    reintenta: la vista lo conserva y ofrece continuar. motivo: «limite» (tokens) o «corte» (red)."""
+    def __init__(self, texto, motivo):
+        super().__init__("La respuesta de Gemini se cortó. Vuelve a intentarlo.")
+        self.texto, self.motivo = texto, motivo
+
 def clave():
     # Solo Secret Service (IA3 del ADR-0008). Las variables de entorno se ignoran.
     if CLAVE:
@@ -73,8 +80,7 @@ def aviso_cuota(r):
 def generar(key, sistema, partes, audio=False, flujo=None, primer=None, **opciones):
     for intento in range(2):
         try:
-            if flujo and intento:
-                flujo("")  # el reintento empieza de cero en la vista
+            # Solo se reintenta si no se mostró nada: con texto en la vista, leer_flujo lanza Cortada.
             # El plazo corto al primer byte solo vale para el primer intento.
             return solicitar(key,sistema,partes,audio,flujo=flujo,primer=None if intento else primer,**opciones)
         except (ssl.SSLError, socket.gaierror):
@@ -89,7 +95,12 @@ def leer_flujo(r, flujo):
     """Lee la respuesta SSE de streamGenerateContent y avisa del texto acumulado."""
     texto, fin, tamano = [], None, 0
     while True:
-        linea = r.readline(1000000)
+        try:
+            linea = r.readline(1000000)
+        except (OSError, http.client.HTTPException):
+            if not texto:
+                raise
+            break  # sin finishReason: abajo se trata como un corte
         if not linea:
             break
         tamano += len(linea)
@@ -98,13 +109,24 @@ def leer_flujo(r, flujo):
         linea = linea.strip()
         if not linea.startswith(b"data:"):
             continue
-        trozo = json.loads(linea[5:])
+        try:
+            trozo = json.loads(linea[5:])
+        except ValueError:
+            if not texto:
+                raise
+            break  # la conexión se cerró a mitad de una línea
+        if (trozo.get("promptFeedback") or {}).get("blockReason"):
+            fin = "BLOCKED"
         candidato = (trozo.get("candidates") or [{}])[0]
         nuevo = [p.get("text","") for p in (candidato.get("content") or {}).get("parts") or [] if not p.get("thought")]
         fin = candidato.get("finishReason") or fin
         if any(nuevo):
             texto.extend(nuevo)
             flujo("".join(texto))
+    if fin is None and not texto:
+        raise Temporal("Gemini cortó la conexión antes de responder. Inténtalo de nuevo.")
+    if texto and fin in (None, "MAX_TOKENS"):
+        raise Cortada("".join(texto), "limite" if fin else "corte")
     return {"candidates":[{"finishReason":fin,"content":{"parts":[{"text":"".join(texto)}]}}]}
 
 def conexion(espera):
@@ -119,7 +141,7 @@ def conexion(espera):
     return http.client.HTTPSConnection(HOST,timeout=espera), False
 
 def solicitar(key, sistema, partes, audio, *, hibrida=False, flujo=None, modelo=MODELO, config=None, espera=None,
-              primer=None):
+              primer=None, crudo=False):
     config = config or {"temperature":0.1 if audio else 0.35,"maxOutputTokens":768 if audio else 4096}
     if audio:
         config.update(responseMimeType="application/json",responseSchema={
@@ -165,10 +187,10 @@ def solicitar(key, sistema, partes, audio, *, hibrida=False, flujo=None, modelo=
     if not candidatos or candidatos[0].get("finishReason") != "STOP":
         raise Fallo("Gemini no devolvió una respuesta completa. Intenta una pregunta más breve.")
     partes = candidatos[0]["content"]["parts"]
-    salida = "".join(p.get("text","") for p in partes if not p.get("thought")).strip()
-    if not salida:
+    salida = "".join(p.get("text","") for p in partes if not p.get("thought"))
+    if not salida.strip():
         raise Fallo("Gemini no devolvió texto.")
-    return salida
+    return salida if crudo else salida.strip()  # al continuar, la sangría inicial cuenta
 
 def adjunto(tipo, datos):
     return {"inlineData":{"mimeType":tipo,"data":base64.b64encode(datos).decode("ascii")}}
@@ -237,6 +259,36 @@ ACCIONES = {
     "solucion": (" Acción: devuelve solo «### Fase 1 · Solución» con [ESCRIBE] y el bloque final completo y limpio de "
                  "solucion_anterior, y [TEST]."),
 }
+
+# «Continuar»: retoma una respuesta que se cortó. El texto que ya se veía viaja como dato.
+CONTINUAR = (" Acción: respuesta_cortada es tu respuesta a esta misma pregunta, que se interrumpió. Devuelve solo lo que "
+             "falta desde donde termina, sin repetir nada de lo anterior, sin saludar y sin explicar que continúas: tu "
+             "texto se pegará justo detrás. Si termina dentro de un bloque de código sin cerrar, sigue con la línea de "
+             "código que toca, sin abrir otra valla, y ciérralo al acabar.")
+
+def en_codigo(texto):
+    return sum(l.lstrip().startswith(("```","~~~")) for l in texto.splitlines()) % 2 == 1
+
+def base_continuar(texto):
+    """Lo ya mostrado, sin la palabra a medias (o la línea a medias, dentro de un bloque de código)."""
+    linea = texto.rfind("\n") + 1
+    if en_codigo(texto):
+        return texto[:linea]
+    return texto[:max(linea, texto.rfind(" ") + 1)]
+
+def unir(base, nuevo):
+    """Pega la continuación. Quita la valla que Gemini reabra y lo que repita del final."""
+    if en_codigo(base):
+        nuevo = re.sub(r"^\s*(?:```|~~~)[A-Za-z0-9_+#.-]+[ \t]*\n", "", nuevo).lstrip("\r\n")
+    elif base.endswith("\n"):
+        nuevo = nuevo.lstrip("\r\n")
+    elif base:
+        nuevo = nuevo.lstrip()
+    for k in range(min(len(nuevo), len(base), 400), 11, -1):
+        if base.endswith(nuevo[:k]):
+            nuevo = nuevo[k:]
+            break
+    return base + nuevo
 
 # Modo Rápido: gráficas, tablas, razonamiento numérico o lógico y opción múltiple en pantalla.
 SISTEMA_RAPIDO = (
@@ -398,6 +450,13 @@ def responder(datos, flujo=None):
     tecnico = datos.get("modo") == "tecnico"
     if tecnico:
         sistema = SISTEMA_TECNICO + ACCIONES.get(datos.get("accion"), "")
+    # Una solución por fases con código y diff no cabe siempre en 4096 tokens.
+    config = lambda: {"temperature":0.35, "maxOutputTokens":8192 if tecnico else 4096}
+    base = base_continuar(str(datos.get("continuar") or "")[:60000])
+    if base:
+        sistema += CONTINUAR
+        avisar = flujo
+        flujo = (lambda t: avisar(unir(base, t))) if avisar else None
     previos = historial(datos.get("historial"))
     if previos:
         sistema += HISTORIA
@@ -417,6 +476,8 @@ def responder(datos, flujo=None):
     if tecnico and datos.get("accion") in ACCIONES:
         partes.append({"text":json.dumps({"solucion_anterior":str(datos.get("anterior",""))[:12000]},
                                          ensure_ascii=False)})
+    if base:
+        partes.append({"text":json.dumps({"respuesta_cortada":base},ensure_ascii=False)})
     if previos:
         partes.append({"text":json.dumps({"conversacion_previa":previos},ensure_ascii=False)})
     clip = datos.pop("audioAuto", None) if auto else None
@@ -436,10 +497,14 @@ def responder(datos, flujo=None):
             # Una sola subida de voz. Si falla, queda tiempo para la ruta de texto.
             # AUDIO_INSUFICIENTE no debe asomar en la vista mientras llega.
             vigia = (lambda t: None if "AUDIO_INSUFICIENTE".startswith(t.strip()) else flujo(t)) if flujo else None
-            respuesta = solicitar(key, instrucciones, mixtas, False, hibrida=True, flujo=vigia,
+            respuesta = solicitar(key, instrucciones, mixtas, False, hibrida=True, flujo=vigia, config=config(),
                                   primer=PRIMER_BYTE_AUDIO)
             if respuesta.strip() != "AUDIO_INSUFICIENTE":
                 return {"texto":respuesta, "via":"audio"}
+        except Cortada as c:
+            # Un «AUDIO_INS…» a medias nunca llegó a la vista: queda la ruta de texto.
+            if not "AUDIO_INSUFICIENTE".startswith(c.texto.strip()):
+                return {"texto":c.texto, "via":"audio", "incompleta":c.motivo}
         except (AdjuntoRechazado, Temporal, TimeoutError, ConnectionError, http.client.IncompleteRead):
             pass
         finally:
@@ -461,7 +526,13 @@ def responder(datos, flujo=None):
             raise Fallo("No se pudo leer la pantalla. Usa el texto del ejercicio.")
         partes.append(adjunto("image/png",r.stdout))
     # Una captura grande tarda en subir: el plazo corto al primer byte es solo para texto.
-    resultado = {"texto":generar(key,sistema,partes,flujo=flujo,primer=None if datos.get("imagen") else PRIMER_BYTE)}
+    try:
+        resultado = {"texto":generar(key,sistema,partes,flujo=flujo,config=config(),crudo=bool(base),
+                                     primer=None if datos.get("imagen") else PRIMER_BYTE)}
+    except Cortada as c:
+        resultado = {"texto":c.texto, "incompleta":c.motivo}
+    if base:
+        resultado["texto"] = unir(base, resultado["texto"])
     if auto:
         resultado["via"] = "texto"
     return resultado

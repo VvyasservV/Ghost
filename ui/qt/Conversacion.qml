@@ -305,6 +305,10 @@ Column {
                 Connections {
                     target: gemini
                     function onRespuesta(texto, envio, ok) { if (chat.visible && chat.activa) hilo.terminarIA(texto, envio, ok) }
+                    // Se conserva lo que llegó. Para seguir, basta con pedirlo: el turno va en el historial.
+                    function onCortada(texto, envio, motivo) {
+                        if (chat.visible && chat.activa) hilo.terminarIA(texto, envio + " Respuesta incompleta: " + motivo + ".", true)
+                    }
                     function onParcial(texto) {
                         if (chat.visible && chat.activa && hilo.esperando && mensajes.count)
                             mensajes.set(mensajes.count-1, {respuesta: texto || "Consultando a Gemini…", ia: !!texto})

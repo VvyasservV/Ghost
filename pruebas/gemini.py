@@ -84,12 +84,6 @@ def validar():
         assert g.responder({"solicitud":{"pregunta":"¿Qué usarías?","instrucciones":""}},vistos.append)=={"texto":"Uso una cola."}
         assert vistos==["Uso una ","Uso una cola."], vistos
         assert ":streamGenerateContent?alt=sse" in con.request.call_args.args[1]
-        corto=trozos[:2]+[b'data: {"candidates":[{"content":{"parts":[{"text":"Uso"}]},"finishReason":"MAX_TOKENS"}]}\n', b""]
-        con.getresponse.return_value=Mock(status=200,readline=Mock(side_effect=corto))
-        try:
-            g.responder({"solicitud":{"pregunta":"x","instrucciones":""}},vistos.append); raise AssertionError("debía fallar")
-        except g.Fallo:
-            pass
         # Memoria de hilo: los turnos previos van como datos, recortados y con su instrucción.
         con.getresponse.return_value=respuesta("Seis")
         largo=[{"pregunta":f"p{i}","respuesta":"r"*2000} for i in range(7)]+["basura"]
@@ -140,6 +134,62 @@ def validar():
         for detalle, esperado in [({"retryDelay":"5s"},"6 s"),({"violations":[{"quotaId":"RequestsPerDay"}]},"diario")]:
             r=Mock(status=429,read=Mock(return_value=json.dumps({"error":{"details":[detalle]}}).encode()))
             assert esperado in g.aviso_cuota(r)
+
+def sse(texto, fin=None):
+    c={"content":{"parts":[{"text":texto}]}}
+    return b"data: "+json.dumps({"candidates":[dict(c,finishReason=fin) if fin else c]}).encode()+b"\n"
+
+def cortes():
+    """Lo que ya se vio no se pierde ni se reintenta; sin nada en la vista, sí se reintenta."""
+    con=Mock()
+    pregunta={"solicitud":{"pregunta":"¿Qué es REST?","instrucciones":""}}
+    tecnica=dict(pregunta,modo="tecnico")
+    def pedir(datos,*respuestas):
+        vistos=[]
+        con.reset_mock()
+        con.getresponse.side_effect=[Mock(status=200,readline=Mock(side_effect=r)) for r in respuestas]
+        return g.responder(json.loads(json.dumps(datos)),vistos.append),vistos,con.request.call_count
+    def cuerpo():
+        return json.loads(con.request.call_args.args[2])
+    with patch.object(g.http.client,"HTTPSConnection",return_value=con), patch.object(g,"clave",return_value="k"), \
+         patch.object(g.time,"sleep"):
+        for final,motivo in [([sse(" con HTTP","MAX_TOKENS"),b""],"limite"), ([b""],"corte"), ([TimeoutError()],"corte"),
+                             ([ConnectionResetError()],"corte"), ([g.http.client.IncompleteRead(b"")],"corte"),
+                             ([g.ssl.SSLError()],"corte"), ([b'data: {"candid'],"corte")]:
+            r,vistos,veces=pedir(pregunta,[sse("Es un estilo")]+final)
+            assert r=={"texto":vistos[-1],"incompleta":motivo} and "" not in vistos and veces==1, (r,vistos,veces)
+        # Sin nada en la vista, un cuelgue o un cierre se repite una vez.
+        for inicio in ([TimeoutError()],[b""],[ConnectionResetError()]):
+            r,vistos,veces=pedir(pregunta,inicio,[sse("Un estilo","STOP"),b""])
+            assert r=={"texto":"Un estilo"} and vistos==["Un estilo"] and veces==2, (r,vistos,veces)
+        # Auto con audio: lo que ya se vio manda; un AUDIO_INSUFICIENTE a medias nunca se vio.
+        b=io.BytesIO()
+        with wave.open(b,"wb") as w:
+            w.setparams((1,2,16000,0,"NONE","")); w.writeframes(b"\1\0"*16000)
+        auto=dict(pregunta,automatica=True,audioAuto=base64.b64encode(b.getvalue()).decode())
+        r,_,veces=pedir(auto,[sse("Es un"),TimeoutError()])
+        assert r=={"texto":"Es un","via":"audio","incompleta":"corte"} and veces==1
+        r,vistos,veces=pedir(auto,[sse("AUDIO_INS"),b""],[sse("Un estilo","STOP"),b""])
+        assert r=={"texto":"Un estilo","via":"texto"} and vistos==["Un estilo"] and veces==2
+        # Técnico tiene más sitio: una solución por fases no cabe siempre en 4096.
+        pedir(tecnica,[sse("x","STOP"),b""])
+        assert cuerpo()["generationConfig"]["maxOutputTokens"]==8192
+        pedir(pregunta,[sse("x","STOP"),b""])
+        assert cuerpo()["generationConfig"]["maxOutputTokens"]==4096
+        # Continuar: viaja lo ya visto, sin la palabra a medias, y vuelve todo unido.
+        r,vistos,_=pedir(dict(pregunta,continuar="REST usa recur"),[sse("recursos y"),sse(" verbos.","STOP"),b""])
+        assert r=={"texto":"REST usa recursos y verbos."} and vistos==["REST usa recursos y","REST usa recursos y verbos."], (r,vistos)
+        assert json.loads(cuerpo()["contents"][0]["parts"][0]["text"])=={"respuesta_cortada":"REST usa "}
+        assert "respuesta_cortada" in cuerpo()["systemInstruction"]["parts"][0]["text"]
+        # Dentro de un bloque de código se retoma la línea entera, con su sangría.
+        codigo="### Fase 1 · A\n[ESCRIBE]\n```python\ndef f(x):\n    y = x\n    ret"
+        for seguida in ("    return y\n```\n[TEST] f(1) → 1","```python\n    return y\n```\n[TEST] f(1) → 1",
+                        "def f(x):\n    y = x\n    return y\n```\n[TEST] f(1) → 1"):
+            r,_,_=pedir(dict(tecnica,continuar=codigo),[sse(seguida,"STOP"),b""])
+            assert r["texto"]=="### Fase 1 · A\n[ESCRIBE]\n```python\ndef f(x):\n    y = x\n    return y\n```\n[TEST] f(1) → 1", r
+        # Si se vuelve a cortar, queda todo lo unido.
+        r,_,_=pedir(dict(pregunta,continuar="REST usa recur"),[sse("recursos"),b""])
+        assert r=={"texto":"REST usa recursos","incompleta":"corte"}
 
 def dos_lineas():
     # La línea 1 decide qué opción se marca: ni el número de la opción ni el signo se pueden perder.
@@ -262,9 +312,10 @@ async def privacidad():
 
 if __name__=="__main__":
     validar()
+    cortes()
     dos_lineas()
     rapido()
     llavero()
     reserva()
     asyncio.run(privacidad())
-    print("Texto, imagen, recorte de ventana, Rápido, streaming, historial, Técnico, WAV, cuota, llavero, reserva y pausa OK")
+    print("Texto, imagen, recorte de ventana, Rápido, streaming, cortes, historial, Técnico, WAV, cuota, llavero, reserva y pausa OK")

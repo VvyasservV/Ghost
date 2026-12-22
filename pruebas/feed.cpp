@@ -55,6 +55,7 @@ public:
 signals:
   void cambio();
   void respuesta(QString texto, QString envio, bool ok);
+  void cortada(QString texto, QString envio, QString motivo);
   void parcial(QString texto);
 };
 
@@ -222,6 +223,37 @@ int main(int argc, char **argv) {
             "«Solución» reenvía el ejercicio anterior");
   emit gemini.respuesta("```python\ndef reverse(h): ...\n```", "", true);
   esperar();
+
+  std::cout << "Respuestas cortadas\n";
+  auto *item = qobject_cast<QQuickItem *>(raiz);
+  eval("vista.preguntar('Why REST?')");
+  esperar();
+  emit gemini.parcial("REST uses reso");
+  emit gemini.cortada("REST uses reso", conCv, "se cortó la conexión");
+  esperar();
+  verificar(eval("feed.get(feed.count-1).texto").toString() == "REST uses reso" && !vista->property("pendiente").toBool(),
+            "una respuesta cortada conserva lo que ya se leía");
+  verificar(hayTexto(item, "Respuesta incompleta: se cortó la conexión.") && hayTexto(item, "Continuar"),
+            "avisa que está incompleta y ofrece continuar");
+  const int antesDeSeguir = gemini.consultas.size(), entradas = eval("feed.count").toInt();
+  eval("vista.continuar()");
+  esperar();
+  verificar(gemini.consultas.size() == antesDeSeguir + 1 && gemini.consultas.last()[8] == "continuar" &&
+                gemini.consultas.last()[9] == "REST uses reso" && gemini.consultas.last()[0] == "Why REST?",
+            "«Continuar» envía la misma pregunta con lo ya visto");
+  verificar(eval("feed.get(feed.count-1).texto").toString() == "REST uses reso", "y no borra el texto mientras espera");
+  emit gemini.respuesta("Gemini agotó el tiempo de espera.", "", false);
+  esperar();
+  verificar(eval("feed.get(feed.count-1).texto").toString() == "REST uses reso" && hayTexto(item, "Continuar") &&
+                eval("feed.get(feed.count-1).envio").toString() == conCv,
+            "si continuar falla, vuelve la respuesta de antes");
+  eval("vista.continuar()");
+  esperar();
+  emit gemini.respuesta("REST uses resources.", conCv, true);
+  esperar();
+  verificar(eval("feed.get(feed.count-1).texto").toString() == "REST uses resources." && !hayTexto(item, "Continuar") &&
+                eval("feed.count").toInt() == entradas,
+            "al completarse, se queda en la misma burbuja y sin aviso");
 
   std::cout << "Rápido\n";
   for (int i = 0; i < 4; ++i) accion("rapido_anexar");

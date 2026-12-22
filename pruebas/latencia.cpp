@@ -85,6 +85,11 @@ int main(int argc, char **argv) {
     ++paso;
     QTimer::singleShot(7000, siguiente);  // el plan gratuito limita las solicitudes por minuto
   });
+  QObject::connect(&ia, &Asistente::cortada, [&](QString, QString, QString motivo) {
+    std::printf("  respuesta incompleta: %s\n", qPrintable(motivo));
+    ++paso;
+    QTimer::singleShot(7000, siguiente);
+  });
   siguiente = [&] {
     if (paso >= total) {
       for (bool r : {false, true}) {

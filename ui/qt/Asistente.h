@@ -49,6 +49,10 @@ private:
     QString clip, idClip;
     quint64 secuencia = 0;
     bool enviandoAudio = false;
+    // Texto de la consulta en curso que ya está en la vista. Si la consulta falla a medias, no se
+    // pierde. En Rápido no se guarda: un resultado a medias puede leerse como otro resultado.
+    QString mostrado;
+    bool conservar = false;
     // Modo Rápido (ADR-0005): capturas PNG solo en memoria. «cola» espera a «Resolver»;
     QList<QByteArray> cola;
     LoteRapido lote;
@@ -263,6 +267,8 @@ public:
                 datos["anterior"]=anterior.left(12000);
             }
         }
+        // «Continuar» retoma una respuesta cortada, en cualquier modo. Va entera: importa el final.
+        if (accion == "continuar") datos["continuar"]=anterior;
         // Últimos turnos de la sesión, para que Gemini entienda las repreguntas.
         const auto previos = historialPara(historial, fuentes);
         if (!previos.isEmpty()) datos["historial"]=previos;
@@ -324,11 +330,13 @@ private:
         const bool nuevo=!p;
         if (nuevo) p=proceso();
         actual=p;
+        mostrado.clear();
+        conservar=datos["modo"]!="rapido";
         // gemini.py escribe una línea {"parcial": texto} por trozo y, al final, la respuesta.
         auto leer=[this,p]{
             while (p->canReadLine()) {
                 const auto o=QJsonDocument::fromJson(p->readLine()).object();
-                if (o.contains("parcial")) { if (p==actual && permiso) emit parcial(o["parcial"].toString()); }
+                if (o.contains("parcial")) { if (p==actual && permiso) { mostrado=o["parcial"].toString(); emit parcial(mostrado); } }
                 else if (!o.isEmpty()) p->setProperty("final", o);
             }
         };
@@ -347,8 +355,15 @@ private:
             else if (ok && o["via"]=="respaldo") envio += " Re-analizado con Flash-Lite y más razonamiento: los modelos más capaces no respondieron.";
             else if (ok && (o["via"]=="audio" || o["via"]=="texto"))
                 envio += o["via"]=="audio" ? " Auto · audio del sistema." : " Auto · solo texto.";
+            const auto motivo=o["incompleta"].toString();
+            const bool amedias=!ok && conservar && !mostrado.isEmpty();
+            // Si llegó algún trozo, Gemini recibió la solicitud: la línea de contexto es la suya.
+            if (amedias) { texto=mostrado; envio=resumen; }
             cancelar();
-            if(permiso) emit respuesta(texto, envio, ok);
+            if(!permiso) return;
+            if (ok && !motivo.isEmpty()) emit cortada(texto, envio, motivo=="limite" ? "llegó al límite de longitud" : "se cortó la conexión");
+            else if (amedias) emit cortada(texto, envio, "Gemini dejó de responder");
+            else emit respuesta(texto, envio, ok);
         });
         connect(p,&QProcess::errorOccurred,this,[this,p](auto e){
             if(p==actual && e==QProcess::FailedToStart) {
@@ -356,7 +371,11 @@ private:
             }
         });
         QTimer::singleShot(60000,p,[this,p]{
-            if(p==actual) {cancelar();emit respuesta("Gemini tardó demasiado. Vuelve a intentarlo.", "Sin respuesta; no se confirma ningún envío de contexto.", false);}
+            if(p!=actual) return;
+            const auto visto=conservar ? mostrado : QString();
+            cancelar();
+            if (!visto.isEmpty()) emit cortada(visto, resumen, "Gemini tardó demasiado");
+            else emit respuesta("Gemini tardó demasiado. Vuelve a intentarlo.", "Sin respuesta; no se confirma ningún envío de contexto.", false);
         });
         if (nuevo) p->start("/usr/bin/python3",{"-I","-B",adaptador()});
         p->write(QJsonDocument(datos).toJson(QJsonDocument::Compact));
@@ -367,5 +386,7 @@ signals:
     void vigia(bool activo);
     void cambio();
     void respuesta(QString texto, QString envio, bool ok);
+    // La respuesta se interrumpió cuando ya se había mostrado algo: la vista conserva el texto.
+    void cortada(QString texto, QString envio, QString motivo);
     void parcial(QString texto);
 };

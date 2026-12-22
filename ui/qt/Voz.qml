@@ -102,6 +102,7 @@ Column {
             feed.remove(0, 2)
             if (!seguia) pagina = Math.max(0, pagina - 1)
         }
+        datos.incompleta = ""
         datos.visto = vista.panel ? vista.panel.reducirMovimiento : true
         feed.append(datos)
         recalcularPaginas()
@@ -145,15 +146,31 @@ Column {
             }
         }
     }
-    function cerrarEspera(texto, envio, ok) {
+    function cerrarEspera(texto, envio, ok, incompleta = "") {
+        const base = porContinuar
+        porContinuar = null
         for (let i = feed.count - 1; i >= 0; --i) {
             const f = feed.get(i)
             if (f.tipo === "respuesta" && f.espera) {
-                feed.set(i, {texto: texto, envio: envio, ok: ok, espera: false})
+                // Si «Continuar» falla o se cancela, vuelve lo que ya se podía leer.
+                if (!ok && base) { aviso = texto; feed.set(i, {texto: base.texto, envio: base.envio, ok: true, espera: false, incompleta: base.incompleta}) }
+                else feed.set(i, {texto: texto, envio: envio, ok: ok, espera: false, incompleta: incompleta})
                 actualizarModo()
                 return
             }
         }
+    }
+    // Retoma la respuesta cortada del turno visible en su misma burbuja.
+    property var porContinuar: null
+    function continuar() {
+        const r = indicePagina("respuesta"), q = preguntaActual()
+        if (r < 0 || !q || pendiente || !activa || !feed.get(r).incompleta) return
+        const f = feed.get(r), base = {texto: f.texto, envio: f.envio, incompleta: f.incompleta}, m = f.modo
+        feed.set(r, {espera: true, incompleta: ""})
+        pendiente = gemini.consultar(q, m === "tecnico", fuentes, false, "", false, "", m, "continuar", base.texto, turnosPrevios())
+        if (pendiente) porContinuar = base
+        else { feed.set(r, {espera: false, incompleta: base.incompleta}); aviso = "No se pudo iniciar la consulta." }
+        actualizarModo()
     }
     function cancelar(conservar = false) {
         if (!conservar) gemini.descartarClip()
@@ -207,6 +224,12 @@ Column {
             vista.cerrarEspera(texto, envio, ok)
             if (vista.siguiente && vista.automatico) esperaAuto.restart()
         }
+        function onCortada(texto, envio, motivo) {
+            if (!vista.visible || !vista.activa || !vista.pendiente) return
+            vista.pendiente = false
+            vista.cerrarEspera(texto, envio, true, motivo)
+            if (vista.siguiente && vista.automatico) esperaAuto.restart()
+        }
         function onParcial(texto) {
             if (vista.esperaRapida) { vista.rapidoMostrar(texto); return }
             if (vista.visible && vista.activa && vista.pendiente) vista.rellenarEspera(texto)
@@ -238,6 +261,7 @@ Column {
     property string preguntaVisible: ""
     property string envioVisible: ""
     property bool esperaActual: false
+    property string incompletaVisible: ""
     readonly property var faseActual: datosTecnicos.fases.length ? datosTecnicos.fases[Math.min(indiceFase, datosTecnicos.fases.length - 1)] : null
     property int pausaRestante: -1
     Timer { interval: 1000; repeat: true; running: vista.pausaRestante > 0; onTriggered: vista.pausaRestante -= 1 }
@@ -257,10 +281,11 @@ Column {
     function actualizarModo() {
         const r = indicePagina("respuesta"), q = indicePagina("pregunta")
         preguntaVisible = q < 0 ? "" : feed.get(q).hora + "  ·  " + feed.get(q).texto
-        if (r < 0) { modoActual = "qa"; datosTecnicos = {fases: [], lenguaje: ""}; esperaActual = false; envioVisible = ""; return }
+        if (r < 0) { modoActual = "qa"; datosTecnicos = {fases: [], lenguaje: ""}; esperaActual = false; envioVisible = ""; incompletaVisible = ""; return }
         const d = feed.get(r)
         esperaActual = d.espera
         envioVisible = d.envio
+        incompletaVisible = d.incompleta
         datosTecnicos = d.modo === "tecnico" && d.texto ? formato.fases(d.texto, claro) : {fases: [], lenguaje: ""}
         modoActual = d.modo === "tecnico" && (d.espera || datosTecnicos.fases.length) ? "tecnico" : "qa"
     }
@@ -407,6 +432,23 @@ Column {
         wrapMode: Text.Wrap
         style: contorno ? Text.Outline : Text.Normal
         styleColor: colorContorno
+    }
+    // Aviso al pie de una respuesta que se cortó, con el enlace para retomarla.
+    component NotaIncompleta: Row {
+        property string motivo
+        visible: motivo.length > 0
+        spacing: 12
+        Texto { colorContorno: vista.contornoFuerte; font.pixelSize: 13; color: vista.panel ? vista.panel.avisoColor : vista.tinta; text: "Respuesta incompleta: " + parent.motivo + "." }
+        Texto {
+            visible: !vista.pendiente
+            colorContorno: vista.contornoFuerte
+            font.pixelSize: 13; font.underline: true
+            color: vista.menta
+            text: "Continuar"
+            MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: vista.conGemini(() => vista.continuar()) }
+            Accessible.role: Accessible.Button
+            Accessible.name: "Continuar la respuesta incompleta"
+        }
     }
     // Flecha del paginador: área de 28 px, respuesta al pulsar.
     component Paso: Button {
@@ -981,6 +1023,7 @@ Column {
                     required property string envio
                     required property bool ok
                     required property bool espera
+                    required property string incompleta
                     required property bool visto
                     readonly property int desde: vista.inicios.length ? vista.inicios[vista.pagina] : 0
                     readonly property int hasta: vista.pagina + 1 < vista.inicios.length ? vista.inicios[vista.pagina + 1] : feed.count
@@ -1088,6 +1131,7 @@ Column {
                                         colorContorno: vista.contornoFuerte
                                     }
                                 }
+                                NotaIncompleta { motivo: elemento.incompleta }
                             }
                         }
                         // Qué contexto llevó esta respuesta: discreto, siempre visible al pie.
@@ -1241,6 +1285,7 @@ Column {
                         contorno: true
                         colorContorno: vista.contornoFuerte
                     }
+                    NotaIncompleta { motivo: vista.esperaActual ? "" : vista.incompletaVisible }
                     Texto {
                         visible: !vista.esperaActual && vista.envioVisible.length > 0
                         width: parent.width

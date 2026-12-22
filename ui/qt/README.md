@@ -51,7 +51,7 @@ En **Chat → Contexto**, elige General, Técnico o Presentación. Este selector
 - El chat muestra coincidencias locales, hasta tres extractos de fuentes distintas. Se conservan por separado la pregunta, la plantilla y las referencias con la página de origen. En modo Gemini, «Incluir fuentes» autoriza que se envíe a Google, en cada consulta, el texto completo de las fuentes activas del perfil si suma hasta 60 000 caracteres; si pasa de ahí, se envían los fragmentos con más coincidencias hasta ese límite. Las consultas de «Auto» usan un límite de 16 000 caracteres. Debajo de cada respuesta se indica cuántas fuentes y caracteres llevó esa consulta, solo si Gemini respondió. Activar una fuente más apaga «Incluir fuentes» en Voz y Chat hasta que se vuelva a elegir. «Activar todas» activa de un clic las fuentes del perfil; como cualquier activación, dura solo esta sesión. La plantilla se envía con la pregunta incluso si no se incluyen fuentes.
 
 
-`pruebas/contexto.sh` usa una carpeta temporal para verificar selección, edición, aislamiento entre perfiles, pausa y restauración. Si recibe una ruta absoluta a un PDF sintético con «Python» en la segunda página comprueba además extracción, citas y cancelación.
+`pruebas/contexto.sh` comprueba también qué envía `Asistente` y cómo trata una respuesta cortada, con un `gemini.py` falso. Usa una carpeta temporal para verificar selección, edición, aislamiento entre perfiles, pausa y restauración. Si recibe una ruta absoluta a un PDF sintético con «Python» en la segunda página comprueba además extracción, citas y cancelación.
 
 
 ## Gemini opcional
@@ -79,6 +79,8 @@ Prueba sin red con `python3 -B pruebas/prueba_auto_audio.py`.
 Con Auto encendido y la sesión en marcha, Ghost deja preparado un `gemini.py --reserva` con la clave leída y la conexión TLS abierta. No envía nada hasta que hay consulta. Si en 45 s no la recibe, se cierra y se prepara otra. Así la respuesta no espera a que arranque Python, se lea el llavero ni se abra el TLS. Sin Auto, cada consulta arranca su propio proceso.
 
 Sin imagen, el primer intento espera como mucho 4 s (5 s con audio) a que Gemini empiece a responder. Si no llega nada, se repite al momento, y el segundo intento espera el plazo largo. En las mediciones se colgaba cerca de una solicitud de cada veinte.
+
+El reintento solo ocurre si todavía no se ha mostrado nada. Si la respuesta se corta a medias, por red o por llegar al límite de tokens, Voz conserva el texto, avisa «Respuesta incompleta» y ofrece «Continuar», que pide solo lo que falta y lo une en la misma burbuja. En Chat también se conserva, sin ese enlace. En Rápido no, porque un resultado a medias puede leerse como otro. El límite es de 8192 tokens en Técnico y de 4096 en Q&A.
 
 Para medir con Gemini real, con preguntas públicas y sin fuentes, historial ni audio del usuario:
 

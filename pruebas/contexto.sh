@@ -12,3 +12,10 @@ fi
 g++ -std=c++17 -Wall -Wextra -Iui/qt pruebas/contexto.cpp target/qt/contexto_moc.cpp target/qt/asistente_moc.cpp \
     $("${pc[@]}" --cflags --libs Qt6Core) -o target/qt/prueba-contexto
 target/qt/prueba-contexto "$@"
+# Asistente busca gemini.py respecto a su ejecutable: aquí encuentra el falso.
+p=target/prueba-asistente
+mkdir -p "$p/target/qt" "$p/ui/qt"
+cp pruebas/gemini_falso.py "$p/ui/qt/gemini.py"
+g++ -std=c++17 -Wall -Wextra -Iui/qt pruebas/asistente.cpp target/qt/contexto_moc.cpp target/qt/asistente_moc.cpp \
+    $("${pc[@]}" --cflags --libs Qt6Core) -o "$p/target/qt/prueba-asistente"
+"$p/target/qt/prueba-asistente"
