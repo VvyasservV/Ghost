@@ -8,9 +8,9 @@ inline const QStringList tipos = {"General", "Ejercicios técnicos",
                                   "Experiencia y proyectos", "Cualidades",
                                   "Presentaciones"};
 inline const QStringList bases = {
-    "Responde en el idioma de la pregunta. Empieza por la respuesta directa y "
-    "añade un ejemplo si aclara la idea. Distingue los hechos de las "
-    "suposiciones.",
+    "Responde en el idioma de la pregunta, en primera persona y con lenguaje "
+    "natural para decirlo en voz alta. Empieza por la respuesta directa y "
+    "añade un ejemplo si aclara la idea.",
     R"(Resuelve ejercicios de programación, algoritmos, estructuras de datos, SQL y depuración en el idioma de la pregunta. Adapta las fases y la profundidad a la dificultad. Respeta si pido solo una pista, una explicación, una optimización o pruebas.
 
 [PAUSA] Lee el enunciado o la captura autorizada. Comprueba el lenguaje y la versión solicitados. Si el editor visible usa otro lenguaje, adviértelo al principio. Identifica entradas, salidas, restricciones y casos límite. Si falta un dato esencial, pregunta por él. Explica brevemente tu enfoque y por qué lo elegiste.

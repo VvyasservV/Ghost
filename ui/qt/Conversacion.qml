@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtCore
 import "Local.js" as Local
 
 Column {
@@ -15,11 +16,12 @@ Column {
     property bool gestion: false
     property bool nube: false
     property bool fuentesIA: false
+    // La misma preferencia que en Voz; activar fuentes nuevas no la apaga.
+    Settings { category: "gemini"; property alias incluirFuentes: chat.fuentesIA }
     property bool avisoIA: false
     function desconectar() {
         if (historial.item) historial.item.cancelarIA()
         nube = false
-        fuentesIA = false
         avisoIA = false
     }
     onActivaChanged: if (!activa) { desconectar(); limpiarLectura(); gestion=false; borrador=""; anchoTexto=0 }
@@ -303,7 +305,6 @@ Column {
                 Connections {
                     target: gemini
                     function onRespuesta(texto, envio, ok) { if (chat.visible && chat.activa) hilo.terminarIA(texto, envio, ok) }
-                    function onFuentesCaducadas() { chat.fuentesIA = false }
                 }
                 function enviar(pregunta, sugerencia, ejercicio, imagen) {
                     const texto = ejercicio ? pregunta : pregunta.trim()
@@ -325,7 +326,7 @@ Column {
                 ListModel { id: mensajes }
                 Connections {
                     target: chat.contexto
-                    function onReinicio() { hilo.esperando=false; chat.fuentesIA=false; mensajes.clear(); editor.text=""; chat.anchoTexto=0 }
+                    function onReinicio() { hilo.esperando=false; mensajes.clear(); editor.text=""; chat.anchoTexto=0 }
                 }
                 Column {
                     width: parent.width

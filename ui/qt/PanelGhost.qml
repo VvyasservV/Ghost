@@ -17,10 +17,16 @@ Rectangle {
     property bool reducirMovimiento: true
     property Component conversacion: null
     // Ancho que pide el panel: 360 px plegado; en Voz o Chat, el ancho de lectura elegido
-    // (440–720 px). El alto lo acota altoMaximo: más allá, desplazan las vistas por dentro.
-    property int anchoLectura: 560
+    // (640–1040 px). Franja panorámica: Voz en sesión no pasa de ~320 px de alto y Chat
+    // se acota al 55 % de la pantalla; más allá, desplazan las vistas por dentro.
+    property int anchoLectura: 800
+    // Voz en sesión se dibuja como HUD: sin cabecera ni fondo, solo su barra y sus burbujas.
+    property bool hud: false
+    readonly property bool hudVisible: hud && !abierto
+    readonly property int altoHud: 320
+    property bool arrastreExterno: false
     readonly property real anchoDeseado: (chat && cargaChat.item) || audio ? anchoLectura : 360
-    readonly property real altoMaximo: Math.round(Screen.height * 0.70)
+    readonly property real altoMaximo: Math.round(Screen.height * 0.55)
     readonly property bool pausado: !!estado && estado.privacidad === "pausada"
     readonly property var obs: estado ? estado.observacion : null
     readonly property var valor: estado ? estado.valoracion : null
@@ -43,8 +49,15 @@ Rectangle {
         category: "panel"
         property alias tema: panel.tema
         property alias opacidad: panel.opacidad
-        property alias anchoLectura: panel.anchoLectura
+        property alias anchoHud: panel.anchoLectura
+        property alias tinteBurbujas: panel.opacidadLectura
     }
+    // Tinte de las burbujas de Voz, aparte del fondo: bajo sobre un editor oscuro, más alto
+    // sobre una página clara. El texto lleva siempre un contorno fino para leerse encima.
+    property real opacidadLectura: 0.5
+    readonly property color contornoFuerte: claro ? "#ccffffff" : "#cc000000"
+    function ajustarFondo(paso) { opacidad = Math.min(0.9, Math.max(0.1, Math.round((opacidad + paso) * 20) / 20)) }
+    function ajustarLectura(paso) { opacidadLectura = Math.min(0.95, Math.max(0.3, Math.round((opacidadLectura + paso) * 20) / 20)) }
     // Fondo translúcido: lo de debajo debe verse (GHOST_CONTEXT, Notch flotante).
     property real opacidad: 0.32
     signal mover(real dx, real dy)
@@ -52,11 +65,12 @@ Rectangle {
     signal arrastreInicio()
     // En la variante de ventana flotante, el compositor mueve la ventana.
     property bool moverPorSistema: false
-    readonly property bool arrastrando: asa.pressed
-    implicitHeight: cuerpo.height + 28
+    readonly property bool arrastrando: asa.pressed || arrastreExterno
+    implicitHeight: cuerpo.height + (hudVisible ? 0 : 28)
     radius: 18
-    color: claro ? Qt.rgba(0.97, 0.97, 0.96, opacidad) : Qt.rgba(0.06, 0.06, 0.07, opacidad)
-    border.color: capa(0.18)
+    // En HUD el fondo desaparece: se ve el editor y solo tiñen la barra y las burbujas.
+    color: hudVisible ? "transparent" : claro ? Qt.rgba(0.97, 0.97, 0.96, opacidad) : Qt.rgba(0.06, 0.06, 0.07, opacidad)
+    border.color: hudVisible ? "transparent" : capa(0.18)
 
     function efecto() {
         if (!valor) return "Sin datos"
@@ -175,10 +189,11 @@ Rectangle {
 
     Column {
         id: cuerpo
-        x: 16; y: 14
-        width: panel.width - 32
+        x: panel.hudVisible ? 0 : 16; y: panel.hudVisible ? 0 : 14
+        width: panel.width - 2 * x
         spacing: 12
         Item {
+            visible: !panel.hud
             width: parent.width
             height: Math.max(42, resumen.height)
             // Arrastrar la cabecera mueve el panel adonde no desvíe la mirada.
@@ -200,6 +215,12 @@ Rectangle {
                     dx = 0; dy = 0
                 }
                 Timer { interval: 40; repeat: true; running: asa.pressed; onTriggered: asa.aplicar() }
+            }
+            // Rueda sobre la cabecera: opacidad del fondo en pasos de 5 %, sin abrir el menú.
+            WheelHandler {
+                target: null
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: e => { if (e.angleDelta.y !== 0) panel.ajustarFondo(e.angleDelta.y > 0 ? 0.05 : -0.05) }
             }
             Canvas {
                 id: icono
@@ -264,7 +285,7 @@ Rectangle {
         }
         Etiqueta {
             width: parent.width
-            visible: !panel.abierto && text.length > 0
+            visible: !panel.abierto && !panel.hud && text.length > 0
             text: panel.valor && !panel.reposo && panel.valor.efecto_visual !== "desconocido" ? panel.efecto() : ""
         }
         Etiqueta {
@@ -333,8 +354,19 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Fondo " + Math.round(panel.opacidad * 100) + " %"
                 }
-                Boton { id: menos; titulo: "−"; onPulsado: panel.opacidad = Math.max(0.1, Math.round((panel.opacidad - 0.1) * 10) / 10) }
-                Boton { id: mas; titulo: "+"; onPulsado: panel.opacidad = Math.min(0.9, Math.round((panel.opacidad + 0.1) * 10) / 10) }
+                Boton { id: menos; titulo: "−"; onPulsado: panel.ajustarFondo(-0.05) }
+                Boton { id: mas; titulo: "+"; onPulsado: panel.ajustarFondo(0.05) }
+            }
+            Row {
+                width: parent.width
+                spacing: 6
+                Etiqueta {
+                    width: parent.width - menosLectura.width - masLectura.width - 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Burbujas " + Math.round(panel.opacidadLectura * 100) + " %"
+                }
+                Boton { id: menosLectura; titulo: "−"; Accessible.name: "Burbujas más transparentes"; onPulsado: panel.ajustarLectura(-0.05) }
+                Boton { id: masLectura; titulo: "+"; Accessible.name: "Burbujas más opacas"; onPulsado: panel.ajustarLectura(0.05) }
             }
             Row {
                 width: parent.width
@@ -344,8 +376,8 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Ancho de lectura " + panel.anchoLectura + " px"
                 }
-                Boton { id: estrecho; titulo: "−"; Accessible.name: "Estrechar lectura"; onPulsado: panel.anchoLectura = Math.max(440, panel.anchoLectura - 40) }
-                Boton { id: ancho; titulo: "+"; Accessible.name: "Ensanchar lectura"; onPulsado: panel.anchoLectura = Math.min(720, panel.anchoLectura + 40) }
+                Boton { id: estrecho; titulo: "−"; Accessible.name: "Estrechar lectura"; onPulsado: panel.anchoLectura = Math.max(640, panel.anchoLectura - 40) }
+                Boton { id: ancho; titulo: "+"; Accessible.name: "Ensanchar lectura"; onPulsado: panel.anchoLectura = Math.min(1040, panel.anchoLectura + 40) }
             }
             Row {
                 visible: !panel.moverPorSistema

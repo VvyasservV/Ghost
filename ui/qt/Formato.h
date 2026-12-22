@@ -69,7 +69,7 @@ class Formato : public QObject {
   };
   static Paleta paleta(bool claro) {
     return claro ? Paleta{"#8a2f5c", "#0f6b3f", "#66665f", "#9a4a0b"}
-                 : Paleta{"#f2a6c4", "#9fdcab", "#a3a39c", "#f2b880"};
+                 : Paleta{"#ff8fbf", "#8ef0a8", "#b4b4ad", "#ffbe6b"};
   }
 
   static const QSet<QString> &claves(const QString &l) {

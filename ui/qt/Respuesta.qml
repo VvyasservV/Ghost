@@ -9,6 +9,10 @@ Column {
     property bool claro: false
     property bool reducirMovimiento: false
     property real tamano: 15
+    // Sobre una superficie opaca el contorno sobra y emborrona el texto.
+    property bool contorno: true
+    property real interlineado: 1.22
+    property color colorContorno: claro ? "#66ffffff" : "#59000000"
     readonly property color tinta: claro ? "#1c1c1e" : "#f4f4f1"
     readonly property color suave: claro ? "#3a3a3c" : "#d4d4cf"
     function capa(a) { return claro ? Qt.rgba(0, 0, 0, a) : Qt.rgba(1, 1, 1, a) }
@@ -36,10 +40,10 @@ Column {
             color: raiz.tinta
             linkColor: raiz.tinta
             font.pixelSize: raiz.tamano
-            lineHeight: 1.22
-            // Contorno tenue: el fondo de Ghost es translúcido.
-            style: Text.Outline
-            styleColor: raiz.claro ? "#66ffffff" : "#59000000"
+            lineHeight: raiz.interlineado
+            // Contorno: se lee sobre lo que haya detrás del fondo translúcido.
+            style: raiz.contorno ? Text.Outline : Text.Normal
+            styleColor: raiz.colorContorno
         }
     }
 
@@ -52,8 +56,8 @@ Column {
             width: parent ? parent.width : 0
             height: cabecera.height + desliza.height + 8
             radius: 10
-            // Contraste para leer código sobre cualquier fondo, sin tapar del todo lo de debajo.
-            color: raiz.claro ? Qt.rgba(1, 1, 1, 0.62) : Qt.rgba(0.02, 0.03, 0.04, 0.58)
+            // Modo HUD: tinte justo para leer el código sin tapar el editor de debajo.
+            color: raiz.claro ? Qt.rgba(1, 1, 1, 0.62) : Qt.rgba(10/255, 12/255, 16/255, 0.55)
             border.color: raiz.capa(0.14)
             Item {
                 id: cabecera
@@ -112,6 +116,7 @@ Column {
                     wrapMode: Text.NoWrap
                     color: raiz.tinta
                     font.family: "JetBrains Mono"
+                    font.weight: Font.Medium
                     font.pixelSize: 13
                     lineHeight: 1.18
                 }

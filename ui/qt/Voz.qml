@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtCore
 
 Column {
     id: vista
@@ -10,6 +11,9 @@ Column {
     property bool nube: false
     property bool automatico: false
     property bool fuentes: false
+    // «Incluir fuentes» se recuerda: activar o leer fuentes nuevas no lo apaga.
+    // Lo que se envía depende de las fuentes activas en esta sesión (ADR-0005).
+    Settings { category: "gemini"; property alias incluirFuentes: vista.fuentes }
     property bool pendiente: false
     property bool avisoIA: false
     // Lo que se quería hacer cuando faltaba aceptar el aviso.
@@ -34,11 +38,36 @@ Column {
     property bool verTranscripcion: false
     function hora() { return Qt.formatTime(new Date(), "HH:mm") }
     // Feed de lectura: preguntas, intervenciones propias y respuestas, en orden.
+    // Se ve una página cada vez: una pregunta con su respuesta. El panel mide lo que mide
+    // la respuesta actual y «‹ 2 / 3 ›» lleva a las anteriores.
+    property var inicios: []
+    property int pagina: 0
+    property bool nuevaSinVer: false
+    readonly property bool enUltima: pagina >= inicios.length - 1
+    function recalcularPaginas() {
+        const r = []
+        for (let i = 0; i < feed.count; ++i)
+            if (i === 0 || feed.get(i).tipo === "pregunta") r.push(i)
+        inicios = r
+        pagina = Math.max(0, Math.min(pagina, r.length - 1))
+    }
+    function irA(n) {
+        pagina = Math.max(0, Math.min(n, inicios.length - 1))
+        if (enUltima) nuevaSinVer = false
+        preguntaAbierta = false
+    }
     function agregar(datos) {
-        if (feed.count >= 40) feed.remove(0, 2)
+        const seguia = enUltima
+        if (feed.count >= 40) {
+            feed.remove(0, 2)
+            if (!seguia) pagina = Math.max(0, pagina - 1)
+        }
         datos.visto = vista.panel ? vista.panel.reducirMovimiento : true
         feed.append(datos)
-        flujo.seguir(feed.count - 1)
+        recalcularPaginas()
+        // Salta a la nueva solo si ya estabas en la última; si lees otra, el contador avisa.
+        if (seguia) irA(inicios.length - 1)
+        else if (datos.tipo === "pregunta") nuevaSinVer = true
     }
     function preguntar(frase, auto = false, idAudio = "") {
         if (!activa || !visible || !frase.trim() || pendiente) return
@@ -53,7 +82,6 @@ Column {
             const f = feed.get(i)
             if (f.tipo === "respuesta" && f.espera) {
                 feed.set(i, {texto: texto, envio: envio, ok: ok, espera: false})
-                flujo.seguir(i - 1)
                 return
             }
         }
@@ -84,6 +112,7 @@ Column {
     Component.onDestruction: {
         cancelar()
         if (vista.panel && vista.panel.voz && vista.usarAudio) vista.panel.voz.audioAuto(false)
+        if (vista.panel) { vista.panel.hud = false; vista.panel.arrastreExterno = false }
     }
     Connections {
         target: gemini
@@ -93,19 +122,33 @@ Column {
             vista.cerrarEspera(texto, envio, ok)
             if (vista.siguiente && vista.automatico) esperaAuto.restart()
         }
-        // Hay una fuente activa nueva: el permiso de incluir fuentes se vuelve a pedir.
-        function onFuentesCaducadas() { vista.fuentes = false }
     }
     readonly property bool activa: fase === "cargando" || fase === "escuchando"
     readonly property color tinta: panel ? panel.tinta : "white"
     readonly property color menta: panel && panel.claro ? "#005945" : "#a2f2d5"
     readonly property color velo: panel && panel.claro ? "#b8fffefa" : "#ac101719"
+    // Superficie de lectura del feed: casi opaca para leer sobre cualquier fondo.
+    // El resto del panel conserva la transparencia elegida.
+    // HUD: el panel no tiene fondo; tiñen la barra y las burbujas, y el texto lleva contorno.
+    readonly property real tinte: panel ? panel.opacidadLectura : 0.5
+    readonly property bool claro: !!panel && panel.claro
+    readonly property color burbuja: claro ? Qt.rgba(0.98, 0.98, 0.97, tinte) : Qt.rgba(14/255, 16/255, 20/255, tinte)
+    // La pregunta, un punto más neutra que la respuesta.
+    readonly property color burbujaPregunta: claro ? Qt.rgba(0.93, 0.93, 0.92, tinte * 0.9) : Qt.rgba(38/255, 41/255, 46/255, tinte * 0.9)
+    readonly property color bordeBurbuja: claro ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.10)
+    readonly property color contornoFuerte: panel ? panel.contornoFuerte : "transparent"
+    readonly property int altoBarra: 34
+    property bool verMenu: false
+    property bool preguntaAbierta: false
+    property real altoPregunta: 0
+    onActivaChanged: { if (panel) panel.hud = activa; if (!activa) { verMenu = false; if (panel) panel.abierto = false } }
+    onPanelChanged: if (panel) panel.hud = activa
+    readonly property color tenue: panel && panel.claro ? "#5c5c58" : "#a9aca6"
     spacing: 10
     function parar() {
         cancelar()
         usarAudio=false
         automatico=false
-        fuentes=false
         nube=false
         avisoIA=false
         alAceptar=null
@@ -113,6 +156,9 @@ Column {
         panel.voz.detener()
         turnos.clear()
         feed.clear()
+        inicios = []
+        pagina = 0
+        nuevaSinVer = false
         verTranscripcion = false
         aviso = ""
     }
@@ -152,12 +198,77 @@ Column {
         }
     }
     component Texto: Text {
+        property bool contorno: true
+        property color colorContorno: vista.panel ? vista.panel.contorno : "transparent"
         textFormat: Text.PlainText
         color: vista.tinta
         font.pixelSize: 13
         wrapMode: Text.Wrap
-        style: Text.Outline
-        styleColor: vista.panel ? vista.panel.contorno : "transparent"
+        style: contorno ? Text.Outline : Text.Normal
+        styleColor: colorContorno
+    }
+    // Flecha del paginador: área de 28 px, respuesta al pulsar.
+    component Paso: Button {
+        id: paso
+        property string simbolo
+        property string nombre
+        property int tamanoSimbolo: 18
+        implicitWidth: 28; implicitHeight: 28
+        Accessible.name: nombre
+        opacity: enabled ? 1 : 0.35
+        scale: down ? 0.97 : 1
+        Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
+        background: Rectangle { radius: 14; color: paso.down ? vista.panel.capa(0.14) : (paso.hovered ? vista.panel.capa(0.08) : "transparent"); border.color: paso.visualFocus ? vista.tinta : "transparent" }
+        contentItem: Text { text: paso.simbolo; textFormat: Text.PlainText; color: vista.tinta; style: Text.Outline; styleColor: vista.contornoFuerte; font.pixelSize: paso.tamanoSimbolo; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+    }
+    // Interruptor mínimo de la barra del HUD (24 px de alto, 28 de área con el margen).
+    component Chip: Button {
+        id: chip
+        property bool elegida: false
+        implicitHeight: 24
+        leftPadding: 10; rightPadding: 10
+        Accessible.checkable: true
+        Accessible.checked: elegida
+        scale: down ? 0.97 : 1
+        Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
+        background: Rectangle {
+            radius: 12
+            color: chip.elegida ? vista.menta : (chip.down ? vista.panel.capa(0.14) : vista.panel.capa(0.06))
+            border.color: chip.visualFocus ? vista.tinta : (chip.elegida ? "transparent" : vista.bordeBurbuja)
+        }
+        contentItem: Text {
+            text: chip.text + (chip.elegida ? " ✓" : "")
+            textFormat: Text.PlainText
+            color: chip.elegida ? (vista.claro ? "white" : "#092e24") : vista.tinta
+            style: chip.elegida ? Text.Normal : Text.Outline
+            styleColor: vista.contornoFuerte
+            font.pixelSize: 12; font.weight: Font.DemiBold
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+    // Interruptor compacto de la fila de opciones; el estado se lee también en el texto.
+    component Interruptor: Button {
+        id: llave
+        property bool elegida: false
+        implicitHeight: 28
+        leftPadding: 12; rightPadding: 12
+        scale: down ? 0.97 : 1
+        Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        Accessible.checkable: true
+        Accessible.checked: elegida
+        background: Rectangle {
+            radius: 14
+            color: llave.elegida ? vista.menta : vista.velo
+            border.color: llave.visualFocus || llave.hovered ? vista.tinta : "transparent"
+        }
+        contentItem: Text {
+            text: llave.text + (llave.elegida ? " ✓" : "")
+            textFormat: Text.PlainText
+            color: llave.elegida ? (vista.panel && vista.panel.claro ? "white" : "#092e24") : vista.tinta
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 12; font.weight: Font.DemiBold
+        }
     }
     component Accion: Button {
         id: boton
@@ -178,8 +289,184 @@ Column {
             font.pixelSize: 13; font.weight: Font.DemiBold
         }
     }
-    Rectangle { width: parent.width; height: 1; color: vista.panel ? vista.panel.capa(.2) : "transparent" }
+    // Barra única del HUD (34 px): estado, Auto, Fuentes, transcripción en una línea,
+    // páginas y •••. Arrastrarla mueve Ghost; la rueda encima cambia el tinte de las burbujas.
+    Rectangle {
+        id: barra
+        visible: vista.activa
+        width: parent.width
+        height: vista.altoBarra
+        radius: height / 2
+        color: vista.burbuja
+        border.color: vista.bordeBurbuja
+        MouseArea {
+            id: arrastre
+            anchors.fill: parent
+            property real px: 0
+            property real py: 0
+            property real dx: 0
+            property real dy: 0
+            onPressed: m => { px = m.x; py = m.y; dx = 0; dy = 0; vista.panel.arrastreExterno = true; vista.panel.arrastreInicio() }
+            onPositionChanged: m => { if (pressed && !vista.panel.moverPorSistema) { dx = m.x - px; dy = m.y - py } }
+            onReleased: { aplicar(); vista.panel.arrastreExterno = false }
+            onCanceled: vista.panel.arrastreExterno = false
+            function aplicar() {
+                if (dx === 0 && dy === 0) return
+                vista.panel.mover(dx, dy)
+                dx = 0; dy = 0
+            }
+            Timer { interval: 40; repeat: true; running: arrastre.pressed; onTriggered: arrastre.aplicar() }
+        }
+        WheelHandler {
+            target: null
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: e => { if (vista.panel && e.angleDelta.y !== 0) vista.panel.ajustarLectura(e.angleDelta.y > 0 ? 0.05 : -0.05) }
+        }
+        Row {
+            id: izquierda
+            x: 12
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 8; height: 8; radius: 4
+                color: vista.fase === "cargando" ? vista.panel.avisoColor : "#f58071"
+                Accessible.name: vista.fase === "cargando" ? "Preparando audio" : "Escuchando"
+            }
+            Chip {
+                visible: vista.fuente !== "micro"
+                text: "Auto"
+                Accessible.name: "Auto: responder solo a las preguntas detectadas"
+                elegida: vista.automatico
+                onClicked: {
+                    if (vista.automatico) vista.ajustarAudio(false)
+                    vista.automatico = !vista.automatico
+                }
+            }
+            Chip {
+                text: "Fuentes"
+                Accessible.name: "Incluir el texto de las fuentes activas"
+                elegida: vista.fuentes
+                onClicked: vista.fuentes = !vista.fuentes
+            }
+        }
+        // Transcripción en vivo, una línea; al tocarla se despliegan los turnos.
+        Item {
+            id: enVivo
+            anchors.left: izquierda.right; anchors.leftMargin: 10
+            anchors.right: derecha.left; anchors.rightMargin: 8
+            height: parent.height
+            Texto {
+                anchors.left: parent.left; anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                colorContorno: vista.contornoFuerte
+                font.pixelSize: 12
+                wrapMode: Text.NoWrap
+                elide: Text.ElideLeft
+                opacity: turnos.count ? 0.92 : 0.7
+                text: turnos.count ? ((turnos.get(turnos.count-1).origen === "micro" ? "TÚ  " : "SISTEMA  ") + turnos.get(turnos.count-1).frase)
+                    : vista.fase === "cargando" ? "Cargando el modelo local…" : "Esperando voz…"
+            }
+            MouseArea {
+                anchors.fill: parent
+                enabled: turnos.count > 0
+                onClicked: vista.verTranscripcion = !vista.verTranscripcion
+            }
+            Accessible.role: Accessible.Button
+            Accessible.name: vista.verTranscripcion ? "Ocultar transcripción" : "Ver transcripción"
+        }
+        Row {
+            id: derecha
+            anchors.right: parent.right; anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 0
+            Row {
+                visible: vista.inicios.length > 1
+                anchors.verticalCenter: parent.verticalCenter
+                Paso { simbolo: "‹"; nombre: "Turno anterior"; enabled: vista.pagina > 0; onClicked: vista.irA(vista.pagina - 1) }
+                Button {
+                    id: contador
+                    implicitHeight: 28
+                    leftPadding: 4; rightPadding: 4
+                    Accessible.name: "Ir al último turno"
+                    background: Rectangle { radius: 14; color: contador.down ? vista.panel.capa(0.12) : "transparent"; border.color: contador.visualFocus ? vista.tinta : "transparent" }
+                    contentItem: Text {
+                        textFormat: Text.PlainText
+                        text: (vista.pagina + 1) + " / " + vista.inicios.length + (vista.nuevaSinVer ? " •" : "")
+                        color: vista.nuevaSinVer ? vista.menta : vista.tinta
+                        style: Text.Outline; styleColor: vista.contornoFuerte
+                        font.pixelSize: 12; font.weight: Font.DemiBold
+                        font.features: { "tnum": 1 }
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: vista.irA(vista.inicios.length - 1)
+                }
+                Paso { simbolo: "›"; nombre: "Turno siguiente"; enabled: !vista.enUltima; onClicked: vista.irA(vista.pagina + 1) }
+            }
+            Paso {
+                simbolo: "•••"
+                tamanoSimbolo: 13
+                implicitWidth: 36
+                nombre: vista.verMenu ? "Cerrar el menú de Voz" : "Menú de Voz"
+                onClicked: vista.verMenu = !vista.verMenu
+            }
+        }
+    }
+    // Menú de Voz: lo que antes ocupaba sitio fijo (avisos, Audio, Detener) vive aquí.
+    Rectangle {
+        id: menuVoz
+        visible: vista.activa && vista.verMenu
+        width: parent.width
+        height: opciones.height + 20
+        radius: 14
+        color: vista.burbuja
+        border.color: vista.bordeBurbuja
+        Column {
+            id: opciones
+            x: 12; y: 10
+            width: parent.width - 24
+            spacing: 8
+            Interruptor {
+                visible: vista.automatico && !vista.nube && vista.fuente !== "micro"
+                text: "Audio del sistema a Gemini"
+                Accessible.name: "Enviar a Gemini el audio del sistema de cada pregunta"
+                elegida: vista.usarAudio
+                onClicked: {
+                    if (vista.usarAudio) vista.ajustarAudio(false)
+                    else vista.conGemini(() => {
+                        if (vista.automatico && !vista.nube && vista.fuente !== "micro")
+                            vista.ajustarAudio(true)
+                    })
+                }
+            }
+            Texto {
+                width: parent.width
+                colorContorno: vista.contornoFuerte
+                font.pixelSize: 12
+                text: (vista.nube ? "Audio a Gemini: cada turno se envía a Google. " : "") +
+                      (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini las preguntas detectadas en Sistema" : "Responder envía a Gemini el turno elegido") +
+                      (vista.fuentes ? ", con el texto de tus fuentes activas." : ".") +
+                      (vista.usarAudio ? " Con Audio se envían hasta 15 s por consulta." : "") +
+                      " Cerrar u ocultar detiene la sesión y borra el texto."
+            }
+            Row {
+                spacing: 6
+                Accion {
+                    text: vista.panel && vista.panel.abierto ? "Cerrar ajustes" : "Ajustes de Ghost"
+                    leftPadding: 12; rightPadding: 12
+                    onClicked: vista.panel.abierto = !vista.panel.abierto
+                }
+                Accion {
+                    text: "Detener y borrar"
+                    leftPadding: 12; rightPadding: 12
+                    onClicked: vista.parar()
+                }
+            }
+        }
+    }
+    Rectangle { visible: !vista.activa; width: parent.width; height: 1; color: vista.panel ? vista.panel.capa(.2) : "transparent" }
     Row {
+        visible: !vista.activa
         width: parent.width
         spacing: 8
         Rectangle {
@@ -223,41 +510,47 @@ Column {
                 ambos:"Sistema y micrófono por separado. Usa audífonos para evitar el eco."})[vista.fuente] + (vista.nube ? " Cada turno se enviará a Google. Pide consentimiento. Puede consumir crédito." : (vista.usarAudio ? " Auto puede enviar clips a Google." : " La transcripción se realiza en este equipo."))
     }
     Row {
+        visible: !vista.activa
         width: parent.width
         spacing: 6
-        Accion {
+        Interruptor {
             visible: vista.fuente !== "micro"
-            text: vista.automatico ? "Auto · Sí" : "Auto · No"
+            text: "Auto"
+            Accessible.name: "Auto: responder solo a las preguntas detectadas"
             elegida: vista.automatico
             onClicked: {
                 if (vista.automatico) vista.ajustarAudio(false)
                 vista.automatico=!vista.automatico
             }
         }
-        Accion {
-            text: vista.fuentes ? "Con fuentes ✓" : "Incluir fuentes"
+        Interruptor {
+            text: "Fuentes"
+            Accessible.name: "Incluir el texto de las fuentes activas"
             elegida: vista.fuentes
             onClicked: vista.fuentes=!vista.fuentes
         }
-    }
-    Accion {
-        visible: vista.automatico && !vista.nube && vista.fuente !== "micro"
-        text: vista.usarAudio ? "Audio del sistema · Sí" : "Enviar audio del sistema a Gemini"
-        elegida: vista.usarAudio
-        onClicked: {
-            if (vista.usarAudio) vista.ajustarAudio(false)
-            else vista.conGemini(() => {
-                if (vista.automatico && !vista.nube && vista.fuente !== "micro")
-                    vista.ajustarAudio(true)
-            })
+        Interruptor {
+            visible: vista.automatico && !vista.nube && vista.fuente !== "micro"
+            text: "Audio"
+            Accessible.name: "Enviar a Gemini el audio del sistema de cada pregunta"
+            elegida: vista.usarAudio
+            onClicked: {
+                if (vista.usarAudio) vista.ajustarAudio(false)
+                else vista.conGemini(() => {
+                    if (vista.automatico && !vista.nube && vista.fuente !== "micro")
+                        vista.ajustarAudio(true)
+                })
+            }
         }
     }
+    // Las explicaciones solo antes de empezar; durante la sesión manda el feed.
     Texto {
+        visible: !vista.activa
         width: parent.width; font.pixelSize: 12
         text: (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini preguntas detectadas en Sistema" : "Responder envía a Gemini el turno elegido") +
               " y tu plantilla" + (vista.fuentes ? ", con el texto de tus fuentes activas." : ".") + (vista.automatico && !vista.nube && vista.fuente !== "micro" ?
                   (vista.usarAudio ? " Se envían hasta 15 s por consulta, incluidas notificaciones. Si falla el audio se usa texto." :
-                   " Solo texto. Para incluir clips de hasta 15 s, pide permiso a los participantes.") : "") + " Puede consumir crédito."
+                   " Solo texto. Para incluir clips de hasta 15 s, pide permiso a los participantes.") : "") + " Puede consumir crédito. Cerrar u ocultar detiene la sesión y borra el texto."
     }
     Loader {
         width: parent.width
@@ -272,54 +565,10 @@ Column {
     }
     ListModel { id: turnos }
     ListModel { id: feed }
-    // Transcripción en una línea; al tocarla se despliegan los últimos turnos.
-    Rectangle {
-        visible: vista.activa
-        width: parent.width
-        height: linea.height + 14
-        radius: 10
-        color: vista.panel ? vista.panel.capa(vista.verTranscripcion ? 0.12 : 0.07) : "transparent"
-        Row {
-            id: linea
-            x: 11; y: 7
-            width: parent.width - 22
-            spacing: 8
-            Texto {
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 11; font.weight: Font.DemiBold
-                text: !turnos.count ? "" : (turnos.get(turnos.count-1).origen === "micro" ? "TÚ" : "SISTEMA")
-                visible: turnos.count > 0
-                color: vista.panel ? vista.panel.suave : vista.tinta
-            }
-            Texto {
-                width: parent.width - 120
-                anchors.verticalCenter: parent.verticalCenter
-                wrapMode: Text.NoWrap
-                elide: Text.ElideLeft
-                text: turnos.count ? turnos.get(turnos.count-1).frase
-                    : vista.fase==="cargando" ? "Cargando el modelo local…" : "Esperando voz…"
-                opacity: turnos.count ? 1 : 0.7
-            }
-        }
-        Texto {
-            anchors.right: parent.right; anchors.rightMargin: 11
-            anchors.verticalCenter: parent.verticalCenter
-            font.pixelSize: 12
-            visible: turnos.count > 0
-            text: vista.verTranscripcion ? "Ocultar" : "Ver " + turnos.count
-        }
-        MouseArea {
-            anchors.fill: parent
-            enabled: turnos.count > 0
-            onClicked: vista.verTranscripcion = !vista.verTranscripcion
-        }
-        Accessible.role: Accessible.Button
-        Accessible.name: vista.verTranscripcion ? "Ocultar transcripción" : "Ver transcripción"
-    }
     ListView {
         id: lista
         visible: vista.activa && vista.verTranscripcion
-        width: parent.width; height: Math.min(contentHeight, 200); spacing: 6; clip: true
+        width: parent.width; height: Math.min(contentHeight, 132); spacing: 6; clip: true
         model: turnos
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
@@ -351,135 +600,159 @@ Column {
             }
         }
     }
-    // Feed de lectura. Solo sigue al final si ya estabas ahí; si subiste a leer, avisa.
+    // Turno actual en «Z»: la pregunta arriba a la izquierda (60 %) y la respuesta abajo a la
+    // derecha (85 %). Solo se ve un turno; «‹ n / m ›» en la barra lleva a los anteriores.
     Item {
+        id: turno
         visible: vista.activa && feed.count > 0
         width: parent.width
-        height: flujo.height
-        ListView {
-            id: flujo
+        height: columnaTurno.height
+        Column {
+            id: columnaTurno
             width: parent.width
-            height: Math.min(contentHeight, vista.panel ? Math.max(180, vista.panel.altoMaximo - 330) : 360)
-            clip: true
-            spacing: 14
-            model: feed
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
-            property bool nuevas: false
-            readonly property bool alFinal: atYEnd || contentHeight <= height + 4
-            onAtYEndChanged: if (atYEnd) nuevas = false
-            // Lleva a la vista el principio del elemento i (la pregunta y el inicio de su respuesta).
-            function seguir(i) {
-                const estaba = alFinal || count <= 2
-                Qt.callLater(function() {
-                    if (estaba) { flujo.forceLayout(); flujo.positionViewAtIndex(Math.max(0, i), ListView.Beginning); flujo.nuevas = false }
-                    else flujo.nuevas = true
-                })
-            }
-            delegate: Item {
-                id: elemento
-                required property int index
-                required property string tipo
-                required property string texto
-                required property string hora
-                required property string envio
-                required property bool ok
-                required property bool espera
-                required property bool visto
-                width: flujo.width - 10
-                height: contenido.height
-                // Entrada única: aparece y sube 6 px en 180 ms. Sin movimiento si se pidió reducirlo.
-                property real aparicion: visto ? 1 : 0
-                opacity: aparicion
-                transform: Translate { y: (1 - elemento.aparicion) * 6 }
-                NumberAnimation on aparicion {
-                    running: !elemento.visto
-                    to: 1; duration: 180; easing.type: Easing.OutQuint
-                    onFinished: feed.setProperty(elemento.index, "visto", true)
-                }
-                Column {
-                    id: contenido
-                    width: parent.width
-                    spacing: 6
-                    // Pregunta detectada o elegida.
-                    Rectangle {
-                        visible: elemento.tipo === "pregunta"
-                        width: Math.min(parent.width, pregunta.implicitWidth + 22)
-                        height: visible ? pregunta.height + 12 : 0
-                        radius: 9
-                        color: vista.panel ? vista.panel.capa(0.10) : "transparent"
-                        Texto {
-                            id: pregunta
-                            x: 11; y: 6
-                            width: Math.min(implicitWidth, contenido.width - 22)
-                            font.pixelSize: 13
-                            color: vista.menta
-                            text: elemento.texto
-                        }
+            spacing: 8
+            Repeater {
+                model: feed
+                delegate: Item {
+                    id: elemento
+                    required property int index
+                    required property string tipo
+                    required property string texto
+                    required property string hora
+                    required property string envio
+                    required property bool ok
+                    required property bool espera
+                    required property bool visto
+                    readonly property int desde: vista.inicios.length ? vista.inicios[vista.pagina] : 0
+                    readonly property int hasta: vista.pagina + 1 < vista.inicios.length ? vista.inicios[vista.pagina + 1] : feed.count
+                    visible: index >= desde && index < hasta
+                    width: columnaTurno.width
+                    height: visible ? (tipo === "pregunta" ? globoPregunta.height : tipo === "propio" ? propio.height : globoRespuesta.height) : 0
+                    onHeightChanged: if (visible && tipo === "pregunta") vista.altoPregunta = height
+                    onVisibleChanged: if (visible && tipo === "pregunta") vista.altoPregunta = height
+                    // Entrada única: aparece y sube 6 px en 180 ms. Sin movimiento si se pidió reducirlo.
+                    property real aparicion: visto ? 1 : 0
+                    opacity: aparicion
+                    transform: Translate { y: (1 - elemento.aparicion) * 6 }
+                    NumberAnimation on aparicion {
+                        running: !elemento.visto
+                        to: 1; duration: 180; easing.type: Easing.OutQuint
+                        onFinished: feed.setProperty(elemento.index, "visto", true)
                     }
-                    // Lo que dijiste tú por el micrófono, a la derecha y más tenue.
+                    // Pregunta: burbuja compacta, dos líneas; al tocarla se ve entera.
+                    Rectangle {
+                        id: globoPregunta
+                        visible: elemento.tipo === "pregunta"
+                        readonly property real maximo: Math.round(elemento.width * 0.6)
+                        width: Math.min(maximo, textoPregunta.implicitWidth + 24)
+                        height: textoPregunta.height + 16
+                        radius: 12
+                        color: vista.burbujaPregunta
+                        border.color: vista.bordeBurbuja
+                        Texto {
+                            id: textoPregunta
+                            x: 12; y: 8
+                            width: globoPregunta.maximo - 24
+                            colorContorno: vista.contornoFuerte
+                            font.pixelSize: 13
+                            maximumLineCount: vista.preguntaAbierta ? 12 : 2
+                            elide: Text.ElideRight
+                            text: elemento.hora + "  ·  " + elemento.texto
+                        }
+                        MouseArea { anchors.fill: parent; onClicked: vista.preguntaAbierta = !vista.preguntaAbierta }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: vista.preguntaAbierta ? "Plegar la pregunta" : "Ver la pregunta entera"
+                    }
+                    // Lo que dijiste tú por el micrófono: a la derecha, sin burbuja.
                     Texto {
+                        id: propio
                         visible: elemento.tipo === "propio"
+                        colorContorno: vista.contornoFuerte
                         width: parent.width
                         horizontalAlignment: Text.AlignRight
                         font.pixelSize: 13
-                        opacity: 0.72
+                        opacity: 0.8
                         text: "Tú · " + elemento.texto
                     }
-                    Texto {
-                        visible: elemento.tipo === "respuesta" && elemento.espera
-                        font.pixelSize: 13
-                        opacity: 0.75
-                        text: "Consultando a Gemini…"
-                    }
-                    Loader {
-                        width: parent.width
-                        active: elemento.tipo === "respuesta" && !elemento.espera
-                        visible: active
-                        sourceComponent: Respuesta {
-                            texto: elemento.texto
-                            claro: vista.panel ? vista.panel.claro : false
-                            reducirMovimiento: vista.panel ? vista.panel.reducirMovimiento : true
+                    // Respuesta: burbuja ancha a la derecha. Si no cabe en la franja, se
+                    // desplaza solo por dentro; la línea de contexto queda siempre al pie.
+                    Rectangle {
+                        id: globoRespuesta
+                        visible: elemento.tipo === "respuesta"
+                        readonly property real ancho: Math.round(elemento.width * 0.85)
+                        readonly property real limite: Math.max(110, (vista.panel ? vista.panel.altoHud : 320) - vista.altoBarra - vista.altoPregunta - 28
+                                                         - (lista.visible ? lista.height + 10 : 0) - (menuVoz.visible ? menuVoz.height + 10 : 0))
+                        anchors.right: parent.right
+                        width: ancho
+                        height: desliza.height + pie.height + 20
+                        radius: 14
+                        color: vista.burbuja
+                        border.color: vista.bordeBurbuja
+                        Flickable {
+                            id: desliza
+                            x: 14; y: 10
+                            width: parent.width - 20
+                            height: Math.min(cuerpoRespuesta.height, globoRespuesta.limite - pie.height - 20)
+                            contentHeight: cuerpoRespuesta.height
+                            boundsBehavior: Flickable.StopAtBounds
+                            clip: true
+                            ScrollBar.vertical: ScrollBar { policy: desliza.contentHeight > desliza.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                            Column {
+                                id: cuerpoRespuesta
+                                width: desliza.width - 10
+                                spacing: 6
+                                Row {
+                                    visible: elemento.espera
+                                    spacing: 12
+                                    Texto { colorContorno: vista.contornoFuerte; font.pixelSize: 13; opacity: 0.85; text: "Consultando a Gemini…" }
+                                    Texto {
+                                        colorContorno: vista.contornoFuerte
+                                        font.pixelSize: 13; font.underline: true
+                                        color: vista.menta
+                                        text: "Cancelar"
+                                        MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: vista.cancelar() }
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: "Cancelar respuesta"
+                                    }
+                                }
+                                Loader {
+                                    width: parent.width
+                                    active: elemento.tipo === "respuesta" && !elemento.espera
+                                    visible: active
+                                    sourceComponent: Respuesta {
+                                        texto: elemento.texto
+                                        claro: vista.claro
+                                        reducirMovimiento: vista.panel ? vista.panel.reducirMovimiento : true
+                                        tamano: 15
+                                        interlineado: 1.32
+                                        contorno: true
+                                        colorContorno: vista.contornoFuerte
+                                    }
+                                }
+                            }
                         }
-                    }
-                    Texto {
-                        visible: elemento.tipo === "respuesta" && !elemento.espera && elemento.envio.length > 0
-                        width: parent.width
-                        font.pixelSize: 11
-                        opacity: 0.7
-                        color: elemento.ok ? vista.tinta : (vista.panel ? vista.panel.avisoColor : vista.tinta)
-                        text: elemento.envio
+                        // Qué contexto llevó esta respuesta: discreto, siempre visible al pie.
+                        Texto {
+                            id: pie
+                            x: 14
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+                            width: parent.width - 28
+                            visible: !elemento.espera && elemento.envio.length > 0
+                            height: visible ? implicitHeight : 0
+                            colorContorno: vista.contornoFuerte
+                            font.pixelSize: 11
+                            wrapMode: Text.NoWrap
+                            elide: Text.ElideRight
+                            color: elemento.ok ? vista.menta : (vista.panel ? vista.panel.avisoColor : vista.tinta)
+                            text: elemento.envio
+                        }
                     }
                 }
             }
         }
-        Button {
-            id: avisoNuevas
-            visible: flujo.nuevas
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: flujo.bottom; anchors.bottomMargin: 8
-            implicitHeight: 30
-            leftPadding: 14; rightPadding: 14
-            hoverEnabled: true
-            scale: down ? 0.97 : 1
-            Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
-            background: Rectangle {
-                radius: 15
-                color: vista.menta
-                border.color: avisoNuevas.visualFocus ? vista.tinta : "transparent"
-            }
-            contentItem: Text {
-                text: "Nueva respuesta ↓"
-                textFormat: Text.PlainText
-                color: vista.panel && vista.panel.claro ? "white" : "#092e24"
-                font.pixelSize: 12; font.weight: Font.DemiBold
-                verticalAlignment: Text.AlignVCenter
-            }
-            onClicked: { flujo.positionViewAtEnd(); flujo.nuevas = false }
-        }
     }
     Accion {
-        visible: vista.pendiente || vista.siguiente.length > 0
+        visible: (vista.pendiente && !vista.activa) || (!vista.pendiente && vista.siguiente.length > 0)
         width: parent.width
         text: vista.pendiente ? "Cancelar respuesta" : "Responder siguiente pregunta"
         onClicked: {
@@ -491,6 +764,7 @@ Column {
     }
     Texto { width: parent.width; visible: text.length>0; text: vista.aviso; color: vista.panel ? vista.panel.avisoColor : "white" }
     Accion {
+        visible: !vista.activa
         width: parent.width
         elegida: !vista.activa
         text: vista.activa ? "Detener y borrar" : "Iniciar transcripción"
@@ -502,9 +776,5 @@ Column {
             vista.panel.voz.iniciar(vista.fuente,vista.nube)
             if (vista.usarAudio && vista.automatico) vista.panel.voz.audioAuto(true)
         }
-    }
-    Texto {
-        visible: vista.activa; width: parent.width; font.pixelSize: 12
-        text: "Cerrar u ocultar detiene la sesión y borra el texto."
     }
 }

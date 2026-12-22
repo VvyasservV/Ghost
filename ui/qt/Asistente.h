@@ -46,8 +46,6 @@ public:
     explicit Asistente(Contexto *c):ctx(c) {
         connect(c,&Contexto::reinicio,this,&Asistente::descartarClip);
         connect(c,&Contexto::reinicio,this,&Asistente::cancelar);
-        // Una fuente activa más cambia lo que se enviaría: «Incluir fuentes» se vuelve a pedir.
-        connect(c,&Contexto::ampliacion,this,&Asistente::fuentesCaducadas);
     }
     bool ocupado() const {return actual != nullptr;}
     // IA4 del ADR-0008: nada sale hacia Google sin aceptar antes el aviso vigente,
@@ -96,7 +94,8 @@ public:
         const auto miles=[](int n){return QLocale(QLocale::Spanish).toString(n);};
         resumen = !fuentes ? QString("Sin fuentes: «Incluir fuentes» está apagado (%1 activas).").arg(ctx->activas())
                : docs ? QString("Contexto enviado: %1 %2 · %3 caracteres.").arg(docs).arg(docs==1?"fuente":"fuentes").arg(miles(letras))
-                      : QString("Sin fuentes: no hay ninguna activa en este perfil.");
+                      : ctx->ocupado() ? QString("Sin fuentes: los PDF todavía se están leyendo.")
+                      : QString("Sin fuentes: no hay ninguna activa en este perfil. Actívalas en Contexto.");
         qInfo("ghost-ui: gemini fuentes=%d caracteres=%d", docs, letras);
         QJsonObject datos{{"solicitud",QJsonObject::fromVariantMap(solicitud)},{"imagen",imagen},{"monitor",monitor}};
         if (automatica && !imagen) {
@@ -141,5 +140,4 @@ public:
 signals:
     void cambio();
     void respuesta(QString texto, QString envio, bool ok);
-    void fuentesCaducadas();
 };
