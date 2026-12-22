@@ -65,3 +65,32 @@ Desde la raíz, ejecuta `python3 -B prototipos/p4-local/prueba_canales.py` y `py
 En EN_095_7 la confirmación llegó a los 1 248 ms. El detector había observado un indicio débil antes. El margen adaptativo cubrió el inicio del archivo. En los 247 ensayos se verificó byte por byte que el WAV de Auto al cerrar el primer turno coincide con el PCM entregado al motor y con el intervalo original. No se esperó la inferencia ni se envió audio. Las versiones comprimidas reutilizan 31 ejemplos de entrenamiento y 26 de evaluación.
 
 La prueba con un servidor PipeWire aislado y dos fuentes virtuales simultáneas detectó 440 Hz en Sistema y 880 Hz en Micrófono. Cada pico superó en más de 50 veces la amplitud del otro tono en su canal. Esto valida las rutas virtuales. El eco acústico y las mezclas creadas fuera de Ghost requieren comprobación en el equipo de la reunión.
+
+### Latencia de Auto con audio
+
+Con transcripción local y Audio activado, Ghost puede empezar a transcribir el turno del sistema tras 14 bloques de pausa (448 ms de señal baja). Los últimos seis bloques deben ser silencio digital. Solo usa el motor si está libre, sin turnos en cola y lejos del corte de 11 s. El proceso intenta completar con ceros el silencio que faltaría para cerrar el turno. El WAV de Auto siempre se arma a partir de la captura real.
+
+Al cerrar el turno, Ghost compara el PCM completo byte por byte y la pista de idioma con la entrada anticipada. Si difieren, drena la respuesta pendiente y repite con la entrada final. El resultado provisional no alimenta el historial ni dispara consultas. Se mantiene la pausa mínima de 1,5 s y la comprobación de privacidad. Con ruido continuo puede no haber ahorro. Si se reanuda la voz, el trabajo descartado puede retrasar otro turno del mismo motor. Para desactivar la anticipación usa `GHOST_ANTICIPAR=0` en el entorno del proceso de voz.
+
+Desde la raíz, con el motor local compilado y el directorio de cortes públicos de DRAL:
+
+```bash
+python3 -B prototipos/p4-local/prueba_anticipacion.py
+python3 -B prototipos/p4-local/medir_latencia.py /ruta/clips
+python3 -B prototipos/p4-local/medir_adaptador.py
+```
+
+El banco local reproduce ocho cortes en tiempo real con silencio digital añadido. Sustituye la captura y la barrera del socket por simulaciones y usa Silero y Whisper reales. Mide desde el último bloque con probabilidad de voz de al menos 0,5 hasta el evento de consulta preparado en Python. No incluye el enlace con Qt, la red, la inferencia remota ni el pintado.
+
+| Corte | Antes (ms) | Con anticipación (ms) |
+| --- | ---: | ---: |
+| EN_078_24 | 2411 | 1525 |
+| ES_050_24 | 2546 | 1578 |
+| EN_062_2 | 2526 | 1545 |
+| ES_028_5 | 4045 | 3219 |
+| ES_002_40 | 2366 | 1573 |
+| EN_081_33 | 2496 | 1591 |
+| ES_004_11 | 4234 | 3170 |
+| ES_001_42 | Sin consulta | Sin consulta |
+
+En esta ejecución la mediana de las siete consultas pasó de 2 526 a 1 578 ms. Coincidieron los ocho textos y las decisiones de consulta y adjunto. ES_001_42 se transcribió en ambos casos, pero el detector de preguntas no lo activó. La prueba separada del adaptador usa cinco segundos de PCM generado, 16 000 caracteres sintéticos y una respuesta inmediata simulada. No consulta el llavero ni hace peticiones de red. Para medir el tiempo hasta la primera respuesta visible aún hace falta una sesión con el proveedor y el panel.

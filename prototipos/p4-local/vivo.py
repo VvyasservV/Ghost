@@ -223,6 +223,54 @@ class Turnos:
             self.voz = self.silencio = 0
             return turno
 
+class MotorLocal:
+    """Un lector por tubería. Solo se publica el resultado del turno confirmado."""
+    def __init__(self, proceso, grupo, idiomas):
+        self.proceso = proceso
+        self.grupo = grupo
+        self.idiomas = idiomas
+        self.pendiente = None
+        self.ocupado = False
+
+    async def ejecutar(self, pista, datos):
+        p = self.proceso
+        p.stdin.write(pista + struct.pack("<I", len(datos)) + datos)
+        await asyncio.wait_for(p.stdin.drain(), 5)
+        linea = await asyncio.wait_for(p.stdout.readline(), 40)
+        if not linea:
+            raise Fin("motor")
+        return linea
+
+    def anticipar(self, turno):
+        # Esperar 448 ms de pausa, incluidos 192 ms de silencio digital.
+        # Si vuelve la voz o hay ruido, el PCM final será distinto.
+        if (self.ocupado or self.pendiente or turno.voz < 8 or turno.silencio != 14
+                or len(turno.audio) + turno.espera() - turno.silencio >= 344
+                or any(b != bytes(BLOQUE) for b in turno.audio[-6:])):
+            return
+        faltan = turno.espera() - turno.silencio
+        datos = b"".join(turno.audio) + bytes(faltan * BLOQUE)
+        pista = self.idiomas.pista("sistema", time.monotonic() + faltan * .032)
+        tarea = self.grupo.create_task(self.ejecutar(pista, datos))
+        self.pendiente = (pista, datos, tarea)
+
+    async def transcribir(self, canal, datos, instante):
+        self.ocupado = True
+        try:
+            pista = self.idiomas.pista(canal, instante)
+            if self.pendiente:
+                anterior, previsto, tarea = self.pendiente
+                # Drenar siempre la respuesta antes de escribir otra orden.
+                linea = await tarea
+                if canal == "sistema":
+                    self.pendiente = None
+                    if anterior == pista and previsto == datos:
+                        return linea
+            return await self.ejecutar(pista, datos)
+        finally:
+            self.ocupado = False
+
+
 class ColaTurnos:
     """FIFO de un solo consumidor. El micro no desplaza turnos del sistema."""
     def __init__(self):
@@ -256,6 +304,8 @@ class ColaTurnos:
 class Sesion:
     def __init__(self):
         self.nube = False
+        self.local = None
+        self.anticipar = os.getenv("GHOST_ANTICIPAR", "1") == "1"
         self.cola = ColaTurnos()
         self.hijos = []
         self.tareas = []
@@ -333,6 +383,8 @@ class Sesion:
                     if abre:
                         inicio = (self.epoca, max(0, self.audio.fin - turnos.previos * BLOQUE))
                     self.audio.agregar(pcm)
+                    if self.anticipar and self.local and not self.cola.turnos:
+                        self.local.anticipar(turnos)
                 if canal == "sistema":
                     self.hablando = bool(turnos.audio)
                     if p >= .5:
@@ -413,6 +465,8 @@ class Sesion:
         idiomas = Idiomas()
         eventos = []
         async with asyncio.TaskGroup() as grupo:
+            if motor is not None:
+                self.local = MotorLocal(motor, grupo, idiomas)
             for canal in canales:
                 p = await self.iniciar("/usr/bin/parec", "--raw", "--format=s16le",
                     "--rate=16000", "--channels=1", "--latency-msec=64",
@@ -441,11 +495,7 @@ class Sesion:
                     if texto and not solo_relleno(texto):
                         self.anotar(canal, resultado["idioma"], texto)
                     continue
-                motor.stdin.write(idiomas.pista(canal, instante) + struct.pack("<I",len(datos)) + datos)
-                await asyncio.wait_for(motor.stdin.drain(), 5)
-                linea = await asyncio.wait_for(motor.stdout.readline(), 40)
-                if not linea:
-                    raise Fin("motor")
+                linea = await self.local.transcribir(canal, datos, instante)
                 if linea == b"sin_voz\n":
                     continue
                 fiable, idioma, repetido, texto = linea.decode().rstrip("\n").split("\t",3)
@@ -475,6 +525,7 @@ class Sesion:
                     except ProcessLookupError:
                         pass
             await asyncio.gather(*(p.communicate() for p in self.hijos),return_exceptions=True)
+            self.local = None
             self.socket.close()
 
 async def main():
