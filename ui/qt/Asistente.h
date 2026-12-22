@@ -7,6 +7,7 @@
 #include <QSettings>
 #include <QTimer>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QJsonObject>
 
 class Asistente : public QObject {
@@ -77,7 +78,7 @@ public:
     // modo «tecnico» pide la respuesta por fases; accion (fix, fases, solucion) trabaja
     // sobre la respuesta técnica anterior, que llega en «anterior».
     Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica = false, QString idAudio = {},
-                               QString modo = {}, QString accion = {}, QString anterior = {}) {
+                               QString modo = {}, QString accion = {}, QString anterior = {}, QVariantList historial = {}) {
         if (!permiso || (!automatica && !confirmado()) || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
         auto solicitud = ctx->preparar(pregunta,tecnica ? 1 : -1);
         if (solicitud.isEmpty()) return false;
@@ -108,6 +109,8 @@ public:
                 datos["anterior"]=anterior.left(12000);
             }
         }
+        // Últimos turnos de la sesión, para que Gemini entienda las repreguntas.
+        if (!historial.isEmpty()) datos["historial"]=QJsonArray::fromVariantList(historial.mid(qMax(0, historial.size()-5)));
         if (automatica && !imagen) {
             datos["automatica"]=true;
             if (!idAudio.isEmpty() && idAudio==idClip && confirmado()) {
@@ -121,9 +124,21 @@ public:
         env.remove("LD_LIBRARY_PATH");
         p->setProcessEnvironment(env);
         p->setStandardErrorFile(QProcess::nullDevice());
-        connect(p,&QProcess::finished,this,[this,p]{
+        // gemini.py escribe una línea {"parcial": texto} por trozo y, al final, la respuesta.
+        auto leer=[this,p]{
+            while (p->canReadLine()) {
+                const auto o=QJsonDocument::fromJson(p->readLine()).object();
+                if (o.contains("parcial")) { if (p==actual && permiso) emit parcial(o["parcial"].toString()); }
+                else if (!o.isEmpty()) p->setProperty("final", o);
+            }
+        };
+        connect(p,&QProcess::readyReadStandardOutput,this,leer);
+        connect(p,&QProcess::finished,this,[this,p,leer]{
             if(p!=actual) return;
-            const auto o=QJsonDocument::fromJson(p->readAllStandardOutput()).object();
+            leer();
+            const auto resto=QJsonDocument::fromJson(p->readAllStandardOutput()).object();
+            if (!resto.isEmpty() && !resto.contains("parcial")) p->setProperty("final", resto);
+            const auto o=p->property("final").toJsonObject();
             QString texto=o["texto"].toString();
             const bool ok=!texto.isEmpty();
             if(!ok) texto=o["error"].toString("Falló la conexión con Gemini.");
@@ -150,4 +165,5 @@ public:
 signals:
     void cambio();
     void respuesta(QString texto, QString envio, bool ok);
+    void parcial(QString texto);
 };

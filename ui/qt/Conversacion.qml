@@ -305,6 +305,10 @@ Column {
                 Connections {
                     target: gemini
                     function onRespuesta(texto, envio, ok) { if (chat.visible && chat.activa) hilo.terminarIA(texto, envio, ok) }
+                    function onParcial(texto) {
+                        if (chat.visible && chat.activa && hilo.esperando && mensajes.count)
+                            mensajes.set(mensajes.count-1, {respuesta: texto || "Consultando a Gemini…", ia: !!texto})
+                    }
                 }
                 function enviar(pregunta, sugerencia, ejercicio, imagen) {
                     const texto = ejercicio ? pregunta : pregunta.trim()
@@ -312,7 +316,11 @@ Column {
                     const peticion = chat.contexto.preparar(texto, ejercicio ? 1 : -1)
                     let salida
                     if (chat.nube) {
-                        esperando = gemini.consultar(texto, !!ejercicio, chat.fuentesIA, !!imagen, imagen ? chat.Screen.name : "")
+                        const previos = []
+                        for (let i = Math.max(0, mensajes.count - 4); i < mensajes.count; ++i)
+                            if (mensajes.get(i).ia) previos.push({pregunta: mensajes.get(i).pregunta, respuesta: mensajes.get(i).respuesta})
+                        esperando = gemini.consultar(texto, !!ejercicio, chat.fuentesIA, !!imagen, imagen ? chat.Screen.name : "",
+                                                     false, "", "", "", "", previos)
                         salida = esperando ? "Consultando a Gemini…" : "Consulta no iniciada. Revisa la privacidad y vuelve a intentar."
                     } else {
                         salida = ejercicio ? "Ejercicio local. Activa Gemini para resolverlo." : Local.respuesta(texto, chat.estado, peticion.referencias, chat.contexto.activas)

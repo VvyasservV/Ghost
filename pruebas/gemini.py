@@ -50,6 +50,32 @@ def validar():
         assert ejecutar.call_args.args[0]==["/usr/bin/grim","-o","eDP-1","-"]
         partes=json.loads(con.request.call_args.args[2])["contents"][0]["parts"]
         assert partes[1]["inlineData"]["mimeType"]=="image/png"
+        # Streaming: cada trozo avisa del texto acumulado; la ruta pide alt=sse.
+        trozos=[b'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"omitir"}]}}]}\n', b"\n",
+                b'data: {"candidates":[{"content":{"parts":[{"text":"Uso una "}]}}]}\n', b"\n",
+                b'data: {"candidates":[{"content":{"parts":[{"text":"cola."}]},"finishReason":"STOP"}]}\n', b""]
+        con.getresponse.return_value=Mock(status=200,readline=Mock(side_effect=trozos))
+        vistos=[]
+        assert g.responder({"solicitud":{"pregunta":"¿Qué usarías?","instrucciones":""}},vistos.append)=={"texto":"Uso una cola."}
+        assert vistos==["Uso una ","Uso una cola."], vistos
+        assert ":streamGenerateContent?alt=sse" in con.request.call_args.args[1]
+        corto=trozos[:2]+[b'data: {"candidates":[{"content":{"parts":[{"text":"Uso"}]},"finishReason":"MAX_TOKENS"}]}\n', b""]
+        con.getresponse.return_value=Mock(status=200,readline=Mock(side_effect=corto))
+        try:
+            g.responder({"solicitud":{"pregunta":"x","instrucciones":""}},vistos.append); raise AssertionError("debía fallar")
+        except g.Fallo:
+            pass
+        # Memoria de hilo: los turnos previos van como datos, recortados y con su instrucción.
+        con.getresponse.return_value=respuesta("Seis")
+        largo=[{"pregunta":f"p{i}","respuesta":"r"*2000} for i in range(7)]+["basura"]
+        g.responder({"solicitud":{"pregunta":"¿Y esa parte?","instrucciones":""},"historial":largo})
+        cuerpo=json.loads(con.request.call_args.args[2])
+        previos=[json.loads(x["text"])["conversacion_previa"] for x in cuerpo["contents"][0]["parts"]
+                 if "conversacion_previa" in x.get("text","")][0]
+        assert [t["pregunta"] for t in previos]==["p3","p4","p5","p6"] and all(len(t["respuesta"])==1500 for t in previos)
+        assert "conversacion_previa" in cuerpo["systemInstruction"]["parts"][0]["text"]
+        g.responder({"solicitud":{"pregunta":"Hola","instrucciones":""}})
+        assert "conversacion_previa" not in json.dumps(json.loads(con.request.call_args.args[2]),ensure_ascii=False)
         # Modo Técnico: instrucción por fases; las acciones llevan la solución anterior.
         tec={"solicitud":{"pregunta":"Invierte una lista ligada","instrucciones":""},"modo":"tecnico",
              "accion":"fix","anterior":"### Fase 1 · Base\n[ESCRIBE]","imagen":True,"monitor":"eDP-1"}
@@ -117,4 +143,4 @@ if __name__=="__main__":
     validar()
     llavero()
     asyncio.run(privacidad())
-    print("Texto, imagen, Técnico, WAV, cuota, llavero y pausa OK")
+    print("Texto, imagen, streaming, historial, Técnico, WAV, cuota, llavero y pausa OK")

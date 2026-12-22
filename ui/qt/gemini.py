@@ -51,10 +51,12 @@ def aviso_cuota(r):
         pass
     return "Cuota de Gemini agotada o límite temporal. Revisa AI Studio."
 
-def generar(key, sistema, partes, audio=False):
+def generar(key, sistema, partes, audio=False, flujo=None):
     for intento in range(2):
         try:
-            return solicitar(key,sistema,partes,audio)
+            if flujo and intento:
+                flujo("")  # el reintento empieza de cero en la vista
+            return solicitar(key,sistema,partes,audio,flujo=flujo)
         except (ssl.SSLError, socket.gaierror):
             raise
         except (Temporal, TimeoutError, ConnectionError, http.client.IncompleteRead) as fallo:
@@ -62,7 +64,29 @@ def generar(key, sistema, partes, audio=False):
                 raise
             time.sleep(.6)
 
-def solicitar(key, sistema, partes, audio, *, hibrida=False):
+def leer_flujo(r, flujo):
+    """Lee la respuesta SSE de streamGenerateContent y avisa del texto acumulado."""
+    texto, fin, tamano = [], None, 0
+    while True:
+        linea = r.readline(1000000)
+        if not linea:
+            break
+        tamano += len(linea)
+        if tamano > 4000000:
+            raise Fallo("Gemini devolvió una respuesta demasiado larga.")
+        linea = linea.strip()
+        if not linea.startswith(b"data:"):
+            continue
+        trozo = json.loads(linea[5:])
+        candidato = (trozo.get("candidates") or [{}])[0]
+        nuevo = [p.get("text","") for p in (candidato.get("content") or {}).get("parts") or [] if not p.get("thought")]
+        fin = candidato.get("finishReason") or fin
+        if any(nuevo):
+            texto.extend(nuevo)
+            flujo("".join(texto))
+    return {"candidates":[{"finishReason":fin,"content":{"parts":[{"text":"".join(texto)}]}}]}
+
+def solicitar(key, sistema, partes, audio, *, hibrida=False, flujo=None):
     config = {"temperature":0.1 if audio else 0.35,"maxOutputTokens":768 if audio else 4096}
     if audio:
         config.update(responseMimeType="application/json",responseSchema={
@@ -72,7 +96,9 @@ def solicitar(key, sistema, partes, audio, *, hibrida=False):
               "contents":[{"role":"user","parts":partes}],"generationConfig":config}
     c = http.client.HTTPSConnection(HOST,timeout=8 if audio else (12 if hibrida else 20))
     try:
-        c.request("POST","/v1beta/models/"+MODELO+":generateContent",json.dumps(cuerpo).encode(),
+        flujo = None if audio else flujo
+        ruta = ":streamGenerateContent?alt=sse" if flujo else ":generateContent"
+        c.request("POST","/v1beta/models/"+MODELO+ruta,json.dumps(cuerpo).encode(),
                   {"Content-Type":"application/json","x-goog-api-key":key})
         r = c.getresponse()
         if r.status in (500,502,503,504):
@@ -86,7 +112,7 @@ def solicitar(key, sistema, partes, audio, *, hibrida=False):
             raise Fallo({400:"Gemini rechazó la solicitud. Revisa la clave y el formato.",
                          401:"Clave de Gemini inválida.",403:"Gemini sin autorización. Revisa la clave y el proyecto.",
                          404:"Modelo de Gemini no disponible."}.get(r.status,"Gemini no está disponible."))
-        datos = json.loads(r.read(1000000))
+        datos = leer_flujo(r, flujo) if flujo else json.loads(r.read(1000000))
     finally:
         c.close()
     candidatos = datos.get("candidates") or []
@@ -166,7 +192,28 @@ ACCIONES = {
                  "solucion_anterior, y [TEST]."),
 }
 
-def responder(datos):
+HISTORIA = (" conversacion_previa trae los últimos turnos de esta misma sesión, del más antiguo al más reciente. "
+            "Úsala solo para entender repreguntas y referencias como «esa parte» o «lo que dijiste»; responde "
+            "únicamente la pregunta actual y no repitas respuestas anteriores.")
+
+def historial(valor):
+    # Del más reciente hacia atrás, para que el presupuesto nunca deje fuera el último turno.
+    turnos, total = [], 0
+    for t in reversed((valor if isinstance(valor, list) else [])[-5:]):
+        if not isinstance(t, dict):
+            continue
+        q, r = str(t.get("pregunta",""))[:600].strip(), str(t.get("respuesta",""))[:1500].strip()
+        if not (q and r) or total + len(q) + len(r) > 7000:
+            continue
+        turnos.append({"pregunta":q,"respuesta":r})
+        total += len(q) + len(r)
+    return turnos[::-1]
+
+def parcial(texto):
+    sys.stdout.write(json.dumps({"parcial":texto})+"\n")
+    sys.stdout.flush()
+
+def responder(datos, flujo=None):
     key = clave()
     solicitud = datos["solicitud"]
     texto = solicitud["pregunta"].strip()
@@ -196,6 +243,9 @@ def responder(datos):
     tecnico = datos.get("modo") == "tecnico"
     if tecnico:
         sistema = SISTEMA_TECNICO + ACCIONES.get(datos.get("accion"), "")
+    previos = historial(datos.get("historial"))
+    if previos:
+        sistema += HISTORIA
     auto = datos.get("automatica") is True and not datos.get("imagen")
     limite = 16000 if auto else 60000
     documentos, total = [], 0
@@ -212,6 +262,8 @@ def responder(datos):
     if tecnico and datos.get("accion") in ACCIONES:
         partes.append({"text":json.dumps({"solucion_anterior":str(datos.get("anterior",""))[:12000]},
                                          ensure_ascii=False)})
+    if previos:
+        partes.append({"text":json.dumps({"conversacion_previa":previos},ensure_ascii=False)})
     clip = datos.pop("audioAuto", None) if auto else None
     if auto and wav_valido(clip):
         instrucciones = sistema + (
@@ -227,7 +279,9 @@ def responder(datos):
             {"inlineData":{"mimeType":"audio/wav", "data":clip}}]
         try:
             # Una sola subida de voz. Si falla, queda tiempo para la ruta de texto.
-            respuesta = solicitar(key, instrucciones, mixtas, False, hibrida=True)
+            # AUDIO_INSUFICIENTE no debe asomar en la vista mientras llega.
+            vigia = (lambda t: None if "AUDIO_INSUFICIENTE".startswith(t.strip()) else flujo(t)) if flujo else None
+            respuesta = solicitar(key, instrucciones, mixtas, False, hibrida=True, flujo=vigia)
             if respuesta.strip() != "AUDIO_INSUFICIENTE":
                 return {"texto":respuesta, "via":"audio"}
         except (AdjuntoRechazado, Temporal, TimeoutError, ConnectionError, http.client.IncompleteRead):
@@ -245,7 +299,7 @@ def responder(datos):
         if r.returncode or not r.stdout.startswith(b"\x89PNG") or len(r.stdout)>13000000:
             raise Fallo("No se pudo leer la pantalla. Usa el texto del ejercicio.")
         partes.append(adjunto("image/png",r.stdout))
-    resultado = {"texto":generar(key,sistema,partes)}
+    resultado = {"texto":generar(key,sistema,partes,flujo=flujo)}
     if auto:
         resultado["via"] = "texto"
     return resultado
@@ -259,7 +313,7 @@ def main():
             clave()
             salida={"lista":True}
         else:
-            salida=responder(json.loads(sys.stdin.buffer.read(1_200_000)))
+            salida=responder(json.loads(sys.stdin.buffer.read(1_200_000)), parcial)
     except Fallo as e:
         salida={"error":str(e)}
     except subprocess.TimeoutExpired:

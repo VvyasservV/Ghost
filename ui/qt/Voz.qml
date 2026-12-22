@@ -79,12 +79,33 @@ Column {
         const r = indicePagina("respuesta")
         const anterior = accion && r >= 0 ? feed.get(r).texto : ""
         pendiente = gemini.consultar(frase, m === "tecnico", fuentes, imagen, imagen ? vista.Screen.name : "", auto,
-                                     auto && usarAudio ? idAudio : "", m, accion, anterior)
+                                     auto && usarAudio ? idAudio : "", m, accion, anterior, turnosPrevios())
         if (pendiente) {
             const rotulo = ({fix: "Fix error", fases: "+ Fases", solucion: "Solución"})[accion]
             agregar({tipo: "pregunta", texto: rotulo ? rotulo + " · " + frase : frase, consulta: frase, modo: m, hora: hora(), envio: "", ok: true, espera: false})
             agregar({tipo: "respuesta", texto: "", consulta: frase, modo: m, hora: "", envio: "", ok: true, espera: true})
         } else aviso="No se pudo iniciar la consulta."
+    }
+    // Últimas parejas pregunta-respuesta terminadas, para las repreguntas («¿y esa parte?»).
+    function turnosPrevios() {
+        const pares = []
+        let q = ""
+        for (let i = 0; i < feed.count; ++i) {
+            const f = feed.get(i)
+            if (f.tipo === "pregunta") q = f.consulta
+            else if (f.tipo === "respuesta" && q && !f.espera && f.ok && f.texto) { pares.push({pregunta: q, respuesta: f.texto}); q = "" }
+        }
+        return pares.slice(-4)
+    }
+    // El texto llega por trozos mientras Gemini escribe; la burbuja se rellena sin cerrar la espera.
+    function rellenarEspera(texto) {
+        for (let i = feed.count - 1; i >= 0; --i) {
+            if (feed.get(i).tipo === "respuesta" && feed.get(i).espera) {
+                feed.setProperty(i, "texto", texto)
+                actualizarModo()
+                return
+            }
+        }
     }
     function cerrarEspera(texto, envio, ok) {
         for (let i = feed.count - 1; i >= 0; --i) {
@@ -131,6 +152,9 @@ Column {
             vista.pendiente=false
             vista.cerrarEspera(texto, envio, ok)
             if (vista.siguiente && vista.automatico) esperaAuto.restart()
+        }
+        function onParcial(texto) {
+            if (vista.visible && vista.activa && vista.pendiente) vista.rellenarEspera(texto)
         }
     }
     readonly property bool activa: fase === "cargando" || fase === "escuchando"
@@ -181,7 +205,7 @@ Column {
         const d = feed.get(r)
         esperaActual = d.espera
         envioVisible = d.envio
-        datosTecnicos = d.modo === "tecnico" && !d.espera ? formato.fases(d.texto, claro) : {fases: [], lenguaje: ""}
+        datosTecnicos = d.modo === "tecnico" && d.texto ? formato.fases(d.texto, claro) : {fases: [], lenguaje: ""}
         modoActual = d.modo === "tecnico" && (d.espera || datosTecnicos.fases.length) ? "tecnico" : "qa"
     }
     // El selector fija el modo; si el turno visible está en el otro, se vuelve a pedir en este.
@@ -875,7 +899,7 @@ Column {
                                 Row {
                                     visible: elemento.espera
                                     spacing: 12
-                                    Texto { colorContorno: vista.contornoFuerte; font.pixelSize: 13; opacity: 0.85; text: "Consultando a Gemini…" }
+                                    Texto { colorContorno: vista.contornoFuerte; font.pixelSize: 13; opacity: 0.85; text: elemento.texto ? "Escribiendo…" : "Consultando a Gemini…" }
                                     Texto {
                                         colorContorno: vista.contornoFuerte
                                         font.pixelSize: 13; font.underline: true
@@ -888,7 +912,7 @@ Column {
                                 }
                                 Loader {
                                     width: parent.width
-                                    active: elemento.tipo === "respuesta" && !elemento.espera
+                                    active: elemento.tipo === "respuesta" && (!elemento.espera || elemento.texto.length > 0)
                                     visible: active
                                     sourceComponent: Respuesta {
                                         texto: elemento.texto
@@ -967,7 +991,7 @@ Column {
                     Row {
                         visible: vista.esperaActual
                         spacing: 12
-                        Texto { colorContorno: vista.contornoFuerte; font.pixelSize: 13; opacity: 0.85; text: "Preparando las fases…" }
+                        Texto { colorContorno: vista.contornoFuerte; font.pixelSize: 13; opacity: 0.85; text: vista.faseActual ? "Escribiendo…" : "Preparando las fases…" }
                         Texto {
                             colorContorno: vista.contornoFuerte
                             font.pixelSize: 13; font.underline: true
