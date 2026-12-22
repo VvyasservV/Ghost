@@ -257,6 +257,8 @@ class Idiomas:
             self.ultimo[canal] = (idioma, instante)
         return True
 
+ANTICIPO = 14        # 448 ms de pausa para empezar a transcribir antes del cierre
+
 class Turnos:
     def __init__(self):
         self.pre = deque(maxlen=PREVIO_MAXIMO)
@@ -302,7 +304,8 @@ class MotorLocal:
         self.proceso = proceso
         self.grupo = grupo
         self.idiomas = idiomas
-        self.pendiente = None
+        self.pendiente = None    # (pista, PCM hasta el anticipo, tamaño al cierre, tarea)
+        self.confirmado = None   # el turno cerrado que el anticipo sí cubre
         self.ocupado = False
 
     async def ejecutar(self, pista, datos):
@@ -315,29 +318,43 @@ class MotorLocal:
         return linea
 
     def anticipar(self, turno):
-        # Esperar 448 ms de pausa, incluidos 192 ms de silencio digital.
-        # Si vuelve la voz o hay ruido, el PCM final será distinto.
-        if (self.ocupado or self.pendiente or turno.voz < 8 or turno.silencio != 14
-                or len(turno.audio) + turno.espera() - turno.silencio >= 344
-                or any(b != bytes(BLOQUE) for b in turno.audio[-6:])):
+        # Tras 448 ms de pausa, la voz del turno ya está completa si nadie sigue hablando. Lo que
+        # falta es ruido de fondo, que no se puede predecir: se completa con ceros. Decide el
+        # detector de voz, no el valor de las muestras, porque una llamada real nunca trae ceros.
+        if (self.ocupado or turno.silencio != ANTICIPO or turno.voz < 8
+                or len(turno.audio) + turno.espera() - turno.silencio >= 344):
             return
+        if self.pendiente:
+            # Quedó una de una pausa anterior del mismo turno. El motor atiende de una en una.
+            if self.confirmado is not None or not self.pendiente[-1].done():
+                return
         faltan = turno.espera() - turno.silencio
-        datos = b"".join(turno.audio) + bytes(faltan * BLOQUE)
+        voz = b"".join(turno.audio)
         pista = self.idiomas.pista("sistema", time.monotonic() + faltan * .032)
-        tarea = self.grupo.create_task(self.ejecutar(pista, datos))
-        self.pendiente = (pista, datos, tarea)
+        entrada = voz + bytes(faltan * BLOQUE)
+        tarea = self.grupo.create_task(self.ejecutar(pista, entrada))
+        self.pendiente = (pista, voz, len(entrada), tarea)
+
+    def cerrar(self, datos):
+        """El turno del sistema terminó. El anticipo vale si después solo hubo pausa: cualquier
+        voz, aunque sea débil, alarga el turno, y entonces el tamaño ya no coincide."""
+        if self.pendiente and self.confirmado is None:
+            _, voz, tamano, _ = self.pendiente
+            if len(datos) == tamano and datos.startswith(voz):
+                self.confirmado = datos
 
     async def transcribir(self, canal, datos, instante):
         self.ocupado = True
         try:
             pista = self.idiomas.pista(canal, instante)
             if self.pendiente:
-                anterior, previsto, tarea = self.pendiente
+                anterior, _, _, tarea = self.pendiente
                 # Drenar siempre la respuesta antes de escribir otra orden.
                 linea = await tarea
                 if canal == "sistema":
-                    self.pendiente = None
-                    if anterior == pista and previsto == datos:
+                    vale = anterior == pista and self.confirmado is datos
+                    self.pendiente = self.confirmado = None
+                    if vale:
                         return linea
             return await self.ejecutar(pista, datos)
         finally:
@@ -464,6 +481,8 @@ class Sesion:
                     if p >= .5:
                         self.ultima_voz = time.monotonic()
                 if turno:
+                    if canal == "sistema" and self.local:
+                        self.local.cerrar(turno)
                     rango = None
                     if canal == "sistema" and self.audio and inicio and inicio[0] == self.epoca:
                         rango = (*inicio, self.audio.fin - turnos.cola_silenciosa * BLOQUE)
