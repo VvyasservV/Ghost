@@ -1,135 +1,74 @@
 # ADR-0008: proveedor de IA por función (P4)
 
-- Estado: **propuesta, en revisión**
-- Fecha: 2026-12-19
-- Relacionada: ADR-0002 (puertos `Transcriber` y `Generador`, en propuesta), [comparación de proveedores](../proveedores/comparacion.md), ADR-0005 (persistencia), arquitectura v0.2 (principio 6; 2.4; A12 y A13)
+- Estado: **aprobada como decisión de arquitectura** el 2026-12-22
+- Propuesta inicial del 2026-12-19
+- Relacionada con [ADR-0002](0002-interfaz-proveedores.md) (puertos, todavía en propuesta), [ADR-0005](0005-persistencia.md), [comparación inicial](../proveedores/comparacion.md) y las pruebas A12 y A13 de la arquitectura.
 
-## Contexto
+## Decisión
 
-Ghost ya detecta cuándo se comparte la pantalla y se mantiene fuera de la transmisión. Su función de copiloto, transcribir la reunión y responder, todavía no existe: el chat solo contesta preguntas locales sobre el propio Ghost.
+Ghost usa **Whisper local para transcribir en vivo y detectar cuándo consultar**. En Auto con audio, **Gemini escucha la intervención del sistema para contestar**. El texto local es una referencia secundaria. La segunda escucha busca conservar términos técnicos y cambios de idioma que Whisper puede perder. La aprobación fija el reparto de funciones. La eficacia de Gemini en respuestas bilingües queda por medir.
 
-Ya hay tres piezas escritas:
+### IA1. Condiciones de datos
 
-- **ADR-0002** separa el núcleo de los proveedores con puertos neutros y permite un proveedor distinto por función (transcripción, clasificador y respuesta). Sigue en propuesta.
-- **La comparación de proveedores** contrasta Gemini y OpenAI con su documentación del 2026-12-16 y propone las pruebas P4a–P4g. Nada está medido.
-- **ADR-0005** fija que el audio y las capturas nunca van a disco y que lo que conserve el proveedor se documenta por proveedor.
+Para reuniones reales se mantiene el requisito de una API de pago con términos documentados, sin entrenamiento con el contenido por defecto, retención conocida y conexión directa al proveedor. Se prefiere la menor retención disponible. Una pasarela adicional requiere una decisión informada por separado. La clave se obtiene de Secret Service en el adaptador y nunca pasa por el núcleo.
 
-Falta decidir qué condiciones debe cumplir un proveedor antes de recibir datos, qué candidatos se prueban, qué sale exactamente del equipo y cómo se elige con los resultados. Eso es lo que propone este ADR.
+El panel no puede verificar la facturación ni las condiciones aplicables al proyecto configurado. Su aceptación no demuestra que se cumpla IA1. Antes de usar datos reales se deben comprobar y registrar la facturación y las condiciones vigentes de [Gemini](https://ai.google.dev/gemini-api/terms) y su [política de uso](https://ai.google.dev/gemini-api/docs/usage-policies). Sin esa comprobación, usar la vía local para reuniones privadas. La aprobación de este ADR no certifica una cuenta concreta ni concede consentimiento por terceros.
 
-## Decisiones propuestas
+### IA2. Ruta de voz
 
-### IA1. Condiciones de datos, antes que cualquier otra cosa
+1. PipeWire, mediante su servidor PulseAudio, entrega PCM mono de 16 kHz y 16 bits. Se identifica el monitor de la salida predeterminada y se valida por separado la entrada seleccionada. Cada canal tiene su proceso de captura, estado de Silero, margen de inicio e historial de idioma.
+2. Whisper Large V3 Turbo Q5 original, mediante whisper.cpp, transcribe los turnos. Las reglas locales de preguntas y solicitudes técnicas observan solo Sistema. Auto agrupa las continuaciones y espera al menos 1,5 s desde la última voz del sistema y a que terminen sus turnos pendientes. El motor se comparte y puede añadir espera.
+3. Con Auto y Audio habilitados, el adaptador de Gemini recibe una consulta con el WAV y el texto. El modelo configurado al cierre es `gemini-3.1-flash-lite`. La respuesta va directamente al usuario. No se sustituye la transcripción local por una nueva transcripción de Gemini.
+4. Si el clip falta, es inválido, caducó o resulta insuficiente, se usa el texto. El adaptador vuelve a texto ante rechazo del adjunto y determinados fallos temporales o de conexión. Un fallo de credenciales, permisos o cuota se comunica al usuario. Nunca se reenvía el audio en el intento de texto.
 
-Un proveedor solo puede recibir audio, transcripción o capturas si cumple todas estas condiciones, comprobadas en sus condiciones publicadas y anotadas en `docs/proveedores/` con fecha:
+Un error local que impida reconocer la consulta también impide la segunda escucha. Una cifra de WER no permite inferir por sí sola si Gemini entendió y resolvió una pregunta.
 
-1. **API de pago** con condiciones de empresa o desarrollador. Quedan fuera los niveles gratuitos que usan el contenido para mejorar sus productos o permiten revisión humana (es el caso del nivel gratuito de Gemini, según la comparación).
-2. **Sin entrenamiento** con los datos enviados, por defecto y sin tener que pedirlo.
-3. **Retención documentada**, con plazo. Se prefiere retención cero o la más corta disponible.
-4. **Conexión directa** con el proveedor del modelo. Las pasarelas que reenvían a otros proveedores (OpenRouter y similares) añaden un tercero que también ve los datos, así que quedan fuera salvo que el usuario las elija sabiendo esto.
+### IA3. Datos que salen del equipo
 
-Un proveedor que no pasa IA1 no entra en las pruebas con datos reales, aunque sea el más barato o el más rápido.
+| Función | Contenido que recibe el proveedor |
+| --- | --- |
+| Transcripción local con Auto apagado | Ninguno por transcribir |
+| Auto de texto | Consulta del sistema, plantilla, turnos previos disponibles y hasta 16 000 caracteres de fuentes activas si se incluyen |
+| Auto con audio | Los mismos datos y un WAV en memoria de hasta 15 s del sistema. Puede incluir otras voces, música y notificaciones. No se mezcla el canal del micrófono |
+| Transcripción en la nube seleccionada explícitamente | Los turnos de los canales elegidos, incluido el micrófono si se habilita. Es una ruta distinta de Auto con audio |
+| Chat y acciones de pantalla | Texto y contexto solicitados, hasta 60 000 caracteres de fuentes según el modo. Las acciones de imagen pueden adjuntar capturas. Rápido admite hasta cuatro por consulta y Auto-pantalla requiere activación aparte |
 
-### IA2. Candidatos por función
+La selección de fuentes limita las referencias directas. El historial de respuestas puede contener información ya utilizada. La consulta automática de voz no adjunta imágenes. El estado de captura, la matriz, los PID y los títulos de ventanas no se envían como metadatos de diagnóstico (A13). Una imagen o un audio pueden contener información visible o audible del entorno.
 
-Se prueban como mucho tres candidatos por función, para que P4 sea abarcable:
+### IA4. Activación y privacidad
 
-| Función | Candidatos | Motivo |
-| --- | --- | --- |
-| Transcripción en vivo | Gemini (`gemini-transcribe-live-1`), OpenAI (`gpt-live-transcribe` y `gpt-transcribe`), **local** con whisper.cpp | Los dos primeros ya están comparados. La opción local es la única con la que el audio no sale del equipo; hay que medir si el portátil la mueve en tiempo real |
-| Clasificador | Gemini (`gemini-3.5-flash-lite`), OpenAI (`gpt-6-luna`), Anthropic (`claude-haiku-5-5`) | Modelos pequeños y rápidos |
-| Respuesta | Gemini (`gemini-3.8-flash`), OpenAI (`gpt-5.4-mini`), Anthropic (`claude-sonnet-5-5`) | Calidad y tiempo hasta el primer token |
+La captura y las consultas externas requieren una acción del usuario. Auto de texto se activa al pulsar su botón, según la decisión previa del usuario. Adjuntar audio requiere habilitar Audio y aceptar el aviso vigente. Se necesita consentimiento de las personas cuya voz se envíe. En ambos canales, hablar por el micrófono no inicia una consulta de Auto.
 
-Los precios, la retención y la política de datos de Anthropic están en la [sección 10 de la comparación](../proveedores/comparacion.md), leídos de su documentación el 2026-12-19. Anthropic no ofrece transcripción, así que solo compite en clasificador y respuesta.
+El anillo de Sistema conserva hasta 15 s en RAM mientras Audio está habilitado. Se alinea con el margen de Whisper, normalmente 384 ms y hasta 1 280 ms ante un indicio débil. La ventana incluye el tiempo transcurrido hasta el disparo. Una intervención larga o una transcripción lenta pueden desplazar el inicio. Nunca se rellena una consulta ya vencida con audio posterior. Desactivar Audio vacía el anillo e invalida rangos anteriores. El clip pendiente de la interfaz caduca a los 65 s.
 
-### IA3. Qué sale del equipo y qué no
+Con privacidad pausada no se autoriza ningún envío nuevo (A12). Se descartan respuestas tardías y se detiene la sesión. La pausa no recupera lo que el proveedor ya recibió. El audio y las capturas de la sesión permanecen fuera del disco según ADR-0005. Los datos públicos de ensayo se mantienen separados de las sesiones de usuario.
 
-| Dato | Sale | Cuándo |
-| --- | --- | --- |
-| Audio de los dos flujos ("ellos" y "yo") | Sí, al proveedor de transcripción | Solo con la privacidad `activa` y una transcripción configurada. Con la opción local, nunca |
-| Transcripción y contexto de la sesión | Sí, a los proveedores de clasificador y respuesta | Solo con la privacidad `activa` |
-| Capturas de pantalla | Sí, al proveedor de respuesta | Solo cuando el usuario pide adjuntar una, una por petición |
-| Estado de captura, valoración, títulos de ventanas, PID, matriz | **Nunca** | Principio 6 de la arquitectura; pruebas A13 |
-| Claves de API | Nunca salen de Secret Service hacia el núcleo | ADR-0002, regla 6 |
+### IA5. Alcance y alternativas
 
-Con la privacidad en `pausada` no sale nada (A12).
+La selección por función permite cambiar de proveedor más adelante. Se conserva la transcripción local como ruta principal y Gemini como proveedor de respuesta. La transcripción remota es opcional. No se requiere otro clasificador en la nube. Los demás candidatos de la comparación quedan como alternativas para evaluaciones futuras. Esta decisión no aprueba ADR-0002 ni autoriza nuevas cuentas, instalaciones, grabaciones, envíos o gastos. Se conserva el presupuesto de P4 de 5 USD en total, sin ampliar autorizaciones.
 
-### IA4. Desactivada hasta que el usuario elija
+### IA6. Evidencia de DRAL
 
-Sin configuración, la IA está apagada y Ghost no abre ninguna conexión. Al activarla por primera vez, el panel muestra qué proveedor recibe cada dato (la tabla de IA3 para ese proveedor) y su retención, y no envía nada hasta que el usuario confirme. Las claves las introduce el usuario y se guardan en Secret Service.
+Se usó audio original de [DRAL de UTEP, CC0](https://cs.utep.edu/nigel/dral/) y transcripciones de [TOPI](https://cs.utep.edu/nigel/topi/). Se excluyeron las recreaciones y los cortes de las listas de problemas. La colección ampliada incluye 190 cortes de 79 conversaciones. Se usaron 129 para entrenar, 55 para evaluar y se excluyeron seis por solapamiento. Las voces y conversaciones de entrenamiento y evaluación son disjuntas. Parte de esta prueba ya se había explorado en experimentos anteriores.
 
-### IA5. Un proveedor por función
+WER cuenta inserciones, omisiones y sustituciones por palabra de referencia. Cada fila compara exactamente los mismos audios. Las filas bilingües agrupan 11 cambios de idioma y 15 frases con préstamos de siete voces. Los nombres propios se puntúan aparte. Las filas de detalle están incluidas en los totales.
 
-Se mantiene la selección por función de ADR-0002 (`[ia] transcripcion`, `clasificador`, `respuesta`). Una combinación mixta (por ejemplo, transcripción local y respuesta en la nube) es válida si cada proveedor pasa IA1.
+| Muestra | Palabras | Whisper original | Ajuste experimental |
+| --- | ---: | ---: | ---: |
+| Control ES | 98 | 16/98 · 16,33 % | 14/98 · 14,29 % |
+| Control EN | 122 | 8/122 · 6,56 % | 8/122 · 6,56 % |
+| Cambios de idioma | 145 | 25/145 · 17,24 % | 26/145 · 17,93 % |
+| Préstamos en español | 198 | 33/198 · 16,67 % | 36/198 · 18,18 % |
+| Bilingüe original | 343 | 58/343 · 16,91 % | 62/343 · 18,08 % |
+| Bilingüe con Opus a 16 kb/s | 343 | 75/343 · 21,87 % | 75/343 · 21,87 % |
+| Total original, incluidos cinco turnos de nombres | 638 | 91/638 · 14,26 % | 92/638 · 14,42 % |
 
-### IA7. Conversaciones mixtas en español e inglés
+Ambos ajustes modificaron la normalización final del decodificador. El de Opus incluyó copias comprimidas de 31 turnos de entrenamiento. Se conservaron 11/15 expresiones con audio original y 10/15 con Opus en ambas variantes. Comprimir los mismos 26 cortes añadió 17 ediciones al motor original. El ensayo aproxima un códec de llamada sin reproducir toda la cadena de una reunión.
 
-Las reuniones del usuario mezclan español e inglés, a veces en la misma intervención. Ghost debe:
+En la ronda anterior de 44 cortes y 484 palabras, el ajuste de escalas Q5 pasó de 68 a 69 errores en el motor nativo. LoRA pasó de 66 a 68 en un decodificador de PyTorch distinto. En consecuencia se conservan los pesos originales. La meta de menos del 6 % sigue sin alcanzarse. En las 343 palabras bilingües harían falta 20 errores o menos.
 
-1. **Transcribir los dos idiomas** sin que el usuario elija uno antes. Quedan fuera los modelos solo de inglés (por ejemplo, los `.en` de Whisper) y los proveedores que obliguen a fijar el idioma de la sesión.
-2. **Marcar el idioma de cada intervención** en la transcripción, para que el núcleo sepa en qué idioma le hablaron.
-3. **Responder en el idioma de la pregunta:** si la pregunta dirigida al usuario llega en inglés, la sugerencia de qué decir va en inglés; si llega en español, en español. Si la pregunta mezcla los dos, se usa el idioma en el que termina.
-4. **Seguir el cambio** de un idioma a otro entre intervenciones sin reiniciar la sesión.
+### IA7. Idiomas y validación
 
-Whisper detecta el idioma por ventana de audio, no por palabra, así que un cambio de idioma dentro de una misma frase puede salir mal transcrito. P4i lo mide.
+La transcripción debe seguir el español y el inglés sin reiniciar la sesión. El idioma detectado por intervención es orientativo. Se pide a Gemini que conteste en el idioma de la pregunta y conserve los términos técnicos. Para una pregunta mixta se espera el idioma en el que termina.
 
-### IA6. Cómo se elige con los resultados de P4
-
-Para cada función, en este orden:
-
-1. **Condiciones de datos (IA1).** Filtro: quien no pasa, queda fuera.
-2. **Latencia.** Umbral: final de transcripción en menos de 1,5 s y primer token de respuesta en menos de 1 s (los objetivos hipotéticos de la comparación). Quien no lo cumple con el corpus en tiempo real queda fuera.
-3. **Calidad.** WER en español de México para transcripción; precisión y falsos positivos por hora para el clasificador; evaluación ciega para la respuesta.
-4. **Costo** por hora de reunión, medido.
-
-Si la opción local cumple la latencia y su calidad queda cerca de la mejor de la nube, se prefiere la local para transcripción, porque el audio no sale del equipo. Qué es "cerca" se fija al ver los resultados, no antes.
-
-## Pruebas (P4)
-
-Las de la [comparación](../proveedores/comparacion.md) (sección 9, P4a–P4g), con dos cambios:
-
-- **P4a–P4c incluyen la opción local**, medida en este portátil: uso de CPU, memoria y si aguanta dos flujos en tiempo real.
-- **P4i. Cambio de idioma:** parte del corpus es una conversación mixta en español e inglés, con cambios entre intervenciones y dentro de una misma frase. Se mide el WER en cada idioma, si el idioma marcado de cada intervención es correcto y si la respuesta sugerida sale en el idioma de la pregunta.
-- **P4h. Condiciones de datos:** para cada candidato, una ficha en `docs/proveedores/` con su retención, su política de entrenamiento, si ofrece retención cero y la fecha de consulta.
-
-Todas pasan por un arnés que usa los puertos de ADR-0002, así que cambiar de proveedor es cambiar la configuración.
-
-## Sobre el repositorio public-apis
-
-Se revisaron las secciones de aprendizaje automático, análisis de texto y diccionarios de [public-apis](https://github.com/public-apis/public-apis), consultado el 2026-12-19. Es una lista abierta de APIs de terceros; las descripciones son de cada autor y no están verificadas.
-
-- **Como proveedor de Ghost, casi nada sirve tal cual.** La mayoría son servicios pequeños, con niveles gratuitos o sin condiciones de datos publicadas, o pasarelas que reenvían a otros modelos. Ninguno pasaría IA1 sin revisar sus condiciones, y para audio de reuniones el riesgo no compensa.
-- **Candidatos para una ronda posterior**, si pasan IA1: Mistral AI y Groq, sobre todo para transcripción o respuesta con modelos abiertos y baja latencia. No los añado a IA2 para no ampliar P4 antes de tener datos de los tres primeros.
-- **Útiles como referencia**, sin enviar ningún dato del usuario: los rastreadores públicos de precios y latencias de modelos (como AI Rate Card o LLM Latency Tracker) pueden servir para contrastar las cifras de la comparación. No sustituyen la medición de P4.
-
-## Lo que no autoriza
-
-- Crear cuentas ni claves con ningún proveedor. Eso lo hace el usuario.
-- Gastar dinero en pruebas. El presupuesto de P4 se fija aparte.
-- Grabar el corpus de P4a. Requiere el consentimiento de quien aparezca en las grabaciones.
-- Instalar whisper.cpp ni descargar modelos.
-- Implementar los adaptadores.
-
-## Decisiones del usuario (2026-12-19)
-
-- **Opción local:** sí. whisper.cpp entra en P4a–P4c.
-- **Presupuesto de P4:** 5 USD en total para las pruebas con proveedores en la nube.
-- **Corpus:** primero se busca audio público en español de México con licencia que permita usarlo; si no hay uno adecuado, se grabará una reunión simulada con una persona que dé su consentimiento.
-- **Idiomas:** las reuniones mezclan español e inglés; Ghost debe detectar el cambio y responder en el idioma de la pregunta (IA7).
-
-El resto del ADR sigue en propuesta.
-
-## Pendientes de la integración de Gemini (2026-12-21)
-
-La interfaz Qt ya incluye un adaptador de Gemini, activado a mano, aunque este ADR sigue en propuesta. Falta resolver:
-
-1. **Condiciones de datos (IA1).** Sin facturación activa en el proyecto, Google usa el contenido para mejorar sus productos, pueden leerlo revisores humanos y pide no enviar información personal. Con facturación activa no lo usa para eso. En ambos casos lo conserva 55 días para detectar abusos ([condiciones](https://ai.google.dev/gemini-api/terms) y [políticas de uso](https://ai.google.dev/gemini-api/docs/usage-policies), consultadas el 2026-12-21). Falta comprobar la facturación del proyecto del usuario; sin ella, no cumple IA1.
-2. **Modelo (IA2).** El adaptador usa `gemini-3.1-flash-lite`; IA2 propone `gemini-3.5-flash-lite`.
-
-Resuelto el 2026-12-21: el panel muestra estas condiciones y no envía nada a Google hasta que se aceptan (IA4), salvo «Auto» en Voz, que por decisión del usuario se activa al pulsarlo sin mostrar el aviso, y la clave se lee solo de Secret Service (IA3).
-
-## Decisiones abiertas
-
-1. **¿Se incluye la opción local (whisper.cpp) en P4?** Recomendación: sí, por ser la única que no envía audio.
-2. **¿Se añade Anthropic como candidato de clasificador y respuesta?** Recomendación: sí. Su ficha de datos ya está en la comparación y pasa IA1 en lo documentado.
-3. **¿Qué presupuesto tiene P4?** La comparación estima entre 0,7 y 2,2 USD por hora de reunión según el proveedor; las pruebas usan pocas horas de corpus.
-4. **¿De dónde sale el corpus de P4a?** Reuniones simuladas grabadas con consentimiento, o audio público en español de México con jerga técnica.
+La [prueba de inicio y separación de canales](../../prototipos/p4-local/README.md#voz-en-directo-desde-qt) comprueba el recorte. No mide la calidad de la respuesta. Para validar P4i hay que comparar a ciegas texto frente a audio en los mismos ejemplos, incluyendo preguntas omitidas, términos preservados, corrección de la solución e idioma. Se medirán por separado los falsos disparos por hora, el tiempo al texto final, el tiempo al primer token y el coste. Los objetivos de 1,5 s para transcribir y 1 s al primer token siguen siendo metas de la comparación. La pausa de detección de Auto es un intervalo distinto. P4h sigue exigiendo la verificación del proyecto indicada en IA1.

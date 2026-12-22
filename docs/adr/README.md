@@ -9,8 +9,8 @@
 | [0005](0005-persistencia.md) | Persistencia local (D10) | Aprobada como decisión documental (2026-12-19) |
 | [0006](0006-parche-v3.md) | Parche v3 de Hyprland: consulta del estado efectivo del parche | Aprobada como decisión documental (2026-12-19) |
 | [0007](0007-interfaz-qt.md) | Qt Quick y QML para ghost-ui (D9) | Aprobada (2026-12-19) |
-| [0008](0008-proveedor-ia.md) | Proveedor de IA por función (P4) | Propuesta, en revisión |
+| [0008](0008-proveedor-ia.md) | Proveedor de IA por función (P4) | Aprobada como decisión de arquitectura (2026-12-22) |
 
-Pendientes de ADR, a la espera de pruebas: exclusión de captura y versión de Hyprland (P0a/P0b), proveedor por función (P4, propuesta en el ADR-0008).
+Pendientes de ADR, a la espera de pruebas: exclusión de captura y versión de Hyprland (P0a/P0b).
 
 Contratos entre módulos (borrador para revisión): [arquitectura v0.2](../arquitectura-v0.2.md).

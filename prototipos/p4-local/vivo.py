@@ -18,8 +18,34 @@ P4 = Path(os.getenv("GHOST_P4", Path.home() / "ghost-p4"))
 WHISPER = P4 / "src/whisper.cpp"
 SILERO = WHISPER / "models/for-tests-silero-v6.2.0-ggml.bin"
 MOTOR = Path(__file__).resolve().parents[2] / "target/p4-local/motor"
-FUENTES = {"sistema": "@DEFAULT_MONITOR@", "micro": "@DEFAULT_SOURCE@"}
+FUENTES = ("sistema", "micro")
 BLOQUE = 1024  # 512 muestras a 16 kHz, 32 ms
+
+# Un inicio débil puede preceder a la confirmación. El umbral de activación
+# no cambia y cada canal conserva exclusivamente sus propios bloques.
+PREVIO = 12          # 384 ms
+PREVIO_MAXIMO = 40   # 1280 ms
+
+def elegir_fuentes(canales, salida, entrada, fuentes):
+    """Fijar los nombres al iniciar. Un monitor nunca puede ser Micrófono."""
+    tabla = {f["name"]: f.get("properties", {}) for f in fuentes}
+    elegidas = {}
+    if "sistema" in canales:
+        monitor = salida + ".monitor"
+        if not salida or tabla.get(monitor, {}).get("device.class") != "monitor":
+            raise Fin("fuente")
+        elegidas["sistema"] = monitor
+    if "micro" in canales:
+        props = tabla.get(entrada, {})
+        if (not entrada or entrada.endswith(".monitor") or
+                props.get("device.class") == "monitor" or
+                props.get("media.class") not in ("Audio/Source", "Audio/Source/Virtual")):
+            raise Fin("fuente")
+        elegidas["micro"] = entrada
+    if len(set(elegidas.values())) != len(canales):
+        raise Fin("fuente")
+    return elegidas
+
 
 def emitir(tipo, **datos):
     print(json.dumps(dict(tipo=tipo, **datos)), flush=True)
@@ -89,7 +115,6 @@ def es_consulta(texto):
 class AudioAuto:
     """Posiciones absolutas en bytes de PCM16 mono, sin depender del reloj de Whisper."""
     CAPACIDAD = 15 * 32000
-    PREVIO = 9600
 
     def __init__(self):
         self.buf = bytearray(self.CAPACIDAD)
@@ -103,7 +128,8 @@ class AudioAuto:
         self.fin += len(datos)
 
     def wav(self, inicio, ultima):
-        desde = max(0, inicio - self.PREVIO, self.fin - self.CAPACIDAD)
+        # El inicio ya incluye exactamente el margen que recibió Whisper.
+        desde = max(0, inicio, self.fin - self.CAPACIDAD)
         if ultima <= desde or self.fin <= desde:
             return ""
         pos = desde % self.CAPACIDAD
@@ -160,7 +186,8 @@ class Idiomas:
 
 class Turnos:
     def __init__(self):
-        self.pre = deque(maxlen=6)
+        self.pre = deque(maxlen=PREVIO_MAXIMO)
+        self.previos = 0
         self.audio = []
         self.voz = self.silencio = 0
         self.cola_silenciosa = 0
@@ -172,9 +199,14 @@ class Turnos:
     def agregar(self, bloque, p):
         if not self.audio:
             if p < .5:
-                self.pre.append(bloque)
+                self.pre.append((bloque, p))
                 return
-            self.audio = list(self.pre)
+            # Retroceder hasta el primer indicio débil, con margen antes
+            # de él. Las señales débiles solas nunca abren un turno.
+            indicio = next((i for i, (_, prob) in enumerate(self.pre)
+                            if prob >= .35), len(self.pre))
+            self.audio = [b for b, _ in self.pre][max(0, indicio-PREVIO):]
+            self.previos = len(self.audio)
             self.pre.clear()
         self.audio.append(bloque)
         if p >= .5:
@@ -191,10 +223,40 @@ class Turnos:
             self.voz = self.silencio = 0
             return turno
 
+class ColaTurnos:
+    """FIFO de un solo consumidor. El micro no desplaza turnos del sistema."""
+    def __init__(self):
+        self.turnos = deque()
+        self.disponible = asyncio.Event()
+
+    def sistema_pendiente(self):
+        return any(t[0] == "sistema" for t in self.turnos)
+
+    def put_nowait(self, turno):
+        if len(self.turnos) == 4:
+            emitir("retraso")
+            micro = next((i for i, t in enumerate(self.turnos) if t[0] == "micro"), None)
+            if micro is None and turno[0] == "micro":
+                return
+            del self.turnos[0 if micro is None else micro]
+        self.turnos.append(turno)
+        self.disponible.set()
+
+    def get_nowait(self):
+        turno = self.turnos.popleft()
+        if not self.turnos:
+            self.disponible.clear()
+        return turno
+
+    async def get(self):
+        await self.disponible.wait()
+        return self.get_nowait()
+
+
 class Sesion:
     def __init__(self):
         self.nube = False
-        self.cola = asyncio.Queue(maxsize=4)
+        self.cola = ColaTurnos()
         self.hijos = []
         self.tareas = []
         self.barrera = asyncio.Event()
@@ -237,6 +299,22 @@ class Sesion:
         await self.socket.drain()
         await asyncio.wait_for(self.barrera.wait(), 3)
 
+    async def resolver_fuentes(self, canales):
+        async def consultar(*args):
+            p = await self.iniciar("/usr/bin/pactl", *args)
+            salida, _ = await asyncio.wait_for(p.communicate(), 3)
+            if p.returncode:
+                raise Fin("fuente")
+            return salida.decode().strip()
+
+        try:
+            salida = await consultar("get-default-sink") if "sistema" in canales else ""
+            entrada = await consultar("get-default-source") if "micro" in canales else ""
+            fuentes = json.loads(await consultar("-f", "json", "list", "sources"))
+            return elegir_fuentes(canales, salida, entrada, fuentes)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, asyncio.TimeoutError) as e:
+            raise Fin("fuente") from e
+
     async def capturar(self, canal, proceso, listo):
         detector = Detector()
         turnos = Turnos()
@@ -249,19 +327,17 @@ class Sesion:
                     raise Fin("fuente")
                 listo.set()
                 p = detector(pcm)
-                if canal == "sistema" and self.audio is not None:
-                    if not turnos.audio and p >= .5:
-                        inicio = (self.epoca, self.audio.fin)
-                    self.audio.agregar(pcm)
+                abre = not turnos.audio and p >= .5
                 turno = turnos.agregar(pcm, p)
+                if canal == "sistema" and self.audio is not None:
+                    if abre:
+                        inicio = (self.epoca, max(0, self.audio.fin - turnos.previos * BLOQUE))
+                    self.audio.agregar(pcm)
                 if canal == "sistema":
                     self.hablando = bool(turnos.audio)
                     if p >= .5:
                         self.ultima_voz = time.monotonic()
                 if turno:
-                    if self.cola.full():
-                        self.cola.get_nowait()
-                        emitir("retraso")
                     rango = None
                     if canal == "sistema" and self.audio and inicio and inicio[0] == self.epoca:
                         rango = (*inicio, self.audio.fin - turnos.cola_silenciosa * BLOQUE)
@@ -286,7 +362,7 @@ class Sesion:
 
     async def despachar(self):
         # Con un turno abierto o sin transcribir, la frase puede continuar.
-        if self.hablando or not self.cola.empty():
+        if self.hablando or self.cola.sistema_pendiente():
             return
         if texto := self.consultas.tomar(self.ultima_voz, time.monotonic()):
             tramo, self.tramo = self.tramo, None
@@ -332,13 +408,18 @@ class Sesion:
             if await asyncio.wait_for(motor.stdout.readline(), 45) != b"listo\n":
                 raise Fin("motor")
         await self.permiso()
+        fuentes = await self.resolver_fuentes(canales)
+        await self.permiso()
         idiomas = Idiomas()
         eventos = []
         async with asyncio.TaskGroup() as grupo:
             for canal in canales:
                 p = await self.iniciar("/usr/bin/parec", "--raw", "--format=s16le",
                     "--rate=16000", "--channels=1", "--latency-msec=64",
-                    "--device=" + FUENTES[canal])
+                    "--stream-name=ghost-" + canal,
+                    "--property=node.dont-reconnect=true",
+                    "--property=node.dont-move=true",
+                    "--device=" + fuentes[canal])
                 evento = asyncio.Event()
                 eventos.append(evento)
                 grupo.create_task(self.capturar(canal, p, evento))

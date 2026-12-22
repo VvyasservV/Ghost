@@ -15,6 +15,9 @@ class Simulada(vivo.Sesion):
         self.pcm = audio
         self.fuentes = []
 
+    async def resolver_fuentes(self, canales):
+        return {"sistema": "salida.monitor", "micro": "entrada"}
+
     async def iniciar(self, *cmd, entrada=False):
         if cmd[0] == vivo.MOTOR:
             return await super().iniciar(*cmd,entrada=entrada)

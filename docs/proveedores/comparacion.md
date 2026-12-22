@@ -1,6 +1,6 @@
 # Gemini frente a OpenAI para Ghost
 
-Estado: **comparación documental, sin ganador.** La decisión sale de las pruebas de la sección 9, con las condiciones y el procedimiento que propone el [ADR-0008](../adr/0008-proveedor-ia.md). Este documento reemplaza la sección 5.5 de `docs/GHOST_CONTEXT.md` en lo referente a la elección de proveedor.
+Estado de esta comparación histórica. El [ADR-0008](../adr/0008-proveedor-ia.md) cerró la elección de P4 el 2026-12-22. Whisper local transcribe y alimenta el disparador. En Auto con audio, Gemini recibe la intervención del sistema para responder. Las hipótesis y pruebas que siguen corresponden al diseño inicial.
 
 Fuentes consultadas el 2026-12-16. Las páginas de Google (`ai.google.dev`) redirigen a `aistudio.google.com/docs/…`; las de OpenAI (`platform.openai.com/docs`) redirigen a `developers.openai.com/api/docs/…`.
 

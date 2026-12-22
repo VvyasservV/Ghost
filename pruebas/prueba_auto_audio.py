@@ -28,7 +28,7 @@ def limites():
     for i in range(0,len(datos),1024):
         a.agregar(datos[i:i+1024])
     assert len(a.buf) == 480000 and pcm(a.wav(0, a.fin)) == datos[-480000:]
-    assert pcm(a.wav(a.fin-2000, a.fin)) == datos[-11600:]
+    assert pcm(a.wav(a.fin-2000, a.fin)) == datos[-2000:]
     assert not a.wav(0, 30000)  # no sustituir la pregunta caducada por audio posterior
     a.borrar()
     assert a.fin == 0 and not any(a.buf)
@@ -64,7 +64,7 @@ async def captura():
         assert evento.call_count == 1
         r = evento.call_args.kwargs
         assert r["texto"] == "¿Qué es un hash map?"
-        assert pcm(r["wav"]) == (bytes(9600) + bloque(7)*10 + bloque(0)*62 +
+        assert pcm(r["wav"]) == (bloque(0)*vivo.PREVIO + bloque(7)*10 + bloque(0)*62 +
                                  bloque(8)*10 + bloque(0)*48)
     anterior = s.audio
     s.configurar_audio(False)
