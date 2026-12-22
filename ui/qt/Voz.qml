@@ -68,7 +68,7 @@ Column {
             gemini.descartarClip()
         }
         usarAudio = si
-        if (activa) panel.voz.audioAuto(si)
+        if (escucha) panel.voz.audioAuto(si)
     }
     onFuenteChanged: if (fuente === "micro" && usarAudio) ajustarAudio(false)
     onNubeChanged: if (nube && usarAudio) ajustarAudio(false)
@@ -201,7 +201,7 @@ Column {
     }
     // Con Auto en marcha, Gemini tiene un proceso preparado (clave leída y conexión abierta):
     // la primera palabra llega unos 250 ms antes. No envía nada hasta que hay consulta.
-    readonly property bool calentar: automatico && activa
+    readonly property bool calentar: automatico && escucha
     onCalentarChanged: gemini.calentar(calentar)
     Component.onDestruction: {
         cancelar()
@@ -238,7 +238,9 @@ Column {
             if (vista.visible && vista.activa && vista.pendiente) vista.rellenarEspera(texto)
         }
     }
-    readonly property bool activa: fase === "cargando" || fase === "escuchando"
+    // «sin_audio»: la captura falló, pero la sesión sigue. Las respuestas se quedan y se puede reiniciar.
+    readonly property bool escucha: fase === "cargando" || fase === "escuchando"
+    readonly property bool activa: escucha || fase === "sin_audio"
     readonly property color tinta: panel ? panel.tinta : "white"
     readonly property color menta: panel && panel.claro ? "#005945" : "#a2f2d5"
     readonly property color velo: panel && panel.claro ? "#b8fffefa" : "#ac101719"
@@ -368,6 +370,15 @@ Column {
     onPanelChanged: if (panel) panel.hud = activa
     readonly property color tenue: panel && panel.claro ? "#5c5c58" : "#a9aca6"
     spacing: 10
+    // Abre la captura. También la reabre tras un fallo, sin tocar las respuestas.
+    function arrancar() {
+        if (escucha || !panel.estado || panel.estado.privacidad !== "activa") return
+        aviso = ""
+        fase = "cargando"
+        panel.voz.iniciar(fuente, nube)
+        // iniciar puede fallar al momento (la sesión anterior aún se está cerrando).
+        if (escucha && usarAudio && automatico) panel.voz.audioAuto(true)
+    }
     function parar() {
         cancelar()
         usarAudio=false
@@ -414,7 +425,10 @@ Column {
             }
             if (datos.tipo === "retraso") vista.aviso = "Audio acumulado. Se omitió un turno."
             if (datos.tipo === "error") {
-                vista.parar()
+                // Perder el audio no borra lo ya contestado. Con la privacidad en pausa o sin ghostd,
+                // sí: sin su permiso no se conserva nada.
+                if (["pausa", "conexion"].includes(datos.motivo) || !(feed.count || turnos.count)) vista.parar()
+                else vista.fase = "sin_audio"
                 vista.aviso = ({fuente:"No llega audio. Comprueba la fuente seleccionada.",
                     clave:"Falta la clave de Gemini o el llavero está bloqueado.",
                     gemini:"Gemini no pudo transcribir. Revisa la conexión y la cuota o elige Local.",
@@ -607,9 +621,9 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 8; height: 8; radius: 4
                 color: vista.rapido ? (vista.rapidoEstado === "listo" ? vista.menta : vista.rapidoEstado === "error" ? "#f58071" : vista.tenue)
-                     : vista.fase === "cargando" ? vista.panel.avisoColor : "#f58071"
+                     : vista.fase === "escuchando" ? "#f58071" : vista.panel.avisoColor
                 Accessible.name: vista.rapido ? ({analizando: "Analizando", listo: "Respuesta lista", error: "Error"})[vista.rapidoEstado] || "Rápido en espera"
-                               : vista.fase === "cargando" ? "Preparando audio" : "Escuchando"
+                               : ({cargando: "Preparando audio", sin_audio: "Audio detenido"})[vista.fase] || "Escuchando"
                 // Late mientras analiza; fijo cuando la respuesta está lista.
                 SequentialAnimation on opacity {
                     running: vista.rapido && vista.rapidoEstado === "analizando" && !(vista.panel && vista.panel.reducirMovimiento)
@@ -762,7 +776,7 @@ Column {
                 wrapMode: Text.NoWrap
                 elide: Text.ElideLeft
                 opacity: turnos.count ? 0.92 : 0.7
-                text: turnos.count ? ((turnos.get(turnos.count-1).origen === "micro" ? "TÚ  " : "SISTEMA  ") + turnos.get(turnos.count-1).frase)
+                text: vista.fase === "sin_audio" ? "Audio detenido" : turnos.count ? ((turnos.get(turnos.count-1).origen === "micro" ? "TÚ  " : "SISTEMA  ") + turnos.get(turnos.count-1).frase)
                     : vista.fase === "cargando" ? "Cargando el modelo local…" : "Esperando voz…"
             }
             MouseArea {
@@ -1345,17 +1359,16 @@ Column {
     }
     Texto { width: parent.width; visible: text.length>0; text: vista.aviso; color: vista.panel ? vista.panel.avisoColor : "white" }
     Accion {
+        visible: vista.fase === "sin_audio"
+        width: parent.width
+        text: "Reiniciar audio"
+        onClicked: vista.arrancar()
+    }
+    Accion {
         visible: !vista.activa
         width: parent.width
         elegida: !vista.activa
-        text: vista.activa ? "Detener y borrar" : "Iniciar transcripción"
-        onClicked: {
-            if (vista.activa) { vista.parar(); return }
-            if (!vista.panel.estado || vista.panel.estado.privacidad!=="activa") return
-            vista.aviso=""
-            vista.fase="cargando"
-            vista.panel.voz.iniciar(vista.fuente,vista.nube)
-            if (vista.usarAudio && vista.automatico) vista.panel.voz.audioAuto(true)
-        }
+        text: "Iniciar transcripción"
+        onClicked: vista.arrancar()
     }
 }

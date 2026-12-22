@@ -42,7 +42,8 @@ class Voz : public QObject {
             if (!activa || m.isEmpty()) continue;
             if (m["tipo"] == "consulta" && conAudio && origen==epoca && !wav.isEmpty())
                 m["idAudio"]=asistente->guardarClip(wav);
-            if (m["tipo"] == "error") error = true;
+            // vivo.py ya terminó su sesión: se puede volver a iniciar en cuanto salga.
+            if (m["tipo"] == "error") { error = true; activa = false; conAudio = false; }
             informar(m);
         }
     }
@@ -71,7 +72,8 @@ public:
         });
         connect(&proceso, &QProcess::finished, this, [this] {
             leer();
-            asistente->desactivarAudio();
+            // Solo el clip pendiente: la consulta en curso ya salió y su respuesta sigue sirviendo.
+            asistente->descartarClip();
             conAudio=false;
             bool fallo = activa && !error;
             activa = false;

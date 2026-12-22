@@ -38,7 +38,7 @@ Con Voz o Chat abiertos, el panel usa el ancho de lectura (560 px por defecto, d
 
 ## Voz
 
-La vista Voz permite iniciar manualmente la transcripción de la salida del sistema, el micrófono o ambos. La transcripción ocupa una línea con el último turno; al tocarla se despliegan los últimos turnos, cada uno con «Responder». Debajo, el feed reúne las preguntas enviadas, lo que dices por el micrófono y las respuestas. El [adaptador local](../../prototipos/p4-local/README.md) necesita una compilación independiente. Al dejar la vista o al ocultar Ghost se cierra la captura y se vacía el texto. Los controles están en las dos variantes de Qt.
+La vista Voz permite iniciar manualmente la transcripción de la salida del sistema, el micrófono o ambos. La transcripción ocupa una línea con el último turno; al tocarla se despliegan los últimos turnos, cada uno con «Responder». Debajo, el feed reúne las preguntas enviadas, lo que dices por el micrófono y las respuestas. El [adaptador local](../../prototipos/p4-local/README.md) necesita una compilación independiente. Al dejar la vista o al ocultar Ghost se cierra la captura y se vacía el texto. Si la captura falla a media sesión, las respuestas se quedan en pantalla y aparece «Reiniciar audio». Los controles están en las dos variantes de Qt.
 
 ## Contexto y plantillas de respuesta
 

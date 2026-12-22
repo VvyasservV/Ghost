@@ -62,7 +62,8 @@ signals:
 class VozFalsa : public QObject {
   Q_OBJECT
 public:
-  Q_INVOKABLE void iniciar(const QString &, bool) {}
+  int inicios = 0;
+  Q_INVOKABLE void iniciar(const QString &, bool) { ++inicios; }
   Q_INVOKABLE void detener() {}
   Q_INVOKABLE void audioAuto(bool) {}
 signals:
@@ -308,6 +309,35 @@ int main(int argc, char **argv) {
                 !vista->property("pendiente").toBool(),
             "si no hay ventana, lo dice y no queda esperando");
   gemini.errorResolver.clear();
+  vista->setProperty("rapido", false);
+  eval("vista.preguntar('Why UDP?')");
+  emit gemini.parcial("UDP does not");
+  esperar();
+  const int guardadas = eval("feed.count").toInt();
+  evento({{"tipo", "error"}, {"motivo", "fuente"}});
+  verificar(eval("feed.count").toInt() == guardadas && eval("feed.get(feed.count-1).texto").toString() == "UDP does not" &&
+                panel->property("hud").toBool(),
+            "si falla el audio, las respuestas se quedan en pantalla");
+  verificar(hayTexto(item, "No llega audio. Comprueba la fuente seleccionada.") && hayTexto(item, "Reiniciar audio"),
+            "avisa del fallo y ofrece «Reiniciar audio»");
+  emit gemini.respuesta("UDP does not guarantee delivery.", "", true);
+  esperar();
+  verificar(eval("feed.get(feed.count-1).texto").toString().endsWith("delivery.") && !vista->property("pendiente").toBool(),
+            "la consulta en curso termina aunque no haya audio");
+  verificar(!gemini.calientes.last(), "sin audio no hay reserva de Gemini");
+  eval("vista.arrancar()");
+  esperar();
+  verificar(voz.inicios == 1 && vista->property("fase") == "cargando" && eval("feed.count").toInt() == guardadas &&
+                vista->property("aviso").toString().isEmpty() && !hayTexto(item, "Reiniciar audio"),
+            "«Reiniciar audio» vuelve a capturar sin tocar las respuestas");
+  evento({{"tipo", "escuchando"}});
+  evento({{"tipo", "error"}, {"motivo", "pausa"}});
+  verificar(eval("feed.count").toInt() == 0 && vista->property("fase") == "lista", "con la privacidad en pausa, se borra todo");
+  eval("vista.arrancar()");
+  evento({{"tipo", "error"}, {"motivo", "motor"}});
+  verificar(vista->property("fase") == "lista", "si falla al empezar y no hay nada que conservar, vuelve al inicio");
+  vista->setProperty("fase", "escuchando");
+  esperar();
   vista->setProperty("fase", "lista");
   esperar();
   verificar(!panel->property("hud").toBool() && !gemini.vigias.last(), "al detener, el panel sale del HUD y el vigía se apaga");
