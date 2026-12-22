@@ -58,10 +58,20 @@ En **Chat → Contexto**, elige General, Técnico o Presentación. Este selector
 
 El adaptador usa gemini-3.1-flash-lite mediante generateContent. La clave se guarda en el llavero con `secret-tool store --label='Ghost Gemini' servicio ghost proveedor gemini`. Las variables de entorno con claves se ignoran.
 
-La primera vez, Ghost muestra qué recibe Google, cuándo puede usarlo y cuánto lo conserva, y no envía nada hasta que aceptes. La excepción es «Auto» en Voz: se activa al pulsarlo, sin mostrar el aviso, y envía las preguntas detectadas aunque no lo hayas aceptado o hayas retirado el permiso. Para detenerlo, apaga «Auto». La aceptación se guarda en `~/.config/ghost/ui.conf`. En Chat, «Datos» vuelve a mostrar el aviso y permite retirar el permiso. Las condiciones se consultaron el 2026-12-21 en [Gemini API](https://ai.google.dev/gemini-api/terms) y sus [políticas de uso](https://ai.google.dev/gemini-api/docs/usage-policies).
+La primera vez, Ghost muestra qué recibe Google, cuándo puede usarlo y cuánto lo conserva, y no envía nada hasta que aceptes. La excepción es «Auto» de solo texto en Voz: se activa al pulsarlo, sin mostrar el aviso, y envía las preguntas detectadas aunque no lo hayas aceptado o hayas retirado el permiso. Para detenerlo, apaga «Auto». La aceptación se guarda en `~/.config/ghost/ui.conf`. En Chat, «Datos» vuelve a mostrar el aviso y permite retirar el permiso. Las condiciones se consultaron el 2026-12-21 en [Gemini API](https://ai.google.dev/gemini-api/terms) y sus [políticas de uso](https://ai.google.dev/gemini-api/docs/usage-policies).
 
 Voz empieza local. «Audio a Gemini» envía cada turno de los canales seleccionados a Google en WAV, después de detectar la voz en el equipo. No es una transmisión continua. Los errores de servicio 500, 502, 503 y 504 permiten un reintento de audio. Al agotarse la cuota o fallar el acceso se detiene la sesión.
 
 «Responder con Gemini» envía el texto elegido. «Auto» detecta en el audio del sistema preguntas y peticiones técnicas («Implementa una función…») con reglas locales por palabras. Consulta a Gemini cuando pasan 1,5 s sin voz. Si la persona sigue hablando, la espera vuelve a empezar y la frase se envía completa. Puede omitir preguntas o interpretar frases como preguntas. `python3 -B prototipos/p4-local/prueba_consultas.py` comprueba estas reglas. Si se acumulan varias mientras llega una respuesta, conserva la última para la consulta siguiente. Las respuestas se muestran en pantalla y no se reproducen en la llamada. Cambiar a Chat cierra Voz.
+
+### Auto con una segunda escucha
+
+En Voz, selecciona Sistema o Ambos y Audio local. Activa Auto y pulsa «Enviar audio del sistema a Gemini». Es un permiso de esta sesión. Si lo dejas apagado, Auto solo envía texto. El modo separado «Audio a Gemini» transcribe en la nube y no usa esta función.
+
+Whisper y el detector de consultas siguen en el equipo. Solo cuando se dispara una consulta, Gemini recibe en la misma petición la pregunta grabada, la transcripción como referencia y, si se eligieron, hasta 16 000 caracteres de fuentes. Se incluyen hasta 300 ms antes de empezar a hablar y el audio hasta el disparo tras la pausa. Se conservan como máximo los últimos 15 segundos. Pueden oírse otras personas o notificaciones reproducidas por el sistema. No se adjunta el canal de micrófono.
+
+El anillo y el WAV están en memoria. El panel guarda como máximo un clip pendiente, ligado a su pregunta, y lo descarta al sustituirlo, cancelar, desactivar o detener. El indicador distingue «Auto · audio del sistema» y «Auto · solo texto». Si falta el clip, está dañado, Gemini no distingue el audio o hay un error temporal al subirlo, se vuelve a intentar con texto. Los errores de cuota o de credenciales se informan directamente. Si Whisper no detecta una consulta, no se manda ningún clip.
+
+Prueba sin red con `python3 -B pruebas/prueba_auto_audio.py`.
 
 Usa las opciones de red con consentimiento y revisa la facturación y las condiciones de datos del proyecto. Cancelar detiene la espera local y descarta respuestas tardías. No puede retirar material ya recibido por el proveedor. El adaptador no conserva las imágenes, los audios ni las respuestas en archivos. La configuración de privacidad del proveedor es independiente.

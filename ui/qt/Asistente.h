@@ -15,15 +15,36 @@ class Asistente : public QObject {
     Q_PROPERTY(bool confirmado READ confirmado NOTIFY cambio)
 public:
     // Subir si cambia lo que se envía o las condiciones descritas en AvisoGemini.qml.
-    static constexpr int AVISO = 2;
+    static constexpr int AVISO = 3;
 private:
     Contexto *ctx;
     QProcess *actual = nullptr;
     bool permiso = false;
     // Resumen del contexto de la consulta en curso; solo se publica con su respuesta.
     QString resumen;
+    QString clip, idClip;
+    quint64 secuencia = 0;
+    bool enviandoAudio = false;
 public:
+    Q_INVOKABLE void descartarClip() {
+        clip.clear();
+        idClip.clear();
+    }
+    void desactivarAudio() {
+        descartarClip();
+        if (enviandoAudio) cancelar();
+    }
+    QString guardarClip(const QString &dato) {
+        descartarClip();
+        if (!permiso || !confirmado() || dato.isEmpty() || dato.size()>640060) return {};
+        clip=dato;
+        idClip=QString::number(++secuencia);
+        const auto id=idClip;
+        QTimer::singleShot(65000,this,[this,id]{ if (id==idClip) descartarClip(); });
+        return id;
+    }
     explicit Asistente(Contexto *c):ctx(c) {
+        connect(c,&Contexto::reinicio,this,&Asistente::descartarClip);
         connect(c,&Contexto::reinicio,this,&Asistente::cancelar);
         // Una fuente activa más cambia lo que se enviaría: «Incluir fuentes» se vuelve a pedir.
         connect(c,&Contexto::ampliacion,this,&Asistente::fuentesCaducadas);
@@ -35,14 +56,15 @@ public:
     Q_INVOKABLE void confirmar(bool si) {
         QSettings s;
         if (si) s.setValue("gemini/aviso",AVISO);
-        else {s.remove("gemini/aviso"); cancelar();}
+        else {s.remove("gemini/aviso"); descartarClip(); cancelar();}
         s.sync();
         emit cambio();
     }
-    void privacidad(bool p) {permiso=p; if (!p) cancelar();}
+    void privacidad(bool p) {permiso=p; if (!p) {descartarClip(); cancelar();}}
     Q_INVOKABLE void cancelar() {
         auto *p=actual;
         actual=nullptr;
+        enviandoAudio=false;
         if (!p) return;
         p->disconnect(this);
         if (p->state()==QProcess::NotRunning) p->deleteLater();
@@ -54,7 +76,7 @@ public:
         }
         emit cambio();
     }
-    Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica = false) {
+    Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica = false, QString idAudio = {}) {
         if (!permiso || (!automatica && !confirmado()) || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
         auto solicitud = ctx->preparar(pregunta,tecnica ? 1 : -1);
         if (solicitud.isEmpty()) return false;
@@ -77,6 +99,14 @@ public:
                       : QString("Sin fuentes: no hay ninguna activa en este perfil.");
         qInfo("ghost-ui: gemini fuentes=%d caracteres=%d", docs, letras);
         QJsonObject datos{{"solicitud",QJsonObject::fromVariantMap(solicitud)},{"imagen",imagen},{"monitor",monitor}};
+        if (automatica && !imagen) {
+            datos["automatica"]=true;
+            if (!idAudio.isEmpty() && idAudio==idClip && confirmado()) {
+                datos["audioAuto"]=clip;
+                enviandoAudio=true;
+                descartarClip();
+            }
+        }
         auto *p=actual=new QProcess(this);
         auto env=QProcessEnvironment::systemEnvironment();
         env.remove("LD_LIBRARY_PATH");
@@ -88,7 +118,9 @@ public:
             QString texto=o["texto"].toString();
             const bool ok=!texto.isEmpty();
             if(!ok) texto=o["error"].toString("Falló la conexión con Gemini.");
-            const auto envio = ok ? resumen : QString("Gemini no respondió; no se confirma ningún envío de contexto.");
+            auto envio = ok ? resumen : QString("Gemini no respondió; no se confirma ningún envío de contexto.");
+            if (ok && o.contains("via"))
+                envio += o["via"]=="audio" ? " Auto · audio del sistema." : " Auto · solo texto.";
             cancelar();
             if(permiso) emit respuesta(texto, envio, ok);
         });

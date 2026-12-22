@@ -1,5 +1,8 @@
 """Audio local por turnos. El cierre de stdin pertenece a la UI y detiene la sesión."""
 import asyncio
+import base64
+import io
+import wave
 from collections import deque
 import ctypes as ct
 import json
@@ -83,6 +86,43 @@ def es_consulta(texto):
     """Una pregunta, o una petición técnica dicha sin entonación de pregunta."""
     return bool(PREGUNTA.search(texto) or PETICION.search(texto) and TECNICO.search(texto))
 
+class AudioAuto:
+    """Posiciones absolutas en bytes de PCM16 mono, sin depender del reloj de Whisper."""
+    CAPACIDAD = 15 * 32000
+    PREVIO = 9600
+
+    def __init__(self):
+        self.buf = bytearray(self.CAPACIDAD)
+        self.fin = 0
+
+    def agregar(self, datos):
+        pos = self.fin % self.CAPACIDAD
+        n = min(len(datos), self.CAPACIDAD - pos)
+        self.buf[pos:pos+n] = datos[:n]
+        self.buf[:len(datos)-n] = datos[n:]
+        self.fin += len(datos)
+
+    def wav(self, inicio, ultima):
+        desde = max(0, inicio - self.PREVIO, self.fin - self.CAPACIDAD)
+        if ultima <= desde or self.fin <= desde:
+            return ""
+        pos = desde % self.CAPACIDAD
+        longitud = self.fin - desde
+        n = min(longitud, self.CAPACIDAD - pos)
+        with io.BytesIO() as salida:
+            with wave.open(salida, "wb") as w:
+                w.setparams((1, 2, 16000, longitud // 2, "NONE", ""))
+                vista = memoryview(self.buf)
+                w.writeframesraw(vista[pos:pos+n])
+                if n < longitud:
+                    w.writeframesraw(vista[:longitud-n])
+            return base64.b64encode(salida.getvalue()).decode("ascii")
+
+    def borrar(self):
+        self.buf[:] = bytes(self.CAPACIDAD)
+        self.fin = 0
+
+
 class Consultas:
     """Junta los turnos desde la primera consulta y los entrega tras la pausa."""
     ESPERA = 1.5
@@ -123,6 +163,7 @@ class Turnos:
         self.pre = deque(maxlen=6)
         self.audio = []
         self.voz = self.silencio = 0
+        self.cola_silenciosa = 0
 
     def espera(self):
         # Una pausa tras unas pocas sílabas suele ser una vacilación.
@@ -144,6 +185,7 @@ class Turnos:
         # Cerca del límite busca una pausa antes de cortar dentro de una palabra.
         pausa_larga = len(self.audio) >= 344 and self.silencio >= 10
         if self.silencio >= self.espera() or pausa_larga or len(self.audio) >= 375:
+            self.cola_silenciosa = self.silencio
             turno = b"".join(self.audio) if self.voz >= 8 else None
             self.audio = []
             self.voz = self.silencio = 0
@@ -157,9 +199,19 @@ class Sesion:
         self.tareas = []
         self.barrera = asyncio.Event()
         # Solo el canal del sistema dispara consultas.
+        self.audio = None
+        self.epoca = 0
+        self.tramo = None
         self.consultas = Consultas()
         self.ultima_voz = 0
         self.hablando = False
+
+    def configurar_audio(self, activo):
+        if self.audio is not None:
+            self.audio.borrar()
+        self.epoca += 1
+        self.tramo = None
+        self.audio = AudioAuto() if activo and not self.nube else None
 
     async def iniciar(self, *cmd, entrada=False):
         p = await asyncio.create_subprocess_exec(
@@ -188,6 +240,7 @@ class Sesion:
     async def capturar(self, canal, proceso, listo):
         detector = Detector()
         turnos = Turnos()
+        inicio = None
         try:
             while True:
                 try:
@@ -196,6 +249,10 @@ class Sesion:
                     raise Fin("fuente")
                 listo.set()
                 p = detector(pcm)
+                if canal == "sistema" and self.audio is not None:
+                    if not turnos.audio and p >= .5:
+                        inicio = (self.epoca, self.audio.fin)
+                    self.audio.agregar(pcm)
                 turno = turnos.agregar(pcm, p)
                 if canal == "sistema":
                     self.hablando = bool(turnos.audio)
@@ -205,22 +262,46 @@ class Sesion:
                     if self.cola.full():
                         self.cola.get_nowait()
                         emitir("retraso")
-                    self.cola.put_nowait((canal, turno, time.monotonic()))
+                    rango = None
+                    if canal == "sistema" and self.audio and inicio and inicio[0] == self.epoca:
+                        rango = (*inicio, self.audio.fin - turnos.cola_silenciosa * BLOQUE)
+                    self.cola.put_nowait((canal, turno, time.monotonic(), rango))
+                if not turnos.audio:
+                    inicio = None
         finally:
             detector.cerrar()
 
-    def anotar(self, canal, idioma, texto):
+    def anotar(self, canal, idioma, texto, rango=None):
         emitir("turno", canal=canal, idioma=idioma, texto=texto)
         if canal == "sistema":
+            continuacion = bool(self.consultas.texto)
             self.consultas.agregar(texto)
+            if self.consultas.texto:
+                if not rango or rango[0] != self.epoca:
+                    self.tramo = None
+                elif not continuacion:
+                    self.tramo = rango
+                elif self.tramo:
+                    self.tramo = (*self.tramo[:2], rango[2])
 
     async def despachar(self):
         # Con un turno abierto o sin transcribir, la frase puede continuar.
         if self.hablando or not self.cola.empty():
             return
         if texto := self.consultas.tomar(self.ultima_voz, time.monotonic()):
+            tramo, self.tramo = self.tramo, None
+            extra = {}
+            if self.audio and tramo and tramo[0] == self.epoca:
+                try:
+                    clip = self.audio.wav(tramo[1], tramo[2])
+                    if clip:
+                        extra = {"wav": clip, "epoca": self.epoca}
+                except (ValueError, OSError, wave.Error, struct.error, BufferError):
+                    pass
             await self.permiso()
-            emitir("consulta", texto=texto)
+            if extra.get("epoca") != self.epoca:
+                extra.clear()
+            emitir("consulta", texto=texto, **extra)
 
     async def gemini(self, pcm):
         # Cada turno se envía una vez. La pausa de privacidad cancela el hijo.
@@ -267,7 +348,7 @@ class Sesion:
             while True:
                 await self.despachar()
                 try:
-                    canal, datos, instante = await asyncio.wait_for(self.cola.get(), .1)
+                    canal, datos, instante, rango = await asyncio.wait_for(self.cola.get(), .1)
                 except asyncio.TimeoutError:
                     if motor is not None and motor.returncode is not None:
                         raise Fin("motor")
@@ -289,7 +370,7 @@ class Sesion:
                 fiable, idioma, repetido, texto = linea.decode().rstrip("\n").split("\t",3)
                 await self.permiso()
                 if idiomas.aceptar(canal, instante, idioma, fiable == "1", texto):
-                    self.anotar(canal, idioma, texto.strip())
+                    self.anotar(canal, idioma, texto.strip(), rango)
 
     async def ejecutar(self, canales, cierre):
         rt = Path(os.environ["XDG_RUNTIME_DIR"])
@@ -302,6 +383,7 @@ class Sesion:
             for t in terminadas:
                 t.result()
         finally:
+            self.configurar_audio(False)
             for t in self.tareas:
                 t.cancel()
             await asyncio.gather(*self.tareas,return_exceptions=True)
@@ -317,17 +399,27 @@ class Sesion:
 async def main():
     loop = asyncio.get_running_loop()
     cierre = loop.create_future()
-    def parar():
+    def control():
+        # El proceso Qt es el único escritor. EOF sigue deteniendo la sesión.
+        ordenes = os.read(0, 128)
+        if ordenes and all(c in b"+-" for c in ordenes):
+            for c in ordenes:
+                sesion.configurar_audio(c == ord("+") and "sistema" in canales)
+            return
         loop.remove_reader(0)
         if not cierre.done():
             cierre.set_result(None)
-    loop.add_reader(0, parar)
+
     canales = list(FUENTES) if sys.argv[1]=="ambos" else [sys.argv[1]]
     if not all(c in FUENTES for c in canales):
         raise Fin("fuente")
     sesion = Sesion()
     sesion.nube = sys.argv[2:] == ["--gemini"]
-    await sesion.ejecutar(canales,cierre)
+    loop.add_reader(0, control)
+    try:
+        await sesion.ejecutar(canales,cierre)
+    finally:
+        loop.remove_reader(0)
 
 if __name__ == "__main__":
     resource.setrlimit(resource.RLIMIT_CORE,(0,0))

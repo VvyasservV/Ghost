@@ -19,6 +19,18 @@ Column {
         else { alAceptar=accion; avisoIA=true }
     }
     property string siguiente: ""
+    property string idSiguiente: ""
+    property bool usarAudio: false
+    function ajustarAudio(si) {
+        if (!si) {
+            cancelar()
+            gemini.descartarClip()
+        }
+        usarAudio = si
+        if (activa) panel.voz.audioAuto(si)
+    }
+    onFuenteChanged: if (fuente === "micro" && usarAudio) ajustarAudio(false)
+    onNubeChanged: if (nube && usarAudio) ajustarAudio(false)
     property bool verTranscripcion: false
     function hora() { return Qt.formatTime(new Date(), "HH:mm") }
     // Feed de lectura: preguntas, intervenciones propias y respuestas, en orden.
@@ -28,9 +40,9 @@ Column {
         feed.append(datos)
         flujo.seguir(feed.count - 1)
     }
-    function preguntar(frase, auto = false) {
+    function preguntar(frase, auto = false, idAudio = "") {
         if (!activa || !visible || !frase.trim() || pendiente) return
-        pendiente = gemini.consultar(frase,false,fuentes,false,"",auto)
+        pendiente = gemini.consultar(frase,false,fuentes,false,"",auto, auto && usarAudio ? idAudio : "")
         if (pendiente) {
             agregar({tipo: "pregunta", texto: frase, hora: hora(), envio: "", ok: true, espera: false})
             agregar({tipo: "respuesta", texto: "", hora: "", envio: "", ok: true, espera: true})
@@ -46,7 +58,9 @@ Column {
             }
         }
     }
-    function cancelar() {
+    function cancelar(conservar = false) {
+        if (!conservar) gemini.descartarClip()
+        idSiguiente=""
         esperaAuto.stop()
         siguiente=""
         if (pendiente) {
@@ -57,15 +71,20 @@ Column {
     }
     Timer {
         id: esperaAuto
-        interval: 3500
+        interval: 0
         onTriggered: {
             if (!vista.automatico || !vista.siguiente || vista.pendiente) return
             const turno=vista.siguiente
+            const id= vista.idSiguiente
             vista.siguiente=""
-            vista.preguntar(turno,true)
+            vista.idSiguiente=""
+            vista.preguntar(turno,true,id)
         }
     }
-    Component.onDestruction: cancelar()
+    Component.onDestruction: {
+        cancelar()
+        if (vista.panel && vista.panel.voz && vista.usarAudio) vista.panel.voz.audioAuto(false)
+    }
     Connections {
         target: gemini
         function onRespuesta(texto, envio, ok) {
@@ -84,6 +103,7 @@ Column {
     spacing: 10
     function parar() {
         cancelar()
+        usarAudio=false
         automatico=false
         fuentes=false
         nube=false
@@ -110,8 +130,12 @@ Column {
             }
             // vivo.py ya comprobó la pregunta y la pausa de 1.5 s.
             if (datos.tipo === "consulta" && vista.automatico) {
-                if (vista.pendiente || esperaAuto.running) vista.siguiente=datos.texto
-                else vista.preguntar(datos.texto,true)
+                const id = datos.idAudio || ""
+                if (vista.pendiente || esperaAuto.running) {
+                    vista.siguiente=datos.texto
+                    vista.idSiguiente=id
+                    if (!id) gemini.descartarClip()
+                } else vista.preguntar(datos.texto,true,id)
             }
             if (datos.tipo === "retraso") vista.aviso = "Audio acumulado. Se omitió un turno."
             if (datos.tipo === "error") {
@@ -196,7 +220,7 @@ Column {
         visible: !vista.activa
         text: ({sistema:"Se transcribirá todo el sonido del sistema, incluidas las notificaciones.",
                 micro:"Se transcribirá el micrófono predeterminado.",
-                ambos:"Sistema y micrófono por separado. Usa audífonos para evitar el eco."})[vista.fuente] + (vista.nube ? " Cada turno se enviará a Google. Pide consentimiento. Puede consumir crédito." : " El audio queda en este equipo.")
+                ambos:"Sistema y micrófono por separado. Usa audífonos para evitar el eco."})[vista.fuente] + (vista.nube ? " Cada turno se enviará a Google. Pide consentimiento. Puede consumir crédito." : (vista.usarAudio ? " Auto puede enviar clips a Google." : " La transcripción se realiza en este equipo."))
     }
     Row {
         width: parent.width
@@ -205,7 +229,10 @@ Column {
             visible: vista.fuente !== "micro"
             text: vista.automatico ? "Auto · Sí" : "Auto · No"
             elegida: vista.automatico
-            onClicked: { vista.automatico=!vista.automatico; vista.siguiente="" }
+            onClicked: {
+                if (vista.automatico) vista.ajustarAudio(false)
+                vista.automatico=!vista.automatico
+            }
         }
         Accion {
             text: vista.fuentes ? "Con fuentes ✓" : "Incluir fuentes"
@@ -213,10 +240,24 @@ Column {
             onClicked: vista.fuentes=!vista.fuentes
         }
     }
+    Accion {
+        visible: vista.automatico && !vista.nube && vista.fuente !== "micro"
+        text: vista.usarAudio ? "Audio del sistema · Sí" : "Enviar audio del sistema a Gemini"
+        elegida: vista.usarAudio
+        onClicked: {
+            if (vista.usarAudio) vista.ajustarAudio(false)
+            else vista.conGemini(() => {
+                if (vista.automatico && !vista.nube && vista.fuente !== "micro")
+                    vista.ajustarAudio(true)
+            })
+        }
+    }
     Texto {
         width: parent.width; font.pixelSize: 12
         text: (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini preguntas detectadas en Sistema" : "Responder envía a Gemini el turno elegido") +
-              " y tu plantilla" + (vista.fuentes ? ", con el texto de tus fuentes activas." : ".") + " Puede consumir crédito."
+              " y tu plantilla" + (vista.fuentes ? ", con el texto de tus fuentes activas." : ".") + (vista.automatico && !vista.nube && vista.fuente !== "micro" ?
+                  (vista.usarAudio ? " Se envían hasta 15 s por consulta, incluidas notificaciones. Si falla el audio se usa texto." :
+                   " Solo texto. Para incluir clips de hasta 15 s, pide permiso a los participantes.") : "") + " Puede consumir crédito."
     }
     Loader {
         width: parent.width
@@ -443,8 +484,9 @@ Column {
         text: vista.pendiente ? "Cancelar respuesta" : "Responder siguiente pregunta"
         onClicked: {
             const prox=vista.pendiente ? "" : vista.siguiente
-            vista.cancelar()
-            if (prox) vista.preguntar(prox,true)
+            const id=vista.idSiguiente
+            vista.cancelar(!!prox)
+            if (prox) vista.preguntar(prox,true,id)
         }
     }
     Texto { width: parent.width; visible: text.length>0; text: vista.aviso; color: vista.panel ? vista.panel.avisoColor : "white" }
@@ -458,6 +500,7 @@ Column {
             vista.aviso=""
             vista.fase="cargando"
             vista.panel.voz.iniciar(vista.fuente,vista.nube)
+            if (vista.usarAudio && vista.automatico) vista.panel.voz.audioAuto(true)
         }
     }
     Texto {

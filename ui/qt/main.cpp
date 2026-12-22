@@ -19,10 +19,14 @@
 
 #include <QProcessEnvironment>
 
-// Una sesión por apertura explícita. La interfaz nunca recibe PCM.
+// QML recibe un identificador de un solo uso. El WAV nunca llega al modelo visual.
 class Voz : public QObject {
     Q_OBJECT
     QProcess proceso;
+    Asistente *asistente;
+    bool admiteAudio = false;
+    bool conAudio = false;
+    int epoca = 0;
     bool activa = false;
     bool error = false;
 
@@ -31,15 +35,29 @@ class Voz : public QObject {
     }
     void leer() {
         while (proceso.canReadLine()) {
-            const auto m = QJsonDocument::fromJson(proceso.readLine()).object();
+            auto m = QJsonDocument::fromJson(proceso.readLine()).object();
+            const auto wav = m.take("wav").toString();
+            const int origen = m.take("epoca").toInt(-1);
+            m.remove("idAudio");
             if (!activa || m.isEmpty()) continue;
+            if (m["tipo"] == "consulta" && conAudio && origen==epoca && !wav.isEmpty())
+                m["idAudio"]=asistente->guardarClip(wav);
             if (m["tipo"] == "error") error = true;
             informar(m);
         }
     }
 
 public:
-    Voz() {
+    Q_INVOKABLE void audioAuto(bool activar) {
+        activar = activar && activa && admiteAudio && Asistente::confirmado();
+        if (!activar) asistente->desactivarAudio();
+        if (activar==conAudio) return;
+        if (proceso.write(activar ? "+" : "-",1)==1) {
+            ++epoca;
+            conAudio=activar;
+        } else conAudio=false;
+    }
+    explicit Voz(Asistente *ia) : asistente(ia) {
         proceso.setStandardErrorFile(QProcess::nullDevice());
         auto env = QProcessEnvironment::systemEnvironment();
         env.remove("LD_LIBRARY_PATH");
@@ -53,6 +71,8 @@ public:
         });
         connect(&proceso, &QProcess::finished, this, [this] {
             leer();
+            asistente->desactivarAudio();
+            conAudio=false;
             bool fallo = activa && !error;
             activa = false;
             if (fallo) informar({{"tipo","error"}});
@@ -74,6 +94,9 @@ public:
             return;
         }
         const auto ruta = QCoreApplication::applicationDirPath()+"/../../prototipos/p4-local/vivo.py";
+        epoca=0;
+        conAudio=false;
+        admiteAudio=!nube && fuente!="micro";
         activa = true;
         error = false;
         QStringList args{"-I","-B",ruta,fuente};
@@ -82,6 +105,8 @@ public:
     }
     Q_INVOKABLE void detener() {
         activa = false;
+        conAudio=false;
+        asistente->desactivarAudio();
         proceso.closeWriteChannel();
     }
 signals:
@@ -255,7 +280,7 @@ int main(int argc, char **argv) {
     Contexto contexto;
     Lectura lectura;
     Asistente ia(&contexto);
-    Voz voz;
+    Voz voz(&ia);
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("gemini",&ia);
     Formato formato;
