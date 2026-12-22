@@ -105,6 +105,11 @@ def validar():
         partes=cuerpo["contents"][0]["parts"]
         assert json.loads(partes[0]["text"])["solucion_anterior"].startswith("### Fase 1")
         assert partes[-1]["inlineData"]["mimeType"]=="image/png"
+        # Sin la solución anterior (se hizo con fuentes y ahora están apagadas), la acción parte de la pregunta.
+        g.responder(dict(tec,anterior=""))
+        cuerpo=json.loads(con.request.call_args.args[2])
+        assert "solucion_anterior" not in json.dumps(cuerpo["contents"]) and \
+            "No tienes solucion_anterior" in cuerpo["systemInstruction"]["parts"][0]["text"]
         sin_accion=dict(tec,accion="otra",imagen=False)
         g.responder(sin_accion)
         cuerpo=json.loads(con.request.call_args.args[2])

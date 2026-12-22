@@ -40,7 +40,8 @@ int main(int argc, char **argv) {
   Asistente ia(&ctx);
   Formato formato;
   ctx.privacidad(true);
-  ia.privacidad(true);  // Auto no pide el aviso; con las fuentes apagadas no sale ningún documento.
+  ia.confirmar(true);   // en el perfil temporal; con las fuentes apagadas no sale ningún documento
+  ia.privacidad(true);
 
   QQuickView vista;
   vista.setColor(QColor("#141618"));

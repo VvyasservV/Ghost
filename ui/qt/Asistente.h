@@ -136,12 +136,14 @@ public:
         n[0] = n[0].toUpper();
         return n;
     }
+    // La línea de contexto de una respuesta dice si se hizo con tus documentos.
+    static bool conFuentes(const QString &envio) { return envio.startsWith("Contexto enviado"); }
     // Con «Incluir fuentes» apagado no viajan turnos cuya respuesta se hizo con tus documentos.
     static QJsonArray historialPara(const QVariantList &turnos, bool fuentes) {
         QJsonArray r;
         for (const auto &t : turnos) {
             const auto m = t.toMap();
-            if (!fuentes && m["envio"].toString().startsWith("Contexto enviado")) continue;
+            if (!fuentes && conFuentes(m["envio"].toString())) continue;
             r.append(QJsonObject{{"pregunta", m["pregunta"].toString()}, {"respuesta", m["respuesta"].toString()}});
         }
         while (r.size() > 5) r.removeFirst();
@@ -238,13 +240,12 @@ public:
         connect(c,&Contexto::reinicio,this,&Asistente::limpiarRapido);
     }
     bool ocupado() const {return actual != nullptr;}
-    // IA4 del ADR-0008: nada sale hacia Google sin aceptar antes el aviso vigente,
-    // salvo las consultas de Auto, que se autorizan al pulsar su botón.
+    // IA4 del ADR-0008: nada sale hacia Google sin aceptar antes el aviso vigente. Tampoco Auto.
     static bool confirmado() {return QSettings().value("gemini/aviso",0).toInt() == AVISO;}
     Q_INVOKABLE void confirmar(bool si) {
         QSettings s;
         if (si) s.setValue("gemini/aviso",AVISO);
-        else {s.remove("gemini/aviso"); descartarClip(); cancelar(); cola.clear(); olvidarLote();}
+        else {s.remove("gemini/aviso"); soltarReserva(); descartarClip(); cancelar(); cola.clear(); olvidarLote();}
         s.sync();
         emit cambio();
     }
@@ -276,10 +277,15 @@ public:
         prepararReserva();
     }
     // modo «tecnico» pide la respuesta por fases; accion (fix, fases, solucion) trabaja
-    // sobre la respuesta técnica anterior, que llega en «anterior».
+    // sobre la respuesta técnica anterior, que llega en «anterior» con su línea de contexto.
     Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica = false, QString idAudio = {},
-                               QString modo = {}, QString accion = {}, QString anterior = {}, QVariantList historial = {}) {
-        if (!permiso || (!automatica && !confirmado()) || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
+                               QString modo = {}, QString accion = {}, QString anterior = {}, QVariantList historial = {}, QString envioAnterior = {}) {
+        if (!permiso || !confirmado() || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
+        // El mismo filtro que el historial: con las fuentes apagadas no sale lo que se hizo con ellas.
+        if (!fuentes && conFuentes(envioAnterior)) {
+            if (accion == "continuar") return false;  // sin el texto no hay nada que continuar
+            anterior.clear();
+        }
         auto solicitud = ctx->preparar(pregunta,tecnica ? 1 : -1);
         if (solicitud.isEmpty()) return false;
         int docs=0, letras=0;
@@ -300,6 +306,9 @@ public:
                : docs ? QString("Contexto enviado: %1 %2 · %3 caracteres.").arg(docs).arg(docs==1?"fuente":"fuentes").arg(miles(letras))
                       : ctx->ocupado() ? QString("Sin fuentes: los PDF todavía se están leyendo.")
                       : QString("Sin fuentes: no hay ninguna activa en este perfil. Actívalas en Contexto.");
+        // Lo que se derive de una respuesta hecha con fuentes sigue contando como tal.
+        if (!docs && !anterior.isEmpty() && conFuentes(envioAnterior))
+            resumen = "Contexto enviado: la respuesta anterior, hecha con tus fuentes.";
         qInfo("ghost-ui: gemini fuentes=%d caracteres=%d", docs, letras);
         QJsonObject datos{{"solicitud",QJsonObject::fromVariantMap(solicitud)},{"imagen",imagen},{"monitor",monitor}};
         if (modo == "tecnico") {
@@ -316,7 +325,7 @@ public:
         if (!previos.isEmpty()) datos["historial"]=previos;
         if (automatica && !imagen) {
             datos["automatica"]=true;
-            if (!idAudio.isEmpty() && idAudio==idClip && confirmado()) {
+            if (!idAudio.isEmpty() && idAudio==idClip) {
                 datos["audioAuto"]=clip;
                 enviandoAudio=true;
                 descartarClip();
@@ -336,7 +345,7 @@ private:
         return p;
     }
     void prepararReserva() {
-        if (!calentando || !permiso || reserva || actual) return;
+        if (!calentando || !permiso || !confirmado() || reserva || actual) return;
         auto *p=reserva=proceso();
         vidaReserva.start();
         connect(p,&QProcess::finished,this,[this,p]{

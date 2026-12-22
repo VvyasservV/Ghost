@@ -13,7 +13,7 @@
 
 class GeminiFalso : public QObject {
   Q_OBJECT
-  Q_PROPERTY(bool confirmado READ confirmado CONSTANT)
+  Q_PROPERTY(bool confirmado READ confirmado NOTIFY cambio)
   Q_PROPERTY(bool ocupado READ ocupado NOTIFY cambio)
   Q_PROPERTY(int enCola READ enCola NOTIFY cambio)
   Q_PROPERTY(bool hayLote READ hayLote NOTIFY cambio)
@@ -23,13 +23,14 @@ public:
   QString errorResolver;
   int cola = 0;
   bool lote = false;
-  bool confirmado() const { return true; }
+  bool aceptado = true;
+  bool confirmado() const { return aceptado; }
   bool ocupado() const { return false; }
   int enCola() const { return cola; }
   bool hayLote() const { return lote; }
   Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica,
-                             QString idAudio, QString modo, QString accion, QString anterior, QVariantList historial) {
-    consultas.append({pregunta, tecnica, fuentes, imagen, monitor, automatica, idAudio, modo, accion, anterior, historial});
+                             QString idAudio, QString modo, QString accion, QString anterior, QVariantList historial, QString envioAnterior) {
+    consultas.append({pregunta, tecnica, fuentes, imagen, monitor, automatica, idAudio, modo, accion, anterior, historial, envioAnterior});
     return true;
   }
   Q_INVOKABLE void cancelar() {}
@@ -182,8 +183,15 @@ int main(int argc, char **argv) {
 
   std::cout << "Carga\n";
   verificar(componente.isReady() && vista, "Voz.qml se carga con el panel, Gemini y la voz simulados");
+  gemini.aceptado = false;
+  eval("vista.alternarAuto()");
+  verificar(!vista->property("automatico").toBool() && vista->property("avisoIA").toBool(),
+            "sin aceptar el aviso, Auto no se enciende y lo muestra");
+  gemini.aceptado = true;
+  emit gemini.cambio();
+  eval("vista.avisoIA = false; vista.alAceptar(); vista.alAceptar = null");
+  verificar(vista->property("automatico").toBool(), "al aceptarlo, Auto queda encendido");
   vista->setProperty("fase", "escuchando");
-  vista->setProperty("automatico", true);
   vista->setProperty("fuentes", true);
   esperar();
   verificar(panel->property("hud").toBool(), "al escuchar, el panel pasa a la franja HUD");
@@ -233,7 +241,7 @@ int main(int argc, char **argv) {
   accion("fase_anterior");
   accion("solucion");
   verificar(gemini.consultas.size() == 3 && gemini.consultas[2][8] == "solucion" &&
-                gemini.consultas[2][9].toString().contains("Fase 1"),
+                gemini.consultas[2][9].toString().contains("Fase 1") && gemini.consultas[2][11].toString().startsWith("Sin fuentes"),
             "«Solución» reenvía el ejercicio anterior");
   emit gemini.respuesta("```python\ndef reverse(h): ...\n```", "", true);
   esperar();
@@ -249,6 +257,13 @@ int main(int argc, char **argv) {
             "una respuesta cortada conserva lo que ya se leía");
   verificar(hayTexto(item, "Respuesta incompleta: se cortó la conexión.") && hayTexto(item, "Continuar"),
             "avisa que está incompleta y ofrece continuar");
+  vista->setProperty("fuentes", false);
+  const int sinPedir = gemini.consultas.size();
+  eval("vista.continuar()");
+  verificar(gemini.consultas.size() == sinPedir && vista->property("aviso").toString().contains("Fuentes") && hayTexto(item, "Continuar"),
+            "con las fuentes apagadas, no continúa una respuesta hecha con ellas y dice por qué");
+  vista->setProperty("fuentes", true);
+  vista->setProperty("aviso", "");
   const int antesDeSeguir = gemini.consultas.size(), entradas = eval("feed.count").toInt();
   eval("vista.continuar()");
   esperar();

@@ -22,6 +22,11 @@ Column {
         if (gemini.confirmado) accion()
         else { alAceptar=accion; avisoIA=true }
     }
+    // Auto envía cada pregunta detectada: como todo lo demás, espera a que se acepte el aviso.
+    function alternarAuto() {
+        if (automatico) { ajustarAudio(false); automatico = false }
+        else conGemini(() => vista.automatico = true)
+    }
     property string siguiente: ""
     property string idSiguiente: ""
     // Modo Rápido: un estado de la vista (no de cada turno). Captura la ventana activa,
@@ -149,9 +154,10 @@ Column {
         const m = modo || modoPara(frase)
         const r = indicePagina("respuesta")
         const anterior = accion && r >= 0 ? feed.get(r).texto : ""
+        const envioAnterior = accion && r >= 0 ? feed.get(r).envio : ""
         // «Fix error» recorta la última ventana usada (el editor), no la pantalla entera.
         pendiente = gemini.consultar(frase, m === "tecnico", fuentes, imagen, imagen ? "ventana:" + vista.Screen.name : "", auto,
-                                     auto && usarAudio ? idAudio : "", m, accion, anterior, turnosPrevios())
+                                     auto && usarAudio ? idAudio : "", m, accion, anterior, turnosPrevios(), envioAnterior)
         if (pendiente) {
             const rotulo = ({fix: "Fix error", fases: "+ Fases", solucion: "Solución"})[accion]
             agregar({tipo: "pregunta", texto: rotulo ? rotulo + " · " + frase : frase, consulta: frase, modo: m, hora: hora(), envio: "", ok: true, espera: false})
@@ -199,8 +205,9 @@ Column {
         const r = indicePagina("respuesta"), q = preguntaActual()
         if (r < 0 || !q || pendiente || !activa || !feed.get(r).incompleta) return
         const f = feed.get(r), base = {texto: f.texto, envio: f.envio, incompleta: f.incompleta}, m = f.modo
+        if (!fuentes && f.envio.startsWith("Contexto enviado")) { aviso = "Enciende «Fuentes» para continuar: esta respuesta usó tus documentos."; return }
         feed.set(r, {espera: true, incompleta: ""})
-        pendiente = gemini.consultar(q, m === "tecnico", fuentes, false, "", false, "", m, "continuar", base.texto, turnosPrevios())
+        pendiente = gemini.consultar(q, m === "tecnico", fuentes, false, "", false, "", m, "continuar", base.texto, turnosPrevios(), base.envio)
         if (pendiente) porContinuar = base
         else { feed.set(r, {espera: false, incompleta: base.incompleta}); aviso = "No se pudo iniciar la consulta." }
         actualizarModo()
@@ -747,10 +754,7 @@ Column {
                 text: "Auto"
                 Accessible.name: "Auto: responder solo a las preguntas detectadas"
                 elegida: vista.automatico
-                onClicked: {
-                    if (vista.automatico) vista.ajustarAudio(false)
-                    vista.automatico = !vista.automatico
-                }
+                onClicked: vista.alternarAuto()
             }
             Chip {
                 visible: !vista.rapido
@@ -970,10 +974,7 @@ Column {
             text: "Auto"
             Accessible.name: "Auto: responder solo a las preguntas detectadas"
             elegida: vista.automatico
-            onClicked: {
-                if (vista.automatico) vista.ajustarAudio(false)
-                vista.automatico=!vista.automatico
-            }
+            onClicked: vista.alternarAuto()
         }
         Interruptor {
             text: "Fuentes"

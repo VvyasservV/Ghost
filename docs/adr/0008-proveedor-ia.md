@@ -37,7 +37,7 @@ La selección de fuentes limita las referencias directas. El historial de respue
 
 ### IA4. Activación y privacidad
 
-La captura y las consultas externas requieren una acción del usuario. Auto de texto se activa al pulsar su botón, según la decisión previa del usuario. Adjuntar audio requiere habilitar Audio y aceptar el aviso vigente. Se necesita consentimiento de las personas cuya voz se envíe. En ambos canales, hablar por el micrófono no inicia una consulta de Auto.
+La captura y las consultas externas requieren una acción del usuario. Auto de texto también requiere haber aceptado el aviso vigente, porque envía turnos previos y fuentes; con aceptarlo una vez basta (cambio del 2026-12-22, por decisión del usuario; antes bastaba pulsar su botón). Adjuntar audio requiere habilitar Audio y aceptar el aviso vigente. Se necesita consentimiento de las personas cuya voz se envíe. En ambos canales, hablar por el micrófono no inicia una consulta de Auto.
 
 El anillo de Sistema conserva hasta 15 s en RAM mientras Audio está habilitado. Se alinea con el margen de Whisper, normalmente 384 ms y hasta 1 280 ms ante un indicio débil. La ventana incluye el tiempo transcurrido hasta el disparo. Una intervención larga o una transcripción lenta pueden desplazar el inicio. Nunca se rellena una consulta ya vencida con audio posterior. Desactivar Audio vacía el anillo e invalida rangos anteriores. El clip pendiente de la interfaz caduca a los 65 s.
 

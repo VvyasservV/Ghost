@@ -450,6 +450,8 @@ def responder(datos, flujo=None):
     tecnico = datos.get("modo") == "tecnico"
     if tecnico:
         sistema = SISTEMA_TECNICO + ACCIONES.get(datos.get("accion"), "")
+        if datos.get("accion") in ACCIONES and not datos.get("anterior"):
+            sistema += " No tienes solucion_anterior: parte solo de la pregunta y de la imagen, si la hay."
     # Una solución por fases con código y diff no cabe siempre en 4096 tokens.
     config = lambda: {"temperature":0.35, "maxOutputTokens":8192 if tecnico else 4096}
     base = base_continuar(str(datos.get("continuar") or "")[:60000])
@@ -473,8 +475,8 @@ def responder(datos, flujo=None):
     if documentos:
         partes.append({"text":json.dumps({"documentos_del_usuario":documentos},ensure_ascii=False)})
     plantilla = str(solicitud.get("instrucciones",""))[:16000]
-    if tecnico and datos.get("accion") in ACCIONES:
-        partes.append({"text":json.dumps({"solucion_anterior":str(datos.get("anterior",""))[:12000]},
+    if tecnico and datos.get("accion") in ACCIONES and datos.get("anterior"):
+        partes.append({"text":json.dumps({"solucion_anterior":str(datos["anterior"])[:12000]},
                                          ensure_ascii=False)})
     if base:
         partes.append({"text":json.dumps({"respuesta_cortada":base},ensure_ascii=False)})

@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <iostream>
+#include <string>
 
 static int fallos = 0;
 static void verificar(bool c, const char *t) {
@@ -23,7 +24,7 @@ int main(int argc, char **argv) {
   Asistente ia(&ctx);
   ctx.privacidad(true);
   ia.privacidad(true);
-  ia.confirmar(true);
+  ctx.nota("", "Perfil técnico", "CV", "DATO_DEL_CV: experiencia con SQL");
 
   QStringList llegada;  // señal, texto, envío, motivo
   QObject::connect(&ia, &Asistente::respuesta, [&](QString t, QString e, bool ok) { llegada = {ok ? "respuesta" : "error", t, e, ""}; });
@@ -44,6 +45,42 @@ int main(int argc, char **argv) {
     QFile f(carpeta.filePath("enviado.json"));
     return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
   };
+
+  std::cout << "Aviso y fuentes\n";
+  const QString conCv = "Contexto enviado: 1 fuente · 9 caracteres.";
+  guion("{\"texto\":\"ok\"}\n");
+  verificar(!ia.consultar("¿Qué experiencia tienes?", false, true, false, "", true) && !ia.ocupado() && enviado().isEmpty(),
+            "sin aceptar el aviso, Auto no envía nada");
+  ia.calentar(true);
+  verificar(ia.findChildren<QProcess *>().isEmpty(), "ni abre la conexión de reserva");
+  ia.confirmar(true);
+  ia.calentar(true);
+  verificar(ia.findChildren<QProcess *>().size() == 1, "con el aviso aceptado, sí la prepara");
+  ia.calentar(false);
+  ia.consultar("¿Qué experiencia tienes?", false, true, false, "", true);
+  esperar();
+  verificar(QJsonDocument(enviado()).toJson().contains("DATO_DEL_CV") && llegada.value(2).startsWith("Contexto enviado: 1 fuente"),
+            "aceptado una vez, Auto consulta con las fuentes elegidas");
+  for (const auto accion : {"fix", "fases", "solucion"}) {
+    guion("{\"texto\":\"ok\"}\n");
+    ia.consultar("Escribe una función", true, false, false, "", false, {}, "tecnico", accion, "hecha con DATO_DEL_CV", {}, conCv);
+    esperar();
+    verificar(enviado()["accion"] == accion && !QJsonDocument(enviado()).toJson().contains("DATO_DEL_CV"),
+              (std::string("con las fuentes apagadas, «") + accion + "» no reenvía la respuesta hecha con ellas").c_str());
+  }
+  guion("{\"texto\":\"ok\"}\n");
+  ia.consultar("Escribe una función", true, false, false, "", false, {}, "tecnico", "solucion", "sin documentos", {}, "Sin fuentes: apagado.");
+  esperar();
+  verificar(enviado()["anterior"] == "sin documentos", "una respuesta hecha sin fuentes sí viaja");
+  guion("{\"texto\":\"ok\"}\n");
+  verificar(!ia.consultar("Hola", false, false, false, "", false, {}, "qa", "continuar", "hecha con DATO_DEL_CV", {}, conCv) &&
+                enviado().isEmpty(),
+            "tampoco se continúa sin permiso para las fuentes");
+  ctx.todas(false);
+  guion("{\"texto\":\"ok\"}\n");
+  ia.consultar("Escribe una función", true, true, false, "", false, {}, "tecnico", "solucion", "hecha con DATO_DEL_CV", {}, conCv);
+  esperar();
+  verificar(Asistente::conFuentes(llegada.value(2)), "lo que sale de una respuesta con fuentes conserva esa marca");
 
   std::cout << "Respuestas cortadas\n";
   guion("{\"parcial\":\"Una\"}\n{\"texto\":\"Una respuesta\"}\n");
