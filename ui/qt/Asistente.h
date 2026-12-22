@@ -23,7 +23,8 @@ public:
         connect(c,&Contexto::reinicio,this,&Asistente::cancelar);
     }
     bool ocupado() const {return actual != nullptr;}
-    // IA4 del ADR-0008: nada sale hacia Google sin aceptar antes el aviso vigente.
+    // IA4 del ADR-0008: nada sale hacia Google sin aceptar antes el aviso vigente,
+    // salvo las consultas de Auto, que se autorizan al pulsar su botón.
     static bool confirmado() {return QSettings().value("gemini/aviso",0).toInt() == AVISO;}
     Q_INVOKABLE void confirmar(bool si) {
         QSettings s;
@@ -47,8 +48,8 @@ public:
         }
         emit cambio();
     }
-    Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor) {
-        if (!permiso || !confirmado() || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
+    Q_INVOKABLE bool consultar(QString pregunta, bool tecnica, bool fuentes, bool imagen, QString monitor, bool automatica = false) {
+        if (!permiso || (!automatica && !confirmado()) || actual || pregunta.trimmed().isEmpty() || pregunta.size()>8000) return false;
         auto solicitud = ctx->preparar(pregunta,tecnica ? 1 : -1);
         if (solicitud.isEmpty()) return false;
         if (!fuentes) solicitud.remove("referencias");

@@ -125,7 +125,7 @@ La interfaz Qt ya incluye un adaptador de Gemini, activado a mano, aunque este A
 1. **Condiciones de datos (IA1).** Sin facturación activa en el proyecto, Google usa el contenido para mejorar sus productos, pueden leerlo revisores humanos y pide no enviar información personal. Con facturación activa no lo usa para eso. En ambos casos lo conserva 55 días para detectar abusos ([condiciones](https://ai.google.dev/gemini-api/terms) y [políticas de uso](https://ai.google.dev/gemini-api/docs/usage-policies), consultadas el 2026-12-21). Falta comprobar la facturación del proyecto del usuario; sin ella, no cumple IA1.
 2. **Modelo (IA2).** El adaptador usa `gemini-3.1-flash-lite`; IA2 propone `gemini-3.5-flash-lite`.
 
-Resuelto el 2026-12-21: el panel muestra estas condiciones y no envía nada a Google hasta que se aceptan (IA4), y la clave se lee solo de Secret Service (IA3).
+Resuelto el 2026-12-21: el panel muestra estas condiciones y no envía nada a Google hasta que se aceptan (IA4), salvo «Auto» en Voz, que por decisión del usuario se activa al pulsarlo sin mostrar el aviso, y la clave se lee solo de Secret Service (IA3).
 
 ## Decisiones abiertas
 

@@ -64,6 +64,43 @@ def solo_relleno(texto):
     palabras = re.findall(r"[\w]+", texto)
     return bool(palabras) and all(RELLENO.fullmatch(p) for p in palabras)
 
+# Reglas locales por palabras. Pueden omitir consultas o confundir una frase con una.
+INICIO = r"^\W*(?:(?:bueno|ok|okay|entonces|a ver|oye|y|so|now|and|well)\W+)*"
+PREGUNTA = re.compile(r"[¿?]|" + INICIO + r"(?:(?:(?:por|para|con|en|de|a) )?(?:qué|cuál(?:es)?|quién(?:es)?)|"
+    r"cómo|dónde|cuándo|cuánt[oa]s?|cuéntame|expl[ií]ca(?:me|nos)?|descr[ií]be(?:me|nos)?|"
+    r"what|why|how|when|where|which|who|(?:can|could|would) you|tell me|explain|describe)\b", re.I)
+PETICION = re.compile(r"\b(?:implement[ae]|escrib[ea]|program[ae]|diseñ[ae]|resuelv[ea]|optimi[cz]e|optimiza|"
+    r"calcul[ae]|compar[ae]|dime|digas|expliques|muéstr[ae](?:me|nos)|haz(?:me)?|hagas|"
+    r"implement|write|design|solve|optimize|compute|compare|show me|walk me through)\b", re.I)
+TECNICO = re.compile(r"\b(?:algoritmos?|funci[oó]n(?:es)?|c[oó]digo|programa|clases?|objetos?|arreglos?|listas?|"
+    r"pilas?|colas?|[aá]rbol(?:es)?|grafos?|diccionarios?|matri(?:z|ces)|cadenas?|complejidad|recursi(?:ón|v[oa])|"
+    r"bases? de datos|consultas?|tablas?|servidor(?:es)?|redes|hilos?|memoria|sistemas?|modelos?|"
+    r"algorithms?|functions?|code|class(?:es)?|objects?|arrays?|lists?|stacks?|queues?|trees?|graphs?|"
+    r"strings?|complexity|recursi(?:on|ve)|databases?|quer(?:y|ies)|tables?|servers?|threads?|memory|"
+    r"systems?|models?|api|sql|python|java|javascript|rust|docker|kubernetes|git|aws|linux)\b", re.I)
+
+def es_consulta(texto):
+    """Una pregunta, o una petición técnica dicha sin entonación de pregunta."""
+    return bool(PREGUNTA.search(texto) or PETICION.search(texto) and TECNICO.search(texto))
+
+class Consultas:
+    """Junta los turnos desde la primera consulta y los entrega tras la pausa."""
+    ESPERA = 1.5
+    LIMITE = 4000
+
+    def __init__(self):
+        self.texto = ""
+
+    def agregar(self, texto):
+        if self.texto or es_consulta(texto):
+            self.texto = f"{self.texto} {texto}".strip()[-self.LIMITE:]
+
+    def tomar(self, ultima_voz, ahora):
+        if not self.texto or ahora - ultima_voz < self.ESPERA:
+            return None
+        texto, self.texto = self.texto, ""
+        return texto
+
 class Idiomas:
     def __init__(self):
         self.ultimo = {}
@@ -119,6 +156,10 @@ class Sesion:
         self.hijos = []
         self.tareas = []
         self.barrera = asyncio.Event()
+        # Solo el canal del sistema dispara consultas.
+        self.consultas = Consultas()
+        self.ultima_voz = 0
+        self.hablando = False
 
     async def iniciar(self, *cmd, entrada=False):
         p = await asyncio.create_subprocess_exec(
@@ -154,7 +195,12 @@ class Sesion:
                 except (asyncio.TimeoutError, asyncio.IncompleteReadError):
                     raise Fin("fuente")
                 listo.set()
-                turno = turnos.agregar(pcm, detector(pcm))
+                p = detector(pcm)
+                turno = turnos.agregar(pcm, p)
+                if canal == "sistema":
+                    self.hablando = bool(turnos.audio)
+                    if p >= .5:
+                        self.ultima_voz = time.monotonic()
                 if turno:
                     if self.cola.full():
                         self.cola.get_nowait()
@@ -162,6 +208,19 @@ class Sesion:
                     self.cola.put_nowait((canal, turno, time.monotonic()))
         finally:
             detector.cerrar()
+
+    def anotar(self, canal, idioma, texto):
+        emitir("turno", canal=canal, idioma=idioma, texto=texto)
+        if canal == "sistema":
+            self.consultas.agregar(texto)
+
+    async def despachar(self):
+        # Con un turno abierto o sin transcribir, la frase puede continuar.
+        if self.hablando or not self.cola.empty():
+            return
+        if texto := self.consultas.tomar(self.ultima_voz, time.monotonic()):
+            await self.permiso()
+            emitir("consulta", texto=texto)
 
     async def gemini(self, pcm):
         # Cada turno se envía una vez. La pausa de privacidad cancela el hijo.
@@ -206,8 +265,9 @@ class Sesion:
                 await evento.wait()
             emitir("escuchando")
             while True:
+                await self.despachar()
                 try:
-                    canal, datos, instante = await asyncio.wait_for(self.cola.get(), 1)
+                    canal, datos, instante = await asyncio.wait_for(self.cola.get(), .1)
                 except asyncio.TimeoutError:
                     if motor is not None and motor.returncode is not None:
                         raise Fin("motor")
@@ -217,7 +277,7 @@ class Sesion:
                     await self.permiso()
                     texto = resultado["texto"]
                     if texto and not solo_relleno(texto):
-                        emitir("turno", canal=canal, idioma=resultado["idioma"], texto=texto)
+                        self.anotar(canal, resultado["idioma"], texto)
                     continue
                 motor.stdin.write(idiomas.pista(canal, instante) + struct.pack("<I",len(datos)) + datos)
                 await asyncio.wait_for(motor.stdin.drain(), 5)
@@ -229,7 +289,7 @@ class Sesion:
                 fiable, idioma, repetido, texto = linea.decode().rstrip("\n").split("\t",3)
                 await self.permiso()
                 if idiomas.aceptar(canal, instante, idioma, fiable == "1", texto):
-                    emitir("turno", canal=canal, idioma=idioma, texto=texto.strip())
+                    self.anotar(canal, idioma, texto.strip())
 
     async def ejecutar(self, canales, cierre):
         rt = Path(os.environ["XDG_RUNTIME_DIR"])

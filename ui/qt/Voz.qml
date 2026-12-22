@@ -21,9 +21,9 @@ Column {
     property string respuestaIA: ""
     property string preguntaIA: ""
     property string siguiente: ""
-    function preguntar(frase) {
+    function preguntar(frase, auto = false) {
         if (!activa || !visible || !frase.trim() || pendiente) return
-        pendiente = gemini.consultar(frase,false,fuentes,false,"")
+        pendiente = gemini.consultar(frase,false,fuentes,false,"",auto)
         if (pendiente) {
             preguntaIA=frase
             respuestaIA="Consultando a Gemini…"
@@ -44,7 +44,7 @@ Column {
             if (!vista.automatico || !vista.siguiente || vista.pendiente) return
             const turno=vista.siguiente
             vista.siguiente=""
-            vista.preguntar(turno)
+            vista.preguntar(turno,true)
         }
     }
     Component.onDestruction: cancelar()
@@ -84,12 +84,12 @@ Column {
                 const seguir = lista.atYEnd || turnos.count === 0
                 if (turnos.count >= 30) turnos.remove(0)
                 turnos.append({origen: datos.canal, idioma: datos.idioma, frase: datos.texto})
-                if (vista.automatico && datos.canal === "sistema" &&
-                    /[¿?]|^(qué|cómo|por qué|dónde|cuál|cuéntame|explica|describe|what|why|how|can you|tell me|explain)\b/i.test(datos.texto.trim())) {
-                    if (vista.pendiente || esperaAuto.running) vista.siguiente=datos.texto
-                    else vista.preguntar(datos.texto)
-                }
                 if (seguir) { lista.forceLayout(); lista.positionViewAtEnd() }
+            }
+            // vivo.py ya comprobó la pregunta y la pausa de 1.5 s.
+            if (datos.tipo === "consulta" && vista.automatico) {
+                if (vista.pendiente || esperaAuto.running) vista.siguiente=datos.texto
+                else vista.preguntar(datos.texto,true)
             }
             if (datos.tipo === "retraso") vista.aviso = "Audio acumulado. Se omitió un turno."
             if (datos.tipo === "error") {
@@ -183,7 +183,7 @@ Column {
             visible: vista.fuente !== "micro"
             text: vista.automatico ? "Auto · Sí" : "Auto · No"
             elegida: vista.automatico
-            onClicked: vista.automatico ? (vista.automatico=false, vista.siguiente="") : vista.conGemini(() => { vista.automatico=true; vista.siguiente="" })
+            onClicked: { vista.automatico=!vista.automatico; vista.siguiente="" }
         }
         Accion {
             text: vista.fuentes ? "Con fuentes ✓" : "Incluir fuentes"
@@ -261,7 +261,7 @@ Column {
         onClicked: {
             const prox=vista.pendiente ? "" : vista.siguiente
             vista.cancelar()
-            if (prox) vista.preguntar(prox)
+            if (prox) vista.preguntar(prox,true)
         }
     }
     Texto { width: parent.width; visible: text.length>0; text: vista.aviso; color: vista.panel ? vista.panel.avisoColor : "white" }

@@ -33,7 +33,7 @@ async def test(pcm,env):
     eventos=asyncio.Queue()
     def recibir(tipo,**datos):
         print(tipo,datos.get("canal"),flush=True)
-        if tipo!="retraso": eventos.put_nowait((tipo,datos))
+        if tipo not in ("retraso","consulta"): eventos.put_nowait((tipo,datos))
     vivo.emitir=recibir
     async def orden(o):
         p=await asyncio.create_subprocess_exec("target/debug/ghostctl",o,stdout=subprocess.DEVNULL)
