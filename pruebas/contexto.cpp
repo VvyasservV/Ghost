@@ -42,6 +42,16 @@ int main(int argc, char **argv) {
     assert(Asistente::elegirZona(ghost, {ghost, cli("brave", 5, 1, 1), cli("code", 3, 2, 2)}, mons) == "2,40 1200x800");
     assert(Asistente::elegirZona(ghost, {ghost, cli("brave", 5, 1, 1)}, mons).isEmpty());
     assert(Asistente::elegirZona({}, {}, {}).isEmpty());
+    // Auto-pantalla: solo la ventana fijada y solo con el foco, aunque sea otra de la misma app.
+    const auto conDir = [&](QJsonObject v, const char *dir) { v["address"] = dir; return v; };
+    const auto ejercicio = conDir(cli("org.mozilla.firefox", 3, 0, 7), "0xa1");
+    assert(Asistente::zonaFijada(ejercicio, "0xa1") == "7,40 1200x800");
+    assert(Asistente::zonaFijada(conDir(cli("org.mozilla.firefox", 3, 0, 9), "0xb2"), "0xa1").isEmpty());
+    assert(Asistente::zonaFijada({}, "0xa1").isEmpty() && Asistente::zonaFijada({}, "").isEmpty());
+    assert(Asistente::zonaFijada(cli("code", 3, 0, 7), "").isEmpty());
+    assert(Asistente::nombreApp(ejercicio) == "Firefox" && Asistente::nombreApp(cli("code", 3, 0, 0)) == "Code");
+    assert(Asistente::nombreApp({}) == "Ventana");
+    assert(Asistente::elegirVentana(ghost, {ghost, ejercicio}, mons)["address"] == "0xa1");
     // Con «Incluir fuentes» apagado no viajan las respuestas hechas con tus documentos.
     const QVariantList turnos{QVariantMap{{"pregunta", "a"}, {"respuesta", "con CV"}, {"envio", "Contexto enviado: 1 fuente · 9 caracteres."}},
                               QVariantMap{{"pregunta", "b"}, {"respuesta", "sin"}, {"envio", "Sin fuentes: «Incluir fuentes» está apagado (0 activas)."}}};

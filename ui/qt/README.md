@@ -97,7 +97,7 @@ En la barra de Voz, el selector `Q&A | Técnico | Rápido` encoge Ghost a una fr
 
 Rápido usa Gemini 3.1 Flash-Lite con un poco de razonamiento (unos 2 s por captura). «Re-analizar» prueba en orden modelos más capaces y salta al siguiente si alguno no tiene cuota o está saturado. Si ninguno responde, repite con Flash-Lite y un presupuesto de razonamiento de 8192 tokens, y el pie lo indica.
 
-«Pantalla» (Auto-pantalla) pide a `ghostd` que vigile la ventana activa. Cada segundo compara un dHash de 64 bits de una miniatura a 1/16. Si la ventana cambia mucho y se queda quieta al menos 0,8 s, Ghost la analiza sin que pulses nada. `ghostd` no guarda ni envía píxeles: la captura real la toma la interfaz. El vigía se pausa mientras haya capturas en la cola o una consulta en curso, y se apaga al salir de Rápido, detener Voz u ocultar Ghost. En Rápido, Auto de voz no consulta.
+«Pantalla» (Auto-pantalla) fija la ventana que está activa al encenderlo y pide a `ghostd` que vigile solo esa. La barra muestra el nombre de su app. Si cambias a otra ventana, el vigía se pausa, y nada de esa otra ventana se captura ni se envía; al volver, sigue. Para vigilar otra, apaga «Pantalla» y vuelve a encenderlo en ella. Cada segundo compara un dHash de 64 bits de una miniatura a 1/16. Si la ventana cambia mucho y se queda quieta al menos 0,8 s, Ghost la analiza sin que pulses nada. `ghostd` no guarda ni envía píxeles: la captura real la toma la interfaz. El vigía se pausa mientras haya capturas en la cola o una consulta en curso, y se apaga al salir de Rápido, detener Voz u ocultar Ghost. En Rápido, Auto de voz no consulta.
 
 Desde el teclado o un botón del ratón: `ghostctl rapido anexar|resolver|reanalizar|limpiar`.
 

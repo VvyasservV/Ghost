@@ -57,6 +57,8 @@ private:
     QList<QByteArray> cola;
     LoteRapido lote;
     bool vigiaPedido = false;
+    // Auto-pantalla: dirección (address) de la única ventana que se vigila y se captura sola.
+    QString fijada;
 
     static QByteArray ejecutar(const QString &programa, const QStringList &args, int ms) {
         QProcess p;
@@ -73,15 +75,26 @@ private:
         if (at.size() < 2 || size.size() < 2 || w < 40 || h < 40) return {};
         return QString("%1,%2 %3x%4").arg(x).arg(y).arg(w).arg(h);
     }
-    static QString zonaActiva() {
-        return elegirZona(QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "activewindow"}, 1500)).object(),
-                          QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "clients"}, 1500)).array(),
-                          QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "monitors"}, 1500)).array());
+    static QJsonObject ventanaActiva() {
+        return QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "activewindow"}, 1500)).object();
+    }
+    static QJsonObject ventanaElegida() {
+        return elegirVentana(ventanaActiva(),
+                             QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "clients"}, 1500)).array(),
+                             QJsonDocument::fromJson(ejecutar("/usr/bin/hyprctl", {"-j", "monitors"}, 1500)).array());
+    }
+    // Solo la ventana fijada y solo si tiene el foco. Se comprueba antes y después de capturar: si
+    // cambió mientras grim trabajaba, la imagen puede ser de otra ventana y se descarta.
+    QByteArray capturarFijada() const {
+        const auto zona = zonaFijada(ventanaActiva(), fijada);
+        if (zona.isEmpty()) return {};
+        const auto png = capturarZona(zona);
+        return zonaFijada(ventanaActiva(), fijada) == zona ? png : QByteArray();
     }
     // Captura nativa (sin reescalar) por tubería: nunca toca el disco. Sin una ventana verificable
     // no se captura nada: nunca se cambia en silencio a la pantalla entera.
-    static QByteArray capturar() {
-        const auto zona = zonaActiva();
+    static QByteArray capturar() { return capturarZona(geometria(ventanaElegida())); }
+    static QByteArray capturarZona(const QString &zona) {
         if (zona.isEmpty()) return {};
         const auto png = ejecutar("/usr/bin/grim", {"-g", zona, "-"}, 5000);
         return png.startsWith("\x89PNG\r\n\x1a\n") && png.size() <= 13000000 ? png : QByteArray();
@@ -93,7 +106,10 @@ public:
     // anterior en el historial de foco, y solo si está en un escritorio visible: otra, en un
     // escritorio oculto, daría unas coordenadas que ahora muestran otra cosa.
     static QString elegirZona(const QJsonObject &activa, const QJsonArray &clientes, const QJsonArray &monitores) {
-        if (!activa.isEmpty() && !activa["class"].toString().startsWith("ghost")) return geometria(activa);
+        return geometria(elegirVentana(activa, clientes, monitores));
+    }
+    static QJsonObject elegirVentana(const QJsonObject &activa, const QJsonArray &clientes, const QJsonArray &monitores) {
+        if (!activa.isEmpty() && !activa["class"].toString().startsWith("ghost")) return activa;
         QSet<int> visibles;
         for (const auto &m : monitores)
             for (const auto clave : {"activeWorkspace", "specialWorkspace"}) {
@@ -107,7 +123,18 @@ public:
             if (!o["pinned"].toBool() && !visibles.contains(o["workspace"].toObject()["id"].toInt(0))) continue;
             if (mejor.isEmpty() || o["focusHistoryID"].toInt(1 << 30) < mejor["focusHistoryID"].toInt(1 << 30)) mejor = o;
         }
-        return mejor.isEmpty() ? QString() : geometria(mejor);
+        return mejor;
+    }
+    // Recuadro de la ventana activa, solo si es la fijada.
+    static QString zonaFijada(const QJsonObject &activa, const QString &direccion) {
+        return !direccion.isEmpty() && activa["address"].toString() == direccion ? geometria(activa) : QString();
+    }
+    // «org.mozilla.firefox» y «firefox» se leen «Firefox». Nunca el título: puede llevar datos privados.
+    static QString nombreApp(const QJsonObject &ventana) {
+        auto n = ventana["class"].toString().section('.', -1).simplified();
+        if (n.isEmpty()) return "Ventana";
+        n[0] = n[0].toUpper();
+        return n;
     }
     // Con «Incluir fuentes» apagado no viajan turnos cuya respuesta se hizo con tus documentos.
     static QJsonArray historialPara(const QVariantList &turnos, bool fuentes) {
@@ -137,16 +164,31 @@ public:
         olvidarLote();
         emit cambio();
     }
-    // Auto-pantalla: la vista decide cuándo debe vigilar ghostd (nunca con capturas en cola).
+    // Auto-pantalla: fija la ventana del ejercicio y devuelve el nombre de su app, o nada si no hay.
+    Q_INVOKABLE QString fijarVentana() {
+        fijada.clear();
+        if (!permiso) return {};
+        const auto v = ventanaElegida();
+        if (geometria(v).isEmpty()) return {};
+        fijada = v["address"].toString();
+        return fijada.isEmpty() ? QString() : nombreApp(v);
+    }
+    Q_INVOKABLE void soltarVentana() {
+        vigiar(false);
+        fijada.clear();
+    }
+    // La vista decide cuándo debe vigilar ghostd (nunca con capturas en cola).
     Q_INVOKABLE void vigiar(bool activo) {
-        activo = activo && permiso;
+        activo = activo && permiso && !fijada.isEmpty();
         if (activo == vigiaPedido) return;
         vigiaPedido = activo;
-        emit vigia(activo);
+        emit vigia(activo, fijada);
     }
     bool vigiando() const { return vigiaPedido; }
+    QString ventanaVigilada() const { return fijada; }
     // reusar: «Re-analizar» reenvía el último lote al modelo más capaz.
-    Q_INVOKABLE QString resolver(QString, bool reusar = false) {
+    // sola: la pide Auto-pantalla; solo vale la ventana fijada.
+    Q_INVOKABLE QString resolver(QString, bool reusar = false, bool sola = false) {
         if (!permiso) return "Privacidad en pausa: no se captura la pantalla.";
         if (!confirmado()) return "Acepta antes el aviso de Gemini.";
         if (actual) return "Ya hay una consulta en curso.";
@@ -157,7 +199,7 @@ public:
         } else {
             if (cola.size() >= 4) envio = cola;
             else {
-                const auto png = capturar();
+                const auto png = sola ? capturarFijada() : capturar();
                 if (png.isEmpty()) return SIN_VENTANA;
                 envio = cola;
                 envio.append(png);
@@ -208,7 +250,7 @@ public:
     }
     void privacidad(bool p) {
         permiso=p;
-        if (!p) {soltarReserva(); descartarClip(); cancelar(); cola.clear(); olvidarLote(); vigiar(false); emit cambio();}
+        if (!p) {soltarReserva(); descartarClip(); cancelar(); cola.clear(); olvidarLote(); soltarVentana(); emit cambio();}
         else prepararReserva();
     }
     // Voz la enciende con Auto: la siguiente consulta llega sin arrancar Python ni abrir TLS.
@@ -383,7 +425,7 @@ private:
         emit cambio();
     }
 signals:
-    void vigia(bool activo);
+    void vigia(bool activo, QString ventana);
     void cambio();
     void respuesta(QString texto, QString envio, bool ok);
     // La respuesta se interrumpió cuando ya se había mostrado algo: la vista conserva el texto.

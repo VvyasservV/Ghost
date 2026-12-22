@@ -37,17 +37,47 @@ Column {
     // El vigía de ghostd solo corre con Auto-pantalla, en Rápido, sin capturas en cola y sin consulta en curso.
     readonly property bool debeVigiar: activa && visible && rapido && autoPantalla && gemini.enCola === 0 && !pendiente
     onDebeVigiarChanged: gemini.vigiar(debeVigiar)
+    // Auto-pantalla mira una sola ventana: la que estaba activa al encenderlo. ghostd avisa si pierde el foco.
+    property string appVigilada: ""
+    property bool vigiaPausado: false
+    onAutoPantallaChanged: if (!autoPantalla) { reintentoSola.stop(); gemini.soltarVentana(); appVigilada = ""; vigiaPausado = false }
+    function alternarPantalla() {
+        if (autoPantalla) { autoPantalla = false; return }
+        conGemini(() => {
+            const app = gemini.fijarVentana()
+            if (!app) {
+                vista.rapidoEstado = "error"; vista.rapidoLinea2 = ""
+                vista.rapidoLinea1 = "No encontré la ventana. Haz clic en ella y vuelve a intentarlo."
+                return
+            }
+            vista.appVigilada = app
+            vista.vigiaPausado = false
+            vista.autoPantalla = true
+        })
+    }
+    // El foco cambió justo al capturar: no se envió nada. Se intenta otra vez cuando la ventana vuelva.
+    Timer {
+        id: reintentoSola
+        interval: 1000
+        onTriggered: {
+            if (!vista.debeVigiar) return
+            if (vista.vigiaPausado) restart()
+            else vista.rapidoResolver(false, true)
+        }
+    }
     function rapidoMostrar(texto) {
         const lineas = String(texto).split("\n")
         rapidoLinea1 = (lineas[0] || "").trim()
         rapidoLinea2 = lineas.slice(1).join(" ").trim()
     }
-    function rapidoResolver(reusar) {
+    function rapidoResolver(reusar, sola = false) {
         if (pendiente || !activa) return
         conGemini(() => {
             if (vista.pendiente) return
             const n = reusar ? 0 : Math.min(gemini.enCola + 1, 4)
-            const e = gemini.resolver(vista.Screen.name, reusar)
+            const e = gemini.resolver(vista.Screen.name, reusar, sola)
+            if (e && sola) { reintentoSola.restart(); return }
+            reintentoSola.stop()
             if (e) { vista.rapidoEstado = "error"; vista.rapidoLinea1 = e; vista.rapidoLinea2 = ""; return }
             vista.rapidoLote = n
             vista.pendiente = true
@@ -328,7 +358,11 @@ Column {
             } else if (nombre.startsWith("rapido_")) {
                 // ghostctl rapido …: pasan a Rápido si no lo estaba. rapido_auto lo manda el vigía de ghostd.
                 if (nombre === "rapido_auto") {
-                    if (vista.debeVigiar) vista.rapidoResolver(false)
+                    if (vista.debeVigiar) vista.rapidoResolver(false, true)
+                    return
+                }
+                if (nombre === "rapido_pausa" || nombre === "rapido_sigue") {
+                    vista.vigiaPausado = vista.autoPantalla && nombre === "rapido_pausa"
                     return
                 }
                 vista.rapido = true
@@ -693,14 +727,14 @@ Column {
             }
             Chip {
                 visible: vista.rapido
-                // «Auto-pantalla», abreviado para caber en los 380 px del mini-HUD.
-                text: "Pantalla"
+                // «Auto-pantalla», abreviado para caber en los 380 px del mini-HUD. Encendido, dice qué
+                // app vigila; atenuado, está en pausa porque esa ventana no tiene el foco.
+                text: !vista.autoPantalla ? "Pantalla" : vista.appVigilada.length > 8 ? vista.appVigilada.slice(0, 7) + "…" : vista.appVigilada
+                opacity: vista.vigiaPausado ? 0.55 : 1
                 Accessible.name: "Auto-pantalla: analizar sola cuando la ventana cambia y se queda quieta"
+                                 + (vista.autoPantalla ? ". Vigila " + vista.appVigilada + (vista.vigiaPausado ? ", en pausa" : "") : "")
                 elegida: vista.autoPantalla
-                onClicked: {
-                    if (vista.autoPantalla) vista.autoPantalla = false
-                    else vista.conGemini(() => vista.autoPantalla = true)
-                }
+                onClicked: vista.alternarPantalla()
             }
             Pastilla {
                 visible: vista.rapido && gemini.enCola > 0
@@ -1234,6 +1268,8 @@ Column {
             elide: Text.ElideRight
             text: vista.rapidoLinea2 || (vista.rapidoLinea1 ? "" : cuerpoRapido.analizando ? "Ventana activa, resolución nativa, solo en memoria."
                 : gemini.enCola ? "Anexadas en memoria. Resolver las envía con la ventana actual."
+                : vista.vigiaPausado ? "En pausa: vuelve a " + vista.appVigilada + " para seguir."
+                : vista.autoPantalla ? "Vigilando solo la ventana de " + vista.appVigilada + "."
                 : "Resolver captura la ventana activa. Anexa varias para un mismo problema.")
         }
     }

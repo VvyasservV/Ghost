@@ -43,7 +43,13 @@ public:
     emit cambio();
     return {};
   }
-  Q_INVOKABLE QString resolver(QString, bool reusar = false) {
+  QString ventana = "Firefox";
+  QList<bool> solas;
+  int sueltas = 0;
+  Q_INVOKABLE QString fijarVentana() { return ventana; }
+  Q_INVOKABLE void soltarVentana() { ++sueltas; }
+  Q_INVOKABLE QString resolver(QString, bool reusar = false, bool sola = false) {
+    solas.append(sola);
     if (!errorResolver.isEmpty()) return errorResolver;
     resueltas.append(reusar);
     cola = 0;
@@ -284,12 +290,29 @@ int main(int argc, char **argv) {
 
   std::cout << "Auto-pantalla\n";
   gemini.vigias.clear();
-  vista->setProperty("autoPantalla", true);
+  vista->setProperty("rapidoEstado", "");
+  vista->setProperty("rapidoLinea1", "");
+  vista->setProperty("rapidoLinea2", "");
+  gemini.ventana.clear();
+  eval("vista.alternarPantalla()");
   esperar();
+  verificar(!vista->property("autoPantalla").toBool() && vista->property("rapidoEstado") == "error",
+            "sin una ventana que fijar, «Pantalla» no se enciende y lo dice");
+  vista->setProperty("rapidoLinea1", "");
+  gemini.ventana = "Firefox";
+  eval("vista.alternarPantalla()");
+  esperar();
+  verificar(hayTexto(item, "Firefox ✓") && hayTexto(item, "Vigilando solo la ventana de Firefox."),
+            "la barra dice qué app se vigila");
+  accion("rapido_pausa");
+  verificar(hayTexto(item, "En pausa: vuelve a Firefox para seguir."), "si esa ventana pierde el foco, avisa de la pausa");
+  accion("rapido_sigue");
+  verificar(!vista->property("vigiaPausado").toBool(), "al volver, sigue");
   verificar(gemini.vigias == QList<bool>{true}, "con «Pantalla» y la cola vacía, el vigía se enciende");
   accion("rapido_auto");
   verificar(gemini.resueltas.size() == 2 && vista->property("rapidoLote").toInt() == 1,
             "un disparo del vigía resuelve la ventana actual");
+  verificar(gemini.solas.last(), "y pide que solo valga la ventana fijada");
   verificar(!gemini.vigias.isEmpty() && !gemini.vigias.last(), "mientras analiza, el vigía se pausa");
   emit gemini.respuesta("A) 3\n2 + 1", "Rápido · 1 captura · sin fuentes.", true);
   esperar();
@@ -301,6 +324,21 @@ int main(int argc, char **argv) {
   gemini.limpiarRapido();
   esperar();
   verificar(gemini.vigias.last(), "al limpiar la cola, vuelve a vigilar");
+  gemini.errorResolver = "otra ventana";
+  const auto antesDelFoco = vista->property("rapidoLinea1");
+  accion("rapido_auto");
+  verificar(!vista->property("pendiente").toBool() && vista->property("rapidoLinea1") == antesDelFoco,
+            "si el foco cambió justo al capturar, no envía ni muestra un error");
+  gemini.errorResolver.clear();
+  esperar(1200);
+  verificar(gemini.resueltas.size() == 3 && gemini.solas.last(), "y lo intenta otra vez con la misma ventana");
+  emit gemini.respuesta("A) 3\n2 + 1", "Rápido · 1 captura · sin fuentes.", true);
+  esperar();
+  eval("vista.alternarPantalla()");
+  esperar();
+  verificar(gemini.sueltas == 1 && !gemini.vigias.last() && hayTexto(item, "Pantalla"), "al apagarlo, suelta la ventana");
+  eval("vista.alternarPantalla()");
+  esperar();
 
   std::cout << "Errores y cierre\n";
   gemini.errorResolver = "No encontré la ventana del ejercicio. Haz clic en ella y vuelve a intentarlo.";

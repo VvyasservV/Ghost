@@ -33,6 +33,8 @@ pub enum Ev {
     UiRelanzar(u64),
     /// El vigía de Auto-pantalla vio un cambio grande y estable.
     VigiaCambio,
+    /// La ventana vigilada ganó o perdió el foco: el vigía sigue o se pausa.
+    VigiaFoco(bool),
 }
 
 fn espera(intento: u32) -> Duration {
