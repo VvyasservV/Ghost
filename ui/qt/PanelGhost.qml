@@ -25,7 +25,9 @@ Rectangle {
     readonly property bool hudVisible: hud && !abierto
     // Q&A cabe en ~320 px; Técnico necesita ~400 para el código. El ancho no cambia.
     property bool hudTecnico: false
-    readonly property int altoHud: hudTecnico ? 400 : 320
+    // Rápido: mini-HUD de ~380 × 130 px para gráficas, tablas y opción múltiple.
+    property bool hudRapido: false
+    readonly property int altoHud: hudRapido ? 130 : hudTecnico ? 400 : 320
     property bool arrastreExterno: false
     // Atajos globales. La opacidad y el click-through los resuelve el panel; el resto, Voz.
     property bool atravesar: false
@@ -37,7 +39,8 @@ Rectangle {
         } else if (nombre === "atravesar") atravesar = !atravesar
         else accionRecibida(nombre)
     }
-    readonly property real anchoDeseado: (chat && cargaChat.item) || audio ? anchoLectura : 360
+    readonly property real anchoDeseado: audio && hudRapido && hudVisible ? 380
+        : (chat && cargaChat.item) || audio ? anchoLectura : 360
     readonly property real altoMaximo: Math.round(Screen.height * 0.55)
     readonly property bool pausado: !!estado && estado.privacidad === "pausada"
     readonly property var obs: estado ? estado.observacion : null

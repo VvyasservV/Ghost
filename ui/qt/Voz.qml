@@ -24,6 +24,43 @@ Column {
     }
     property string siguiente: ""
     property string idSiguiente: ""
+    // Modo Rápido: un estado de la vista (no de cada turno). Captura la ventana activa,
+    // la envía con las anexadas en cola y muestra solo el resultado y su comprobación.
+    property bool rapido: false
+    property bool autoPantalla: false
+    property bool esperaRapida: false
+    property string rapidoEstado: ""   // "", "analizando", "listo", "error"
+    property string rapidoLinea1: ""
+    property string rapidoLinea2: ""
+    property string rapidoEnvio: ""
+    property int rapidoLote: 0
+    // El vigía de ghostd solo corre con Auto-pantalla, en Rápido, sin capturas en cola y sin consulta en curso.
+    readonly property bool debeVigiar: activa && visible && rapido && autoPantalla && gemini.enCola === 0 && !pendiente
+    onDebeVigiarChanged: gemini.vigiar(debeVigiar)
+    function rapidoMostrar(texto) {
+        const lineas = String(texto).split("\n")
+        rapidoLinea1 = (lineas[0] || "").trim()
+        rapidoLinea2 = lineas.slice(1).join(" ").trim()
+    }
+    function rapidoResolver(reusar) {
+        if (pendiente || !activa) return
+        conGemini(() => {
+            if (vista.pendiente) return
+            const n = reusar ? 0 : gemini.enCola + 1
+            const e = gemini.resolver(vista.Screen.name, reusar)
+            if (e) { vista.rapidoEstado = "error"; vista.rapidoLinea1 = e; vista.rapidoLinea2 = ""; return }
+            vista.rapidoLote = n
+            vista.pendiente = true
+            vista.esperaRapida = true
+            vista.rapidoEstado = "analizando"
+            vista.rapidoLinea1 = ""; vista.rapidoLinea2 = ""; vista.rapidoEnvio = ""
+        })
+    }
+    function rapidoAnexar() {
+        if (!activa) return
+        const e = gemini.anexar(vista.Screen.name)
+        if (e) { rapidoEstado = "error"; rapidoLinea1 = e; rapidoLinea2 = "" }
+    }
     property bool usarAudio: false
     function ajustarAudio(si) {
         if (!si) {
@@ -125,7 +162,8 @@ Column {
         siguiente=""
         if (pendiente) {
             gemini.cancelar()
-            cerrarEspera("Consulta cancelada.", "No se confirma ningún envío de contexto.", false)
+            if (esperaRapida) { esperaRapida = false; rapidoEstado = "error"; rapidoLinea1 = "Consulta cancelada."; rapidoLinea2 = "" }
+            else cerrarEspera("Consulta cancelada.", "No se confirma ningún envío de contexto.", false)
         }
         pendiente=false
     }
@@ -133,7 +171,7 @@ Column {
         id: esperaAuto
         interval: 0
         onTriggered: {
-            if (!vista.automatico || !vista.siguiente || vista.pendiente) return
+            if (!vista.automatico || !vista.siguiente || vista.pendiente || vista.rapido) return
             const turno=vista.siguiente
             const id= vista.idSiguiente
             vista.siguiente=""
@@ -143,18 +181,29 @@ Column {
     }
     Component.onDestruction: {
         cancelar()
+        gemini.vigiar(false)
+        gemini.limpiarRapido()
         if (vista.panel && vista.panel.voz && vista.usarAudio) vista.panel.voz.audioAuto(false)
         if (vista.panel) { vista.panel.hud = false; vista.panel.arrastreExterno = false }
     }
     Connections {
         target: gemini
         function onRespuesta(texto, envio, ok) {
+            if (vista.esperaRapida) {
+                vista.esperaRapida = false
+                vista.pendiente = false
+                vista.rapidoMostrar(texto)
+                vista.rapidoEnvio = envio
+                vista.rapidoEstado = ok ? "listo" : "error"
+                return
+            }
             if (!vista.visible || !vista.activa || !vista.pendiente) return
             vista.pendiente=false
             vista.cerrarEspera(texto, envio, ok)
             if (vista.siguiente && vista.automatico) esperaAuto.restart()
         }
         function onParcial(texto) {
+            if (vista.esperaRapida) { vista.rapidoMostrar(texto); return }
             if (vista.visible && vista.activa && vista.pendiente) vista.rellenarEspera(texto)
         }
     }
@@ -188,7 +237,8 @@ Column {
     property int pausaRestante: -1
     Timer { interval: 1000; repeat: true; running: vista.pausaRestante > 0; onTriggered: vista.pausaRestante -= 1 }
     onIndiceFaseChanged: pausaRestante = -1
-    Binding { target: vista.panel; property: "hudTecnico"; value: vista.activa && vista.modoActual === "tecnico"; when: !!vista.panel }
+    Binding { target: vista.panel; property: "hudTecnico"; value: vista.activa && !vista.rapido && vista.modoActual === "tecnico"; when: !!vista.panel }
+    Binding { target: vista.panel; property: "hudRapido"; value: vista.activa && vista.rapido; when: !!vista.panel }
     function escapar(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
     function modoPara(frase) { return modoFijo || formato.tipoConsulta(frase) }
     function indicePagina(tipo) {
@@ -240,6 +290,17 @@ Column {
             } else if (nombre === "solucion" || nombre === "fases") {
                 if (vista.modoActual === "tecnico" && vista.preguntaActual()) vista.accionTecnica(nombre)
                 else vista.aviso = "Abre antes un ejercicio en Técnico."
+            } else if (nombre.startsWith("rapido_")) {
+                // ghostctl rapido …: pasan a Rápido si no lo estaba. rapido_auto lo manda el vigía de ghostd.
+                if (nombre === "rapido_auto") {
+                    if (vista.debeVigiar) vista.rapidoResolver(false)
+                    return
+                }
+                vista.rapido = true
+                if (nombre === "rapido_anexar") vista.rapidoAnexar()
+                else if (nombre === "rapido_resolver") vista.rapidoResolver(false)
+                else if (nombre === "rapido_reanalizar") vista.rapidoResolver(true)
+                else if (nombre === "rapido_limpiar") { gemini.limpiarRapido(); vista.rapidoEstado = ""; vista.rapidoLinea1 = ""; vista.rapidoLinea2 = "" }
             } else if (nombre === "capturar") {
                 if (vista.pendiente) return
                 vista.conGemini(() => vista.preguntar("Lee lo que se ve en la pantalla: explica el enunciado o el error y cómo resolverlo.", false, "", "", "", true))
@@ -292,6 +353,9 @@ Column {
         actualizarModo()
         verTranscripcion = false
         aviso = ""
+        autoPantalla = false
+        gemini.limpiarRapido()
+        rapidoEstado = ""; rapidoLinea1 = ""; rapidoLinea2 = ""; rapidoEnvio = ""
     }
     Connections {
         target: vista.panel ? vista.panel.voz : null
@@ -306,7 +370,8 @@ Column {
                 if (datos.canal === "micro") vista.agregar({tipo: "propio", texto: datos.texto, consulta: "", modo: "qa", hora: vista.hora(), envio: "", ok: true, espera: false})
             }
             // vivo.py ya comprobó la pregunta y la pausa de 1.5 s.
-            if (datos.tipo === "consulta" && vista.automatico) {
+            // En Rápido la voz sigue transcribiéndose, pero Auto no consulta: la vista es de la pantalla.
+            if (datos.tipo === "consulta" && vista.automatico && !vista.rapido) {
                 const id = datos.idAudio || ""
                 if (vista.pendiente || esperaAuto.running) {
                     vista.siguiente=datos.texto
@@ -485,14 +550,24 @@ Column {
         }
         Row {
             id: izquierda
-            x: 12
+            x: vista.rapido ? 10 : 12
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
+            spacing: vista.rapido ? 4 : 6
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 8; height: 8; radius: 4
-                color: vista.fase === "cargando" ? vista.panel.avisoColor : "#f58071"
-                Accessible.name: vista.fase === "cargando" ? "Preparando audio" : "Escuchando"
+                color: vista.rapido ? (vista.rapidoEstado === "listo" ? vista.menta : vista.rapidoEstado === "error" ? "#f58071" : vista.tenue)
+                     : vista.fase === "cargando" ? vista.panel.avisoColor : "#f58071"
+                Accessible.name: vista.rapido ? ({analizando: "Analizando", listo: "Respuesta lista", error: "Error"})[vista.rapidoEstado] || "Rápido en espera"
+                               : vista.fase === "cargando" ? "Preparando audio" : "Escuchando"
+                // Late mientras analiza; fijo cuando la respuesta está lista.
+                SequentialAnimation on opacity {
+                    running: vista.rapido && vista.rapidoEstado === "analizando" && !(vista.panel && vista.panel.reducirMovimiento)
+                    loops: Animation.Infinite
+                    onRunningChanged: if (!running) parent.opacity = 1
+                    NumberAnimation { to: 0.25; duration: 450; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1; duration: 450; easing.type: Easing.InOutSine }
+                }
             }
             // Con el click-through activo Ghost no recibe clics: se avisa para no buscar botones.
             Pastilla {
@@ -518,11 +593,11 @@ Column {
                     id: filaModos
                     x: 2; anchors.verticalCenter: parent.verticalCenter
                     Repeater {
-                        model: [["qa", "Q&A"], ["tecnico", "Técnico"]]
+                        model: [["qa", "Q&A"], ["tecnico", "Técnico"], ["rapido", "Rápido"]]
                         delegate: Button {
                             id: segmento
                             required property var modelData
-                            readonly property bool activo: vista.modoActual === modelData[0]
+                            readonly property bool activo: vista.rapido ? modelData[0] === "rapido" : vista.modoActual === modelData[0]
                             implicitHeight: 22
                             leftPadding: 9; rightPadding: 9
                             Accessible.name: "Modo " + modelData[1] + (vista.modoFijo === modelData[0] ? ", fijado" : "")
@@ -543,13 +618,34 @@ Column {
                                 font.pixelSize: 12; font.weight: Font.DemiBold
                                 verticalAlignment: Text.AlignVCenter
                             }
-                            onClicked: vista.elegirModo(modelData[0])
+                            onClicked: {
+                                if (modelData[0] === "rapido") { vista.rapido = true; return }
+                                vista.rapido = false
+                                vista.elegirModo(modelData[0])
+                            }
                         }
                     }
                 }
             }
             Chip {
-                visible: vista.fuente !== "micro"
+                visible: vista.rapido
+                // «Auto-pantalla», abreviado para caber en los 380 px del mini-HUD.
+                text: "Pantalla"
+                Accessible.name: "Auto-pantalla: analizar sola cuando la ventana cambia y se queda quieta"
+                elegida: vista.autoPantalla
+                onClicked: {
+                    if (vista.autoPantalla) vista.autoPantalla = false
+                    else vista.conGemini(() => vista.autoPantalla = true)
+                }
+            }
+            Pastilla {
+                visible: vista.rapido && gemini.enCola > 0
+                resaltada: true
+                text: "📎 " + gemini.enCola
+                Accessible.name: gemini.enCola + (gemini.enCola === 1 ? " captura anexada" : " capturas anexadas")
+            }
+            Chip {
+                visible: vista.fuente !== "micro" && !vista.rapido
                 text: "Auto"
                 Accessible.name: "Auto: responder solo a las preguntas detectadas"
                 elegida: vista.automatico
@@ -559,6 +655,7 @@ Column {
                 }
             }
             Chip {
+                visible: !vista.rapido
                 text: "Fuentes"
                 Accessible.name: "Incluir el texto de las fuentes activas"
                 elegida: vista.fuentes
@@ -568,6 +665,7 @@ Column {
         // Transcripción en vivo, una línea; al tocarla se despliegan los turnos.
         Item {
             id: enVivo
+            visible: !vista.rapido
             anchors.left: izquierda.right; anchors.leftMargin: 10
             anchors.right: derecha.left; anchors.rightMargin: 8
             height: parent.height
@@ -631,7 +729,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 0
             Row {
-                visible: vista.inicios.length > 1
+                visible: vista.inicios.length > 1 && !vista.rapido
                 anchors.verticalCenter: parent.verticalCenter
                 Paso { simbolo: "‹"; nombre: "Turno anterior"; enabled: vista.pagina > 0; onClicked: vista.irA(vista.pagina - 1) }
                 Button {
@@ -823,7 +921,7 @@ Column {
     ListModel { id: feed }
     ListView {
         id: lista
-        visible: vista.activa && vista.verTranscripcion
+        visible: vista.activa && vista.verTranscripcion && !vista.rapido
         width: parent.width; height: Math.min(contentHeight, 132); spacing: 6; clip: true
         model: turnos
         boundsBehavior: Flickable.StopAtBounds
@@ -860,7 +958,7 @@ Column {
     // derecha (85 %). Solo se ve un turno; «‹ n / m ›» en la barra lleva a los anteriores.
     Item {
         id: turno
-        visible: vista.activa && feed.count > 0 && vista.modoActual !== "tecnico"
+        visible: vista.activa && feed.count > 0 && vista.modoActual !== "tecnico" && !vista.rapido
         width: parent.width
         height: columnaTurno.height
         Column {
@@ -1009,9 +1107,71 @@ Column {
     }
     // Modo Técnico: la fase activa ocupa el centro (código y diff) y abajo quedan la prueba
     // y tres acciones que reutilizan el ejercicio actual. Alto máximo ~400 px.
+    // Cuerpo de Rápido: el resultado exacto en grande y, debajo, la cuenta o la regla que lo comprueba.
+    Rectangle {
+        id: cuerpoRapido
+        visible: vista.activa && vista.rapido
+        width: parent.width
+        height: 86
+        radius: 14
+        color: vista.burbuja
+        border.color: vista.bordeBurbuja
+        readonly property bool analizando: vista.rapidoEstado === "analizando"
+        Row {
+            id: accionesRapidas
+            anchors.right: parent.right; anchors.rightMargin: 8
+            y: 8
+            spacing: 4
+            Chip {
+                visible: gemini.hayLote && !vista.pendiente
+                text: "Re-analizar"
+                Accessible.name: "Re-analizar el último lote con un modelo más capaz"
+                onClicked: vista.rapidoResolver(true)
+            }
+            Chip {
+                visible: !vista.pendiente
+                text: gemini.enCola ? "Resolver " + (gemini.enCola + 1) : "Resolver"
+                Accessible.name: "Capturar la ventana activa y resolver" + (gemini.enCola ? " junto con las anexadas" : "")
+                onClicked: vista.rapidoResolver(false)
+            }
+            Chip {
+                visible: vista.pendiente
+                text: "Cancelar"
+                Accessible.name: "Cancelar el análisis"
+                onClicked: vista.cancelar()
+            }
+        }
+        Texto {
+            id: lineaRapida
+            x: 14; y: 10
+            width: accionesRapidas.x - x - 8
+            font.pixelSize: 19; font.weight: Font.Bold
+            font.features: { "tnum": 1 }
+            wrapMode: Text.NoWrap
+            elide: Text.ElideRight
+            colorContorno: vista.contornoFuerte
+            color: vista.rapidoEstado === "error" && vista.panel ? vista.panel.avisoColor : vista.tinta
+            opacity: vista.rapidoLinea1 ? 1 : 0.72
+            text: vista.rapidoLinea1 || (cuerpoRapido.analizando
+                ? (vista.rapidoLote > 0 ? "Analizando " + vista.rapidoLote + (vista.rapidoLote === 1 ? " captura…" : " capturas…") : "Re-analizando…")
+                : "Listo para la pantalla")
+        }
+        Texto {
+            x: 14
+            anchors.top: lineaRapida.bottom; anchors.topMargin: 4
+            width: parent.width - 28
+            font.pixelSize: 12
+            color: vista.tenue
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            text: vista.rapidoLinea2 || (vista.rapidoLinea1 ? "" : cuerpoRapido.analizando ? "Ventana activa, resolución nativa, solo en memoria."
+                : gemini.enCola ? "Anexadas en memoria. Resolver las envía con la ventana actual."
+                : "Resolver captura la ventana activa. Anexa varias para un mismo problema.")
+        }
+    }
     Column {
         id: tecnico
-        visible: vista.activa && feed.count > 0 && vista.modoActual === "tecnico"
+        visible: vista.activa && feed.count > 0 && vista.modoActual === "tecnico" && !vista.rapido
         width: parent.width
         spacing: 8
         Rectangle {

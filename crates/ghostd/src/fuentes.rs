@@ -31,6 +31,8 @@ pub enum Ev {
     ClienteFuera(u64),
     UiTerminada(u64),
     UiRelanzar(u64),
+    /// El vigía de Auto-pantalla vio un cambio grande y estable.
+    VigiaCambio,
 }
 
 fn espera(intento: u32) -> Duration {

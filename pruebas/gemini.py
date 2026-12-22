@@ -131,6 +131,50 @@ def validar():
             r=Mock(status=429,read=Mock(return_value=json.dumps({"error":{"details":[detalle]}}).encode()))
             assert esperado in g.aviso_cuota(r)
 
+def rapido():
+    con=Mock()
+    png=base64.b64encode(b"\x89PNG\r\n\x1a\n"+b"x"*100).decode()
+    with patch.object(g.http.client,"HTTPSConnection",return_value=con), \
+         patch.object(g,"clave",return_value="clave-ficticia"),patch.object(g.subprocess,"run") as ejecutar:
+        con.getresponse.return_value=respuesta("**B) 15.6%**\n- (624-540)/540 = 15.6 %\nTexto de más")
+        r=g.responder({"modo":"rapido","imagenes":[png,png],"solicitud":{"pregunta":"x"}})
+        assert r=={"texto":"B) 15.6%\n(624-540)/540 = 15.6 %","via":"rapido"}, r
+        ejecutar.assert_not_called()  # las capturas llegan de la interfaz; aquí no se captura nada
+        metodo,ruta,contenido,_=con.request.call_args.args
+        cuerpo=json.loads(contenido)
+        assert g.MODELO_RAPIDO in ruta and cuerpo["generationConfig"]["thinkingConfig"]["thinkingBudget"]==1024
+        partes=cuerpo["contents"][0]["parts"]
+        assert [p["inlineData"]["mimeType"] for p in partes[1:]]==["image/png"]*2
+        assert "dos líneas" in cuerpo["systemInstruction"]["parts"][0]["text"]
+        # Re-analizar: si el primer modelo fuerte no tiene cuota, pasa al siguiente.
+        con.getresponse.side_effect=[Mock(status=429,read=Mock(return_value=b"{}")),respuesta("C) 7\nregla")]
+        r=g.responder({"modo":"rapido","imagenes":[png],"fuerte":True})
+        assert r=={"texto":"C) 7\nregla","via":"fuerte"}
+        rutas=[c.args[1] for c in con.request.call_args_list[-2:]]
+        assert g.MODELOS_FUERTES[0] in rutas[0] and g.MODELOS_FUERTES[1] in rutas[1]
+        # Si ningún modelo fuerte responde (cuota o 503), el respaldo es Flash-Lite con mucho más razonamiento.
+        con.getresponse.side_effect=[Mock(status=429,read=Mock(return_value=b"{}")),Mock(status=503),
+                                     Mock(status=503),respuesta("D) 42\nregla")]
+        r=g.responder({"modo":"rapido","imagenes":[png],"fuerte":True})
+        assert r=={"texto":"D) 42\nregla","via":"respaldo"}, r
+        ultima=con.request.call_args_list[-1].args
+        assert g.MODELO_RAPIDO in ultima[1]
+        assert json.loads(ultima[2])["generationConfig"]["thinkingConfig"]["thinkingBudget"]==g.PENSAR_RESPALDO==8192
+        # Y si el respaldo también falla, el error sí llega a la vista.
+        con.getresponse.side_effect=[Mock(status=503)]*4
+        try:
+            g.responder({"modo":"rapido","imagenes":[png],"fuerte":True})
+            raise AssertionError("se ocultó el fallo del respaldo")
+        except g.Temporal:
+            pass
+        con.getresponse.side_effect=None
+        for malas in ([], [png]*5, ["no es base64"], [base64.b64encode(b"GIF89a").decode()]):
+            try:
+                g.responder({"modo":"rapido","imagenes":malas})
+                raise AssertionError("se aceptaron capturas inválidas")
+            except g.Fallo:
+                pass
+
 def llavero():
     with patch.dict(os.environ,{"GEMINI_API_KEY":"e"*20,"GOOGLE_API_KEY":"o"*20}), \
          patch.object(g.subprocess,"run") as ejecutar:
@@ -156,6 +200,7 @@ async def privacidad():
 
 if __name__=="__main__":
     validar()
+    rapido()
     llavero()
     asyncio.run(privacidad())
-    print("Texto, imagen, recorte de ventana, streaming, historial, Técnico, WAV, cuota, llavero y pausa OK")
+    print("Texto, imagen, recorte de ventana, Rápido, streaming, historial, Técnico, WAV, cuota, llavero y pausa OK")

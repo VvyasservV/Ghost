@@ -167,12 +167,15 @@ class Canal : public QObject {
 
 public:
     explicit Canal(QWindow *w, Contexto *c, Lectura *l, Asistente *a) : contexto(c), lectura(l), ia(a), ventana(w) {
+        connect(a, &Asistente::vigia, this, [this](bool activo){ enviar({{"orden","vigia"}, {"activo",activo}}); });
         reintento.setInterval(350);
         reintento.setSingleShot(true);
         connect(&reintento, &QTimer::timeout, this, &Canal::conectar);
         connect(&socket, &QLocalSocket::connected, this, [this]{
             reintento.stop();
             enviar({{"orden","suscribir"}, {"rol","ui"}});
+            // Si ghostd se reinició con Auto-pantalla encendido, se vuelve a pedir el vigía.
+            if (ia->vigiando()) enviar({{"orden","vigia"}, {"activo",true}});
         });
         connect(&socket, &QLocalSocket::readyRead, this, &Canal::leer);
         connect(&socket, &QLocalSocket::disconnected, this, [this]{

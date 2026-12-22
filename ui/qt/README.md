@@ -74,4 +74,16 @@ El anillo y el WAV están en memoria. El panel guarda como máximo un clip pendi
 
 Prueba sin red con `python3 -B pruebas/prueba_auto_audio.py`.
 
+### Modo Rápido
+
+En la barra de Voz, el selector `Q&A | Técnico | Rápido` encoge Ghost a una franja de unos 380 × 130 px para gráficas, tablas, cálculos y preguntas de opción múltiple. La primera línea da la opción o el resultado exacto; la segunda, la cuenta o la regla que lo comprueba.
+
+«Resolver» captura la ventana activa con `hyprctl activewindow -j` y `grim -g`, en resolución nativa. Si la ventana activa fuera Ghost, se usa la anterior en el historial de foco. «Anexar» guarda capturas previas de un mismo problema; «Resolver» las envía junto con la actual, hasta 4 por consulta. Las capturas viven solo en memoria. El último lote se guarda 120 s para «Re-analizar» y se borra antes si limpias la cola, resuelves otro lote, detienes Voz o cierras Ghost.
+
+Rápido usa Gemini 3.1 Flash-Lite con un poco de razonamiento (unos 2 s por captura). «Re-analizar» prueba en orden modelos más capaces y salta al siguiente si alguno no tiene cuota o está saturado. Si ninguno responde, repite con Flash-Lite y un presupuesto de razonamiento de 8192 tokens, y el pie lo indica.
+
+«Pantalla» (Auto-pantalla) pide a `ghostd` que vigile la ventana activa. Cada segundo compara un dHash de 64 bits de una miniatura a 1/16. Si la ventana cambia mucho y se queda quieta al menos 0,8 s, Ghost la analiza sin que pulses nada. `ghostd` no guarda ni envía píxeles: la captura real la toma la interfaz. El vigía se pausa mientras haya capturas en la cola o una consulta en curso, y se apaga al salir de Rápido, detener Voz u ocultar Ghost. En Rápido, Auto de voz no consulta.
+
+Desde el teclado o un botón del ratón: `ghostctl rapido anexar|resolver|reanalizar|limpiar`.
+
 Usa las opciones de red con consentimiento y revisa la facturación y las condiciones de datos del proyecto. Cancelar detiene la espera local y descarta respuestas tardías. No puede retirar material ya recibido por el proveedor. El adaptador no conserva las imágenes, los audios ni las respuestas en archivos. La configuración de privacidad del proveedor es independiente.

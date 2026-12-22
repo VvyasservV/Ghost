@@ -19,6 +19,7 @@ mod observer;
 mod policy;
 mod reloj;
 mod supervisor;
+mod vigia;
 
 use decision::{Ajustes, Decision, Entrada, Manual, Momento, Real, Reanudacion, Salida};
 use fuentes::Ev;
@@ -29,7 +30,9 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::time::Duration;
 use supervisor::Supervisor;
 
@@ -79,6 +82,8 @@ struct Core {
     identidades: identificacion::Identidades,
     nodos_portal: std::collections::BTreeSet<u32>,
     pedir_identidad: Sender<identificacion::ClientePw>,
+    /// Auto-pantalla del modo Rápido: lo enciende y apaga solo la interfaz.
+    vigia: Arc<AtomicBool>,
 }
 
 fn clave_aleatoria() -> [u8; 32] {
@@ -233,6 +238,16 @@ impl Core {
                 self.difundir(Some("ui"), &json!({"version": 1, "tipo": "accion", "accion": a}));
                 return self.enviar(id, &json!({"version": 1, "tipo": "accion_enviada", "accion": a}));
             }
+            // Auto-pantalla: solo la interfaz puede encender el vigía.
+            "vigia" => {
+                if self.clientes.get(&id).and_then(|c| c.rol.as_deref()) != Some("ui") {
+                    return self.enviar(id, &json!({"version": 1, "error": "solo la interfaz controla el vigía"}));
+                }
+                let activo = m.get("activo").and_then(Value::as_bool).unwrap_or(false);
+                self.vigia.store(activo, Ordering::Relaxed);
+                log(&format!("vigía de pantalla {}", if activo { "encendido" } else { "apagado" }));
+                return self.enviar(id, &json!({"version": 1, "tipo": "vigia", "activo": activo}));
+            }
             "pausar_privacidad" => self.privacidad = "pausada",
             "reanudar_privacidad" => self.privacidad = "activa",
             "suscribir" => {
@@ -268,9 +283,10 @@ impl Core {
 }
 
 /// Acciones que la interfaz atiende desde atajos globales (ghostctl).
-pub const ACCIONES_UI: [&str; 11] = [
+pub const ACCIONES_UI: [&str; 15] = [
     "fase_siguiente", "fase_anterior", "mas_opaco", "menos_opaco", "atravesar", "fix", "portapapeles",
     "copiar", "solucion", "fases", "capturar",
+    "rapido_anexar", "rapido_resolver", "rapido_reanalizar", "rapido_limpiar",
 ];
 
 fn ruta_ipc() -> std::path::PathBuf {
@@ -371,6 +387,12 @@ fn main() {
             std::thread::spawn(move || fuentes::hilo_identificacion(prx, t));
             ptx
         },
+        vigia: {
+            let activo = Arc::new(AtomicBool::new(false));
+            let (a, t) = (activo.clone(), tx.clone());
+            std::thread::spawn(move || vigia::hilo(a, t));
+            activo
+        },
     };
     log(&format!("ajustes: {}", serde_json::to_string(&core.decision.ajustes).unwrap()));
     log(&format!("escuchando en {}", ruta_ipc().display()));
@@ -457,9 +479,15 @@ fn main() {
                 core.clientes.insert(id, Cliente { tx: ctx, rol: None });
             }
             Ev::Cliente(id, l) => core.orden(id, &l, t),
+            Ev::VigiaCambio => {
+                if core.vigia.load(Ordering::Relaxed) {
+                    core.difundir(Some("ui"), &json!({"version": 1, "tipo": "accion", "accion": "rapido_auto"}));
+                }
+            }
             Ev::ClienteFuera(id) => {
                 let era_ui = core.clientes.remove(&id).and_then(|c| c.rol).as_deref() == Some("ui");
                 if era_ui && !core.clientes.values().any(|c| c.rol.as_deref() == Some("ui")) {
+                    core.vigia.store(false, Ordering::Relaxed);
                     core.decidir(Entrada::UiPerdida, t);
                     let e = core.estado();
                     core.difundir(None, &e);
