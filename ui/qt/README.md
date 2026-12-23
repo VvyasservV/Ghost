@@ -84,7 +84,7 @@ El reintento solo ocurre si todavía no se ha mostrado nada. Si la respuesta se 
 
 Para medir con Gemini real, con preguntas públicas y sin fuentes, historial ni audio del usuario:
 
-- `pruebas/latencia.sh`: abre una ventana de medición unos dos minutos y mide hasta el primer fotograma con texto, en frío y con la reserva.
+- `pruebas/latencia.sh [rondas] [carpeta de DRAL]`: abre una ventana de medición y mide hasta el primer fotograma con texto, en frío y con la reserva. Con la carpeta de DRAL usa clips públicos como en Auto, por texto y por audio, con el minuto anterior de la conversación como contexto reciente (unos cuatro minutos con dos rondas).
 - `python3 -I -B pruebas/medir_gemini.py`: tiempo de cada etapa (llavero, conexión, cabeceras, primer texto). Con `--adaptador CARPETA_DRAL` compara la ruta de texto con la de audio usando clips de DRAL, y con `--contexto` mide el peso de 16 000 caracteres de fuentes.
 
 El plan gratuito limita las solicitudes por minuto, así que las dos herramientas esperan 7 s entre consultas.

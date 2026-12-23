@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Primera palabra en pantalla con Gemini real: abre una ventana de medición unos dos minutos.
-# Preguntas públicas, sin fuentes, historial ni audio. Uso: pruebas/latencia.sh [rondas]
+# Sin fuentes ni historial. Uso: pruebas/latencia.sh [rondas] [carpeta de DRAL]
+# Con la carpeta de DRAL (EN.txt, ES.txt y clips/) compara texto y audio, en frío y con la reserva.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ui/qt/compilar.sh
@@ -14,4 +15,4 @@ fi
 out=target/qt
 g++ -std=c++17 -Wall -Wextra -Iui/qt pruebas/latencia.cpp "$out/contexto_moc.cpp" "$out/asistente_moc.cpp" \
     "$out/formato_moc.cpp" $("${pc[@]}" --cflags --libs Qt6Quick Qt6Qml Qt6Gui Qt6Core) -o "$out/prueba-latencia"
-"$out/prueba-latencia" "$PWD/ui/qt" "${1:-2}"
+"$out/prueba-latencia" "$PWD/ui/qt" "${1:-2}" ${2:+"$2"}
