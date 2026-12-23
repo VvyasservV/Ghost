@@ -294,6 +294,12 @@ Column {
     // La pregunta, un punto más neutra que la respuesta.
     readonly property color burbujaPregunta: claro ? Qt.rgba(0.93, 0.93, 0.92, tinte * 0.9) : Qt.rgba(38/255, 41/255, 46/255, tinte * 0.9)
     readonly property color bordeBurbuja: claro ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.10)
+    // Lo que vas a decir, en verde menta (el acento del panel), como los mensajes propios
+    // de un chat; la pregunta se queda gris. Usa el tinte regulable; en tema claro, al menos
+    // 0,55, porque un menta pálido más transparente no se distingue del gris.
+    readonly property color burbujaRespuesta: claro ? Qt.rgba(0.86, 0.96, 0.91, Math.max(tinte, 0.55))
+                                                   : Qt.rgba(14/255, 68/255, 56/255, tinte)
+    readonly property color bordeRespuesta: claro ? Qt.rgba(0, 89/255, 69/255, 0.25) : Qt.rgba(162/255, 242/255, 213/255, 0.30)
     readonly property color contornoFuerte: panel ? panel.contornoFuerte : "transparent"
     readonly property int altoBarra: 34
     property bool verMenu: false
@@ -1155,8 +1161,8 @@ Column {
                         width: ancho
                         height: desliza.height + pie.alto + 20
                         radius: 14
-                        color: vista.burbuja
-                        border.color: vista.bordeBurbuja
+                        color: vista.burbujaRespuesta
+                        border.color: vista.bordeRespuesta
                         Flickable {
                             id: desliza
                             x: 14; y: 10

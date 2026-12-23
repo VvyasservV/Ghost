@@ -212,6 +212,8 @@ int main(int argc, char **argv) {
   esperar();
   verificar(panel->property("hud").toBool(), "al escuchar, el panel pasa a la franja HUD");
   verificar(!gemini.calientes.isEmpty() && gemini.calientes.last(), "con Auto y la sesión en marcha, Gemini prepara su reserva");
+  verificar(eval("Qt.colorEqual(burbujaRespuesta, burbujaPregunta)").toBool() == false,
+            "la burbuja de lo que vas a decir tiene otro color que la de la pregunta");
 
   std::cout << "Q&A\n";
   evento({{"tipo", "turno"}, {"canal", "sistema"}, {"idioma", "en"}, {"texto", "Why did you choose that major?"}});
