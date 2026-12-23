@@ -240,6 +240,9 @@ public:
         const auto id=QString::number(++secuencia);
         clips.insert(id, {dato, recortado});
         QTimer::singleShot(caducidadClip,this,[this,id]{ clips.remove(id); });
+        // Si llega mientras Gemini responde otra, solo se prepara la conexión (clave y TLS).
+        // El audio espera su turno en memoria y no sale hasta su consulta.
+        if (actual) prepararReserva(true);
         return id;
     }
     explicit Asistente(Contexto *c):ctx(c) {
@@ -356,8 +359,9 @@ private:
         p->setStandardErrorFile(QProcess::nullDevice());
         return p;
     }
-    void prepararReserva() {
-        if (!calentando || !permiso || !confirmado() || reserva || actual) return;
+    // anticipar: hay otra pregunta en cola mientras Gemini responde; se abre ya su conexión.
+    void prepararReserva(bool anticipar=false) {
+        if (!calentando || !permiso || !confirmado() || reserva || (actual && !anticipar)) return;
         auto *p=reserva=proceso();
         vidaReserva.start();
         connect(p,&QProcess::finished,this,[this,p]{

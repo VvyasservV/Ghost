@@ -131,6 +131,17 @@ int main(int argc, char **argv) {
   verificar(enviado()["continuar"] == "Una res" && !enviado().contains("anterior"), "«Continuar» envía lo ya mostrado");
 
   std::cout << "Clips de preguntas seguidas\n";
+  const auto procesos = [&] {
+    int n = 0;
+    for (auto *p : ia.findChildren<QProcess *>()) n += p->state() != QProcess::NotRunning;
+    return n;
+  };
+  // Una reserva sirve cuando ya arrancó: gemini.py está leyendo la clave y abriendo TLS.
+  const auto arrancados = [&] {
+    int n = 0;
+    for (auto *p : ia.findChildren<QProcess *>()) n += p->state() == QProcess::Running;
+    return n;
+  };
   const auto hasta = [&](auto condicion) {
     QElapsedTimer t;
     t.start();
@@ -178,6 +189,41 @@ int main(int argc, char **argv) {
   ia.confirmar(false);
   verificar(ia.clipsGuardados() == 0, "retirar el aviso también");
   ia.confirmar(true);
+
+  std::cout << "Reserva anticipada\n";
+  ia.calentar(true);
+  verificar(hasta([&] { return procesos() == 1 && arrancados() == 1; }), "con Auto, hay una conexión preparada");
+  QFile espera(carpeta.filePath("espera"));
+  if (espera.open(QIODevice::WriteOnly)) { espera.write("1.5"); espera.close(); }
+  guion("{\"texto\":\"primera\"}\n");
+  ia.consultar("¿Primera?", false, false, false, "", true, {}, "qa");
+  verificar(procesos() == 1 && ia.ocupado(), "la primera pregunta usa esa conexión");
+  const auto segundo = ia.guardarClip("SSSS");
+  verificar(procesos() == 2 && hasta([&] { return arrancados() == 2; }), "si llega otra mientras responde, se prepara ya su conexión");
+  esperar();
+  verificar(llegada.value(1) == "primera" && !enviado().contains("audioAuto") && ia.tieneClip(segundo),
+            "el audio de la segunda no sale antes de su turno");
+  QFile::remove(carpeta.filePath("espera"));
+  guion("{\"texto\":\"segunda\",\"via\":\"audio\"}\n");
+  ia.consultar("¿Segunda?", false, false, false, "", true, segundo, "qa");
+  verificar(procesos() == 1, "la segunda sale por la conexión ya preparada");
+  esperar();
+  verificar(enviado()["audioAuto"] == "SSSS", "y lleva su propio audio");
+  verificar(hasta([&] { return procesos() == 1 && arrancados() == 1; }), "al terminar se prepara otra conexión");
+  if (espera.open(QIODevice::WriteOnly)) { espera.write("3"); espera.close(); }
+  guion("{\"texto\":\"tarde\"}\n");
+  ia.consultar("¿Tercera?", false, false, false, "", true, {}, "qa");
+  ia.guardarClip("TTTT");
+  verificar(procesos() == 2, "con una respuesta en curso y otra pregunta esperando, hay dos procesos");
+  ia.privacidad(false);
+  verificar(hasta([&] { return procesos() == 0; }) && !ia.ocupado() && ia.clipsGuardados() == 0,
+            "la pausa de privacidad corta la respuesta, cierra la conexión anticipada y suelta el clip");
+  hasta([] { return false; });  // 5 s: más de lo que tardaba la respuesta cortada
+  verificar(llegada.isEmpty(), "y no llega nada tarde");
+  QFile::remove(carpeta.filePath("espera"));
+  ia.privacidad(true);
+  ia.calentar(false);
+  verificar(hasta([&] { return procesos() == 0; }), "sin Auto, no queda ninguna conexión abierta");
 
   std::cout << (fallos ? "FALLOS: " : "Asistente OK, fallos: ") << fallos << "\n";
   return fallos != 0;
