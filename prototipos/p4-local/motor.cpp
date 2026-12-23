@@ -2,6 +2,7 @@
 #include <cmath>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <memory>
@@ -10,6 +11,10 @@
 #include <unistd.h>
 #include <vector>
 #include <whisper.h>
+#ifdef GHOST_PARES_WHISPER
+#include "selector/hipotesis.h"
+#include "selector/voz_baja.h"
+#endif
 
 // Adaptador provisional para whisper.cpp c331e9c. Si cambia el mensaje,
 // el modo automático repite con contexto completo.
@@ -26,6 +31,8 @@ int main(int argc, char **argv) {
   if (prctl(PR_SET_PDEATHSIG, SIGKILL) || padre == 1 || getppid() != padre)
     return 2;
   const bool bilingue = argc == 5 && std::string(argv[4]) == "--bilingue";
+  const char *opcion = std::getenv("GHOST_REINTENTO_BILINGUE");
+  const bool reintentoBilingue = bilingue && opcion && std::strcmp(opcion, "1") == 0;
   const bool vivo = bilingue || (argc == 5 && std::string(argv[4]) == "--flujo");
   if (!vivo && argc != 4)
     return 2;
@@ -82,16 +89,33 @@ int main(int argc, char **argv) {
       return 4;
     int n = whisper_vad_segments_n_segments(seg);
     whisper_vad_free_segments(seg);
+#ifdef GHOST_PARES_WHISPER
+    const char *rescate = std::getenv("GHOST_RESCATE_VOZ_BAJA");
+    if (!n && rescate && std::strcmp(rescate, "1") == 0) {
+      n = rescatar_voz(vad.get(), opt, audio);
+      if (n < 0)
+        return 4;
+    }
+#endif
     if (!n) {
       std::cout << "sin_voz" << std::endl;
       if (vivo)
         continue;
       return 0;
     }
-    auto ejecutar = [&](int contexto, const char *lengua = "auto") {
+    auto ejecutar = [&](int contexto, const char *lengua = "auto",
+                        bool apoyo = false) {
       auto p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
       p.audio_ctx = contexto;
       p.language = lengua;
+      // Sólo en la segunda pasada que ya exige el detector. La pista es
+      // fija y no incorpora texto de otras voces, sesiones o documentos.
+      if (apoyo) {
+        p.no_timestamps = true;
+        p.temperature_inc = 0.0f;
+        p.suppress_nst = true;
+        p.initial_prompt = "Sí, okay. I mean, ¿cómo ves?";
+      }
       p.no_context = true;
       p.n_threads = 8;
       p.greedy.best_of = 2;
@@ -110,7 +134,7 @@ int main(int argc, char **argv) {
     const auto inicial = idioma();
     bool repetir = modo == "auto" && (!(confianza >= .80 && confianza <= 1) ||
                                       (inicial != "es" && inicial != "en"));
-    if (repetir && !ejecutar(0))
+    if (repetir && !ejecutar(0, "auto", reintentoBilingue))
       return 6;
     // Solo corregir dudas breves tras la segunda detección. Un cambio
     // claro de idioma siempre gana frente a la pista del turno anterior.
@@ -125,6 +149,23 @@ int main(int argc, char **argv) {
     std::string texto;
     for (int i = 0; i < whisper_full_n_segments(ctx.get()); i++)
       texto += whisper_full_get_segment_text(ctx.get(), i);
+#ifdef GHOST_PARES_WHISPER
+    // Binario experimental sin red. El ejecutable normal conserva su protocolo.
+    if (bilingue) {
+      const auto lengua = idioma();
+      std::cout << lengua << "\t" << confianza << "\t";
+      imprimir_hipotesis(ctx.get(), texto);
+      if (!ejecutar(reducido, lengua == "en" ? "en" : "es", true))
+        return 6;
+      texto.clear();
+      for (int i = 0; i < whisper_full_n_segments(ctx.get()); i++)
+        texto += whisper_full_get_segment_text(ctx.get(), i);
+      std::cout << "\t";
+      imprimir_hipotesis(ctx.get(), texto);
+      std::cout << std::endl;
+      continue;
+    }
+#endif
     if (vivo) {
       for (auto &c : texto)
         if (c == '\r' || c == '\n' || c == '\t')
