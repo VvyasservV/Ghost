@@ -14,6 +14,14 @@ for frase in ("Buenos días a todos.", "Ayer cambiamos la base de datos.", "Dime
               "Que tengan buen día.", "Como les decía, ya terminamos.", "The API is ready.", "Gracias.", ""):
     assert not es_consulta(frase), frase
 
+for frase in ("como te está yendo en el lab", "Como te esta yendo",
+              "Bueno, como te esta yendo con el deploy", "Hola. Como te está yendo en el equipo"):
+    assert es_consulta(frase), frase
+for frase in ("como te decía", "Como te decia en el lab", "Como te estaba diciendo",
+              "Ya veo como te esta yendo, seguimos",
+              "Como te esta yendo bien, seguimos", "Como te gusta el proyecto", "Como te está quedando claro"):
+    assert not es_consulta(frase), frase
+
 # Frases reales de entrevista y de prueba de sonido. Si una frase real falla, se agrega aquí.
 CONSULTAS = """
 Háblame de tu experiencia.
@@ -95,6 +103,27 @@ c.agregar("¿Qué opinas? " + "a" * 9000)
 c.agregar("fin")
 largo = c.tomar(ultima_voz=0, ahora=9)
 assert len(largo) == 4000 and largo.endswith("fin")
+
+def comprobar_plazo():
+    s = Sesion()
+    s.ultima_voz = 10
+    with patch.object(vivo.time, "monotonic", return_value=11.47):
+        assert s.espera_cola() == .1
+        s.consultas.agregar("como te esta yendo en el lab")
+        assert abs(s.espera_cola() - .03) < .0001
+        assert s.consultas.tomar(10, 11.499) is None
+        s.hablando = True
+        assert s.espera_cola() == .1
+        s.hablando = False
+        s.cola.put_nowait(("sistema", b"", 0))
+        assert s.espera_cola() == .1
+        s.cola.get_nowait()
+        assert s.consultas.tomar(10, 11.5) == "como te esta yendo en el lab"
+        assert s.espera_cola() == .1
+
+
+comprobar_plazo()
+
 
 async def sesion():
     s = Sesion()

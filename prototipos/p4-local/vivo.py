@@ -110,6 +110,9 @@ TECNICO = re.compile(r"\b(?:algoritmos?|funci[oó]n(?:es)?|c[oó]digo|programa|c
     r"strings?|complexity|recursi(?:on|ve)|databases?|quer(?:y|ies)|tables?|servers?|threads?|memory|"
     r"systems?|models?|api|sql|python|java|javascript|rust|docker|kubernetes|git|aws|linux)\b", re.I)
 
+# Sin tilde, limitar «como» a esta pregunta. «Como te decía» sigue siendo narración.
+PROGRESO = re.compile(INICIO + r"como\s+te\s+est[aá]\s+yendo\b(?!\s+(?:bien|mal|mejor|peor)\b)", re.I)
+
 # Invitaciones a hablar, comunes en entrevistas. Cuentan al principio de cualquier frase del turno.
 INVITACION = re.compile(INICIO + r"(?:h[aá]bl[ae](?:me|nos)|cu[eé]nt[ae](?:me|nos)|plat[ií](?:ca|que)(?:me|nos)|(?:me |nos )?podr[ií]as|"
     r"(?:me|nos) gustar[ií]a (?:saber|conocer|escuchar|que (?:me|nos))|(?:quisiera|quiero) (?:saber|conocer)|"
@@ -151,7 +154,8 @@ def es_consulta(texto):
     pregunta. Las frases de cortesía del turno no cuentan."""
     utiles = [f.strip() for f in frases(texto) if not es_cortesia(f)]
     resto = " ".join(utiles)
-    return bool(PREGUNTA.search(resto) or any(INVITACION.search(f) for f in utiles) or
+    return bool(PREGUNTA.search(resto) or
+                any(INVITACION.search(f) or PROGRESO.search(f) for f in utiles) or
                 PETICION.search(resto) and TECNICO.search(resto))
 
 class AudioAuto:
@@ -514,6 +518,13 @@ class Sesion:
                 elif self.tramo:
                     self.tramo = (*self.tramo[:2], rango[2])
 
+    def espera_cola(self):
+        # Despertar al vencer la pausa, incluso si no llega otro turno.
+        if self.consultas.texto and not self.hablando and not self.cola.sistema_pendiente():
+            falta = self.consultas.ESPERA - (time.monotonic() - self.ultima_voz)
+            return min(.1, max(.001, falta))
+        return .1
+
     async def despachar(self):
         # Con un turno abierto o sin transcribir, la frase puede continuar.
         if self.hablando or self.cola.sistema_pendiente():
@@ -590,7 +601,7 @@ class Sesion:
             while True:
                 await self.despachar()
                 try:
-                    canal, datos, instante, rango = await asyncio.wait_for(self.cola.get(), .1)
+                    canal, datos, instante, rango = await asyncio.wait_for(self.cola.get(), self.espera_cola())
                 except asyncio.TimeoutError:
                     if motor is not None and motor.returncode is not None:
                         raise Fin("motor")
