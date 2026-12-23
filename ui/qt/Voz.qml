@@ -27,12 +27,28 @@ Column {
         if (automatico) { ajustarAudio(false); automatico = false }
         else conGemini(() => vista.automatico = true)
     }
-    property string siguiente: ""
-    property string idSiguiente: ""
-    property var contextoSiguiente: []
+    // Preguntas de Auto que llegan mientras Gemini responde otra. Salen en orden, una sola vez,
+    // cada una con su texto, su contexto y su clip; el historial se completa al llegar su turno.
+    readonly property int maxCola: 4
+    property var colaAuto: []
+    function encolarAuto(texto, id, contexto) {
+        if (colaAuto.length >= maxCola) {
+            if (id) gemini.descartarClip(id)
+            aviso = "Hay " + maxCola + " preguntas esperando. Se omitió: «" + texto + "»"
+            return
+        }
+        colaAuto = colaAuto.concat([{texto: texto, id: id, contexto: contexto}])
+    }
+    function vaciarCola() {
+        for (const p of colaAuto) if (p.id) gemini.descartarClip(p.id)
+        colaAuto = []
+        esperaAuto.stop()
+    }
     // Modo Rápido: un estado de la vista (no de cada turno). Captura la ventana activa,
     // la envía con las anexadas en cola y muestra solo el resultado y su comprobación.
     property bool rapido: false
+    // En Rápido Auto no consulta: las preguntas que esperaban no salen tarde al volver.
+    onRapidoChanged: if (rapido) vaciarCola()
     property bool autoPantalla: false
     property bool esperaRapida: false
     property string rapidoEstado: ""   // "", "analizando", "listo", "error"
@@ -215,10 +231,7 @@ Column {
     }
     function cancelar(conservar = false) {
         if (!conservar) gemini.descartarClip()
-        idSiguiente=""
-        esperaAuto.stop()
-        siguiente=""
-        contextoSiguiente=[]
+        vaciarCola()
         if (pendiente) {
             gemini.cancelar()
             if (esperaRapida) { esperaRapida = false; rapidoEstado = "error"; rapidoLinea1 = "Consulta cancelada."; rapidoLinea2 = "" }
@@ -230,14 +243,13 @@ Column {
         id: esperaAuto
         interval: 0
         onTriggered: {
-            if (!vista.automatico || !vista.siguiente || vista.pendiente || vista.rapido) return
-            const turno=vista.siguiente
-            const id= vista.idSiguiente
-            const contexto=vista.contextoSiguiente
-            vista.siguiente=""
-            vista.idSiguiente=""
-            vista.contextoSiguiente=[]
-            vista.preguntar(turno,true,id,"","",false,contexto)
+            // Si una no puede salir, sigue la próxima: la cola nunca se queda atascada.
+            while (vista.automatico && !vista.rapido && !vista.pendiente && vista.colaAuto.length) {
+                const p = vista.colaAuto[0]
+                vista.colaAuto = vista.colaAuto.slice(1)
+                vista.preguntar(p.texto, true, p.id, "", "", false, p.contexto)
+                if (!vista.pendiente && p.id) gemini.descartarClip(p.id)
+            }
         }
     }
     // Con Auto en marcha, Gemini tiene un proceso preparado (clave leída y conexión abierta):
@@ -266,13 +278,13 @@ Column {
             if (!vista.visible || !vista.activa || !vista.pendiente) return
             vista.pendiente=false
             vista.cerrarEspera(texto, envio, ok)
-            if (vista.siguiente && vista.automatico) esperaAuto.restart()
+            if (vista.colaAuto.length && vista.automatico) esperaAuto.restart()
         }
         function onCortada(texto, envio, motivo) {
             if (!vista.visible || !vista.activa || !vista.pendiente) return
             vista.pendiente = false
             vista.cerrarEspera(texto, envio, true, motivo)
-            if (vista.siguiente && vista.automatico) esperaAuto.restart()
+            if (vista.colaAuto.length && vista.automatico) esperaAuto.restart()
         }
         function onParcial(texto) {
             if (vista.esperaRapida) { vista.rapidoMostrar(texto); return }
@@ -468,12 +480,8 @@ Column {
             // En Rápido la voz sigue transcribiéndose, pero Auto no consulta: la vista es de la pantalla.
             if (datos.tipo === "consulta" && vista.automatico && !vista.rapido) {
                 const id = datos.idAudio || ""
-                if (vista.pendiente || esperaAuto.running) {
-                    vista.siguiente=datos.texto
-                    vista.idSiguiente=id
-                    vista.contextoSiguiente=datos.contexto || []
-                    if (!id) gemini.descartarClip()
-                } else vista.preguntar(datos.texto,true,id,"","",false,datos.contexto || [])
+                if (vista.pendiente || esperaAuto.running || vista.colaAuto.length) vista.encolarAuto(datos.texto, id, datos.contexto || [])
+                else vista.preguntar(datos.texto,true,id,"","",false,datos.contexto || [])
             }
             if (datos.tipo === "retraso") vista.aviso = "Audio acumulado. Se omitió un turno."
             if (datos.tipo === "error") {
@@ -1411,15 +1419,15 @@ Column {
         }
     }
     Accion {
-        visible: (vista.pendiente && !vista.activa) || (!vista.pendiente && vista.siguiente.length > 0)
+        visible: (vista.pendiente && !vista.activa) || (!vista.pendiente && vista.colaAuto.length > 0)
         width: parent.width
         text: vista.pendiente ? "Cancelar respuesta" : "Responder siguiente pregunta"
         onClicked: {
-            const prox=vista.pendiente ? "" : vista.siguiente
-            const id=vista.idSiguiente
-            const contexto=vista.contextoSiguiente
-            vista.cancelar(!!prox)
-            if (prox) vista.preguntar(prox,true,id,"","",false,contexto)
+            if (vista.pendiente) { vista.cancelar(); return }
+            const p = vista.colaAuto[0]
+            vista.colaAuto = vista.colaAuto.slice(1)
+            vista.preguntar(p.texto, true, p.id, "", "", false, p.contexto)
+            if (!vista.pendiente && p.id) gemini.descartarClip(p.id)
         }
     }
     Texto { width: parent.width; visible: text.length>0; text: vista.aviso; color: vista.panel ? vista.panel.avisoColor : "white" }

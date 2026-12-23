@@ -78,6 +78,8 @@ Prueba sin red con `python3 -B pruebas/prueba_auto_audio.py`.
 
 Con Auto encendido y la sesión en marcha, Ghost deja preparado un `gemini.py --reserva` con la clave leída y la conexión TLS abierta. No envía nada hasta que hay consulta. Si en 45 s no la recibe, se cierra y se prepara otra. Así la respuesta no espera a que arranque Python, se lea el llavero ni se abra el TLS. Sin Auto, cada consulta arranca su propio proceso.
 
+Si Auto detecta otra pregunta mientras Gemini responde, la deja en una cola de hasta cuatro. Salen en orden, una a la vez, cada una con su texto, el minuto anterior y su propio clip de audio, y con el historial que incluye la respuesta que acaba de terminar. El audio sigue en memoria hasta su turno y caduca a los 65 s de capturarlo; si caduca, la pregunta sale solo con texto. Con la cola llena, la pregunta nueva se omite y un aviso lo dice. Cancelar, apagar el audio, pasar a Rápido o la pausa de privacidad vacían la cola y sueltan sus clips. `pruebas/asistente.cpp` y `pruebas/feed.sh` lo comprueban sin red.
+
 Sin imagen, el primer intento espera como mucho 4 s (5 s con audio) a que Gemini empiece a responder. Si no llega nada, se repite al momento, y el segundo intento espera el plazo largo. En las mediciones se colgaba cerca de una solicitud de cada veinte.
 
 El reintento solo ocurre si todavía no se ha mostrado nada. Si la respuesta se corta a medias, por red o por llegar al límite de tokens, Voz conserva el texto, avisa «Respuesta incompleta» y ofrece «Continuar», que pide solo lo que falta y lo une en la misma burbuja. En Chat también se conserva, sin ese enlace. En Rápido no, porque un resultado a medias puede leerse como otro. El límite es de 8192 tokens en Técnico y de 4096 en Q&A.

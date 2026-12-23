@@ -35,7 +35,8 @@ public:
     return true;
   }
   Q_INVOKABLE void cancelar() {}
-  Q_INVOKABLE void descartarClip() {}
+  QStringList descartados;  // "" = todos
+  Q_INVOKABLE void descartarClip(QString id = {}) { descartados.append(id); }
   Q_INVOKABLE void vigiar(bool a) { vigias.append(a); }
   QList<bool> calientes;
   Q_INVOKABLE void calentar(bool a) { calientes.append(a); }
@@ -320,7 +321,7 @@ int main(int argc, char **argv) {
   evento({{"tipo", "consulta"}, {"texto", "Why TCP?"}});
   const int enCurso = gemini.consultas.size();
   evento({{"tipo", "consulta"}, {"texto", "And why UDP?"}, {"contexto", QVariantList{"We stream live video."}}});
-  verificar(gemini.consultas.size() == enCurso && vista->property("siguiente") == "And why UDP?",
+  verificar(gemini.consultas.size() == enCurso && eval("colaAuto.length").toInt() == 1 && eval("colaAuto[0].texto").toString() == "And why UDP?",
             "una pregunta que llega durante otra espera su turno");
   emit gemini.respuesta("TCP is reliable.", "", true);
   esperar();
@@ -329,6 +330,84 @@ int main(int argc, char **argv) {
             "y sale con su propio contexto");
   emit gemini.respuesta("UDP is faster.", "", true);
   esperar();
+
+  std::cout << "Cola de Auto\n";
+  vista->setProperty("usarAudio", true);
+  const int base = gemini.consultas.size();
+  // Lote 4: tres preguntas a 0, 200 y 400 ms con la primera respuesta todavía en curso.
+  evento({{"tipo", "consulta"}, {"texto", "What is a queue?"}, {"idAudio", "1"}, {"contexto", QVariantList{"c1"}}});
+  esperar(200);
+  evento({{"tipo", "consulta"}, {"texto", "And a stack?"}, {"idAudio", "2"}, {"contexto", QVariantList{"c2"}}});
+  esperar(200);
+  evento({{"tipo", "consulta"}, {"texto", "Which is faster?"}, {"idAudio", "3"}, {"contexto", QVariantList{"c3"}}});
+  verificar(gemini.consultas.size() == base + 1 && eval("colaAuto.length").toInt() == 2,
+            "con una respuesta en curso, las dos siguientes esperan en la cola");
+  emit gemini.respuesta("A queue is FIFO.", "", true);
+  esperar();
+  emit gemini.respuesta("A stack is LIFO.", "", true);
+  esperar();
+  emit gemini.respuesta("Both are O(1).", "", true);
+  esperar();
+  QStringList orden, ids, contextos;
+  for (int i = base; i < gemini.consultas.size(); ++i) {
+    orden << gemini.consultas[i][0].toString();
+    ids << gemini.consultas[i][6].toString();
+    contextos << gemini.consultas[i][12].toStringList().join("");
+  }
+  verificar(orden == QStringList{"What is a queue?", "And a stack?", "Which is faster?"},
+            "se atienden 1, 2 y 3, en orden y una sola vez");
+  verificar(ids == QStringList{"1", "2", "3"} && contextos == QStringList{"c1", "c2", "c3"}, "cada una con su audio y su contexto");
+  const auto previos = gemini.consultas[base + 2][10].toList();
+  verificar(!previos.isEmpty() && previos.last().toMap()["respuesta"] == "A stack is LIFO.",
+            "y el historial incluye la respuesta que acaba de terminar");
+  verificar(eval("colaAuto.length").toInt() == 0, "la cola queda vacía");
+
+  const int antesError = gemini.consultas.size();
+  evento({{"tipo", "consulta"}, {"texto", "Q1?"}, {"idAudio", "11"}});
+  evento({{"tipo", "consulta"}, {"texto", "Q2?"}, {"idAudio", "12"}});
+  emit gemini.respuesta("Gemini no respondió.", "", false);
+  esperar();
+  verificar(gemini.consultas.size() == antesError + 2 && gemini.consultas.last()[0] == "Q2?",
+            "si el proveedor falla, la siguiente pregunta sale igual");
+  emit gemini.respuesta("ok", "", true);
+  esperar();
+
+  evento({{"tipo", "consulta"}, {"texto", "Busy?"}, {"idAudio", "20"}});
+  for (int i = 1; i <= 5; ++i)
+    evento({{"tipo", "consulta"}, {"texto", QString("P%1?").arg(i)}, {"idAudio", QString::number(20 + i)}});
+  verificar(eval("colaAuto.length").toInt() == 4 && vista->property("aviso").toString().contains("Se omitió") &&
+                vista->property("aviso").toString().contains("P5?") && gemini.descartados.contains("25"),
+            "con la cola llena avisa, omite la nueva y suelta su audio");
+  gemini.descartados.clear();
+  const int antesCancelar = gemini.consultas.size();
+  eval("vista.cancelar()");
+  verificar(eval("colaAuto.length").toInt() == 0 && gemini.descartados.contains("21") && gemini.descartados.contains("24"),
+            "cancelar vacía la cola y suelta sus clips");
+  emit gemini.respuesta("tarde", "", true);
+  esperar();
+  verificar(gemini.consultas.size() == antesCancelar, "y no sale nada tarde");
+  vista->setProperty("aviso", "");
+
+  evento({{"tipo", "consulta"}, {"texto", "R1?"}, {"idAudio", "31"}});
+  evento({{"tipo", "consulta"}, {"texto", "R2?"}, {"idAudio", "32"}});
+  vista->setProperty("rapido", true);
+  verificar(eval("colaAuto.length").toInt() == 0, "pasar a Rápido vacía la cola");
+  vista->setProperty("rapido", false);
+  eval("vista.cancelar()");
+  const int antesRapido = gemini.consultas.size();
+  emit gemini.respuesta("ok", "", true);
+  esperar();
+  verificar(gemini.consultas.size() == antesRapido, "y al volver no sale ninguna pregunta vieja");
+
+  evento({{"tipo", "consulta"}, {"texto", "S1?"}, {"idAudio", "41"}});
+  evento({{"tipo", "consulta"}, {"texto", "S2?"}, {"idAudio", "42"}});
+  const int antesAudio = gemini.consultas.size();
+  eval("vista.ajustarAudio(false)");
+  emit gemini.respuesta("ok", "", true);
+  esperar();
+  verificar(eval("colaAuto.length").toInt() == 0 && gemini.consultas.size() == antesAudio,
+            "apagar el audio también vacía la cola sin envíos tardíos");
+  vista->setProperty("usarAudio", false);
 
   std::cout << "Rápido\n";
   for (int i = 0; i < 4; ++i) accion("rapido_anexar");
@@ -430,8 +509,17 @@ int main(int argc, char **argv) {
                 vista->property("aviso").toString().isEmpty() && !hayTexto(item, "Reiniciar audio"),
             "«Reiniciar audio» vuelve a capturar sin tocar las respuestas");
   evento({{"tipo", "escuchando"}});
+  vista->setProperty("automatico", true);
+  evento({{"tipo", "consulta"}, {"texto", "T1?"}, {"idAudio", "51"}});
+  evento({{"tipo", "consulta"}, {"texto", "T2?"}, {"idAudio", "52"}});
+  const int antesPausa = gemini.consultas.size();
+  gemini.descartados.clear();
   evento({{"tipo", "error"}, {"motivo", "pausa"}});
   verificar(eval("feed.count").toInt() == 0 && vista->property("fase") == "lista", "con la privacidad en pausa, se borra todo");
+  verificar(eval("colaAuto.length").toInt() == 0 && gemini.descartados.contains("52"), "también la cola de Auto y sus clips");
+  emit gemini.respuesta("tarde", "", true);
+  esperar();
+  verificar(gemini.consultas.size() == antesPausa, "y al reanudar no sale ninguna pregunta que esperaba");
   eval("vista.arrancar()");
   evento({{"tipo", "error"}, {"motivo", "motor"}});
   verificar(vista->property("fase") == "lista", "si falla al empezar y no hay nada que conservar, vuelve al inicio");

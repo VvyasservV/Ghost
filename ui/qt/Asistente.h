@@ -5,6 +5,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QLocale>
+#include <QHash>
 #include <QSet>
 #include <QSettings>
 #include <QTimer>
@@ -46,9 +47,10 @@ private:
     bool permiso = false;
     // Resumen del contexto de la consulta en curso; solo se publica con su respuesta.
     QString resumen;
-    QString clip, idClip;
-    // El clip solo trae los últimos 15 s de una intervención más larga.
-    bool clipRecortado = false;
+    // Clips de Auto que esperan su consulta, cada uno con su id. Varias preguntas seguidas
+    // esperan en la cola de Voz y cada una conserva su audio. Solo en memoria.
+    struct Clip { QString dato; bool recortado = false; };  // recortado: solo los últimos 15 s
+    QHash<QString, Clip> clips;
     quint64 secuencia = 0;
     bool enviandoAudio = false;
     // Texto de la consulta en curso que ya está en la vista. Si la consulta falla a medias, no se
@@ -219,27 +221,29 @@ public:
         lanzar(QJsonObject{{"modo", "rapido"}, {"imagenes", imagenes}, {"fuerte", reusar}});
         return {};
     }
-    Q_INVOKABLE void descartarClip() {
-        clip.clear();
-        idClip.clear();
-        clipRecortado=false;
+    // Sin id descarta todos los clips; con id, solo ese.
+    Q_INVOKABLE void descartarClip(const QString &id = {}) {
+        if (id.isEmpty()) clips.clear(); else clips.remove(id);
     }
     void desactivarAudio() {
         descartarClip();
         if (enviandoAudio) cancelar();
     }
+    // Caben los de la cola de Voz (4) y el que acaba de llegar; si no, la pregunta irá por texto.
+    static constexpr int MAX_CLIPS = 5;
+    int caducidadClip = 65000;  // desde la captura; las pruebas la acortan
+    int clipsGuardados() const { return clips.size(); }
+    bool tieneClip(const QString &id) const { return clips.contains(id); }
     QString guardarClip(const QString &dato, bool recortado = false) {
-        descartarClip();
         if (!permiso || !confirmado() || dato.isEmpty() || dato.size()>640060) return {};
-        clip=dato;
-        clipRecortado=recortado;
-        idClip=QString::number(++secuencia);
-        const auto id=idClip;
-        QTimer::singleShot(65000,this,[this,id]{ if (id==idClip) descartarClip(); });
+        if (clips.size() >= MAX_CLIPS) { qInfo("ghost-ui: sin hueco para otro clip; esa pregunta irá por texto"); return {}; }
+        const auto id=QString::number(++secuencia);
+        clips.insert(id, {dato, recortado});
+        QTimer::singleShot(caducidadClip,this,[this,id]{ clips.remove(id); });
         return id;
     }
     explicit Asistente(Contexto *c):ctx(c) {
-        connect(c,&Contexto::reinicio,this,&Asistente::descartarClip);
+        connect(c,&Contexto::reinicio,this,[this]{ descartarClip(); });
         connect(c,&Contexto::reinicio,this,&Asistente::cancelar);
         connect(c,&Contexto::reinicio,this,&Asistente::limpiarRapido);
     }
@@ -331,11 +335,12 @@ public:
         if (automatica && !contexto.isEmpty()) datos["contextoReciente"]=QJsonArray::fromStringList(contexto.mid(qMax(0, contexto.size()-60)));
         if (automatica && !imagen) {
             datos["automatica"]=true;
-            if (!idAudio.isEmpty() && idAudio==idClip) {
-                datos["audioAuto"]=clip;
-                if (clipRecortado) datos["recortado"]=true;
+            // Cada pregunta lleva su propio clip; si caducó, va solo con texto.
+            if (!idAudio.isEmpty() && clips.contains(idAudio)) {
+                const auto c=clips.take(idAudio);
+                datos["audioAuto"]=c.dato;
+                if (c.recortado) datos["recortado"]=true;
                 enviandoAudio=true;
-                descartarClip();
             }
         }
         lanzar(datos);

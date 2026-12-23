@@ -74,7 +74,7 @@ public:
         });
         connect(&proceso, &QProcess::finished, this, [this] {
             leer();
-            // Solo el clip pendiente: la consulta en curso ya salió y su respuesta sigue sirviendo.
+            // Los clips en espera, no la consulta en curso: ya salió y su respuesta sigue sirviendo.
             asistente->descartarClip();
             conAudio=false;
             bool fallo = activa && !error;

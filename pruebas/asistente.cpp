@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include <iostream>
 #include <string>
+#include <tuple>
 
 static int fallos = 0;
 static void verificar(bool c, const char *t) {
@@ -128,6 +129,55 @@ int main(int argc, char **argv) {
   ia.consultar("¿Qué es REST?", false, false, false, "", false, {}, "qa", "continuar", "Una res");
   esperar();
   verificar(enviado()["continuar"] == "Una res" && !enviado().contains("anterior"), "«Continuar» envía lo ya mostrado");
+
+  std::cout << "Clips de preguntas seguidas\n";
+  const auto hasta = [&](auto condicion) {
+    QElapsedTimer t;
+    t.start();
+    while (!condicion() && t.elapsed() < 5000) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    return condicion();
+  };
+  ia.descartarClip();
+  const auto c1 = ia.guardarClip("AAAA"), c2 = ia.guardarClip("BBBB", true), c3 = ia.guardarClip("CCCC");
+  verificar(!c1.isEmpty() && c1 != c2 && c2 != c3 && ia.clipsGuardados() == 3, "tres preguntas seguidas guardan tres clips");
+  for (const auto &[id, dato, recortado] : {std::tuple{c1, "AAAA", false}, std::tuple{c3, "CCCC", false}, std::tuple{c2, "BBBB", true}}) {
+    guion("{\"texto\":\"ok\",\"via\":\"audio\"}\n");
+    ia.consultar("¿Y eso?", false, false, false, "", true, id, "qa");
+    esperar();
+    verificar(enviado()["audioAuto"] == dato && enviado()["recortado"].toBool() == recortado && !ia.tieneClip(id),
+              (std::string("cada pregunta sale con su propio clip (") + dato + ") y lo suelta").c_str());
+  }
+  guion("{\"texto\":\"ok\"}\n");
+  ia.consultar("¿Y eso?", false, false, false, "", true, c1, "qa");
+  esperar();
+  verificar(!enviado().contains("audioAuto"), "un clip ya usado no sale dos veces");
+  for (int i = 0; i < Asistente::MAX_CLIPS; ++i) ia.guardarClip("DDDD");
+  verificar(ia.guardarClip("EEEE").isEmpty() && ia.clipsGuardados() == Asistente::MAX_CLIPS,
+            "con la memoria de clips llena, la pregunta nueva irá solo con texto");
+  const auto suelto = ia.guardarClip("FFFF");
+  ia.descartarClip();
+  const auto a = ia.guardarClip("AAAA"), b = ia.guardarClip("BBBB");
+  ia.descartarClip(a);
+  verificar(suelto.isEmpty() && !ia.tieneClip(a) && ia.tieneClip(b), "descartar uno no toca los demás");
+  ia.caducidadClip = 80;
+  const auto viejo = ia.guardarClip("VVVV");
+  ia.caducidadClip = 65000;
+  verificar(hasta([&] { return !ia.tieneClip(viejo); }) && ia.tieneClip(b), "cada clip caduca por su cuenta");
+  guion("{\"texto\":\"ok\",\"via\":\"texto\"}\n");
+  ia.consultar("¿Y eso?", false, false, false, "", true, viejo, "qa");
+  esperar();
+  verificar(!enviado().contains("audioAuto") && enviado()["automatica"].toBool() && llegada.value(2).contains("solo texto"),
+            "si su audio caducó, la pregunta sale solo con texto");
+  ia.desactivarAudio();
+  verificar(ia.clipsGuardados() == 0, "apagar el audio suelta todos los clips");
+  ia.guardarClip("AAAA");
+  ia.privacidad(false);
+  verificar(ia.clipsGuardados() == 0 && ia.guardarClip("AAAA").isEmpty(), "la pausa de privacidad también, y no guarda más");
+  ia.privacidad(true);
+  ia.guardarClip("AAAA");
+  ia.confirmar(false);
+  verificar(ia.clipsGuardados() == 0, "retirar el aviso también");
+  ia.confirmar(true);
 
   std::cout << (fallos ? "FALLOS: " : "Asistente OK, fallos: ") << fallos << "\n";
   return fallos != 0;
