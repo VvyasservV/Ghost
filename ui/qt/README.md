@@ -84,6 +84,8 @@ Sin imagen, el primer intento espera como mucho 4 s (5 s con audio) a que Gemini
 
 El reintento solo ocurre si todavía no se ha mostrado nada. Si la respuesta se corta a medias, por red o por llegar al límite de tokens, Voz conserva el texto, avisa «Respuesta incompleta» y ofrece «Continuar», que pide solo lo que falta y lo une en la misma burbuja. En Chat también se conserva, sin ese enlace. En Rápido no, porque un resultado a medias puede leerse como otro. El límite es de 8192 tokens en Técnico y de 4096 en Q&A.
 
+Con un ejercicio Técnico en pantalla (el último turno, con fases), lo que te pregunten mientras programas queda anclado a él: no cambia de vista, de fase ni de turno. Cada pregunta, sea sobre el código o sobre otra cosa, se contesta en una franja encima de la fase, con la pregunta en gris y la respuesta en menta, su propio «‹ n / m ›» y una «×» para plegarla. Al cambiar de fase, también con `Super`+`Alt`+`→`/`←`, se pliega sola en una línea. Gemini recibe el enunciado, la fase en la que vas y el código por fases, y responde en primera persona qué haces y por qué; si la pregunta no tiene que ver, contesta sin mencionar el ejercicio. «Fuentes» sigue mandando: si está encendido, van tus documentos, con el mismo tope que en Auto. «Abrir como ejercicio» convierte una pregunta lateral en un turno Técnico propio.
+
 Para medir con Gemini real, con preguntas públicas y sin fuentes, historial ni audio del usuario:
 
 - `pruebas/latencia.sh [rondas] [carpeta de DRAL]`: abre una ventana de medición y mide hasta el primer fotograma con texto, en frío y con la reserva. Con la carpeta de DRAL usa clips públicos como en Auto, por texto y por audio, con el minuto anterior de la conversación como contexto reciente (unos cuatro minutos con dos rondas).

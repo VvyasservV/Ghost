@@ -136,7 +136,7 @@ Column {
     function recalcularPaginas() {
         const r = []
         for (let i = 0; i < feed.count; ++i)
-            if (i === 0 || feed.get(i).tipo === "pregunta") r.push(i)
+            if (i === 0 || (feed.get(i).tipo === "pregunta" && !feed.get(i).lateral)) r.push(i)
         inicios = r
         pagina = Math.max(0, Math.min(pagina, r.length - 1))
     }
@@ -144,6 +144,7 @@ Column {
         pagina = Math.max(0, Math.min(n, inicios.length - 1))
         if (enUltima) nuevaSinVer = false
         preguntaAbierta = false
+        lateralIndice = 1e6
         indiceFase = 0
         pausaRestante = -1
         actualizarModo()
@@ -156,29 +157,36 @@ Column {
         }
         datos.incompleta = ""
         datos.visto = vista.panel ? vista.panel.reducirMovimiento : true
+        if (datos.lateral === undefined) datos.lateral = false
         feed.append(datos)
         recalcularPaginas()
+        // Una pregunta lateral se queda en el ejercicio: no cambia de turno ni de fase.
+        if (datos.tipo === "pregunta" && datos.lateral) { lateralIndice = 1e6; lateralPlegada = false; actualizarModo() }
         // Solo una pregunta cambia de turno, y solo si ya estabas en el último; si lees otro, el
         // contador avisa. Lo que dices por el micrófono no mueve la fase ni la cuenta atrás.
-        if (datos.tipo === "pregunta" && seguia) irA(inicios.length - 1)
+        else if (datos.tipo === "pregunta" && seguia) irA(inicios.length - 1)
         else {
             if (datos.tipo === "pregunta") nuevaSinVer = true
             actualizarModo()
         }
     }
-    function preguntar(frase, auto = false, idAudio = "", modo = "", accion = "", imagen = false, contexto = []) {
+    // nueva: abre su propio turno aunque haya un ejercicio anclado (selector, «Abrir como ejercicio»).
+    function preguntar(frase, auto = false, idAudio = "", modo = "", accion = "", imagen = false, contexto = [], nueva = false) {
         if (!activa || !visible || !frase.trim() || pendiente) return
-        const m = modo || modoPara(frase)
         const r = indicePagina("respuesta")
-        const anterior = accion && r >= 0 ? feed.get(r).texto : ""
-        const envioAnterior = accion && r >= 0 ? feed.get(r).envio : ""
+        // Con un ejercicio Técnico en pantalla, lo que pregunten mientras programas se contesta
+        // con ese ejercicio como contexto y sin quitarlo de la vista.
+        const lateral = !nueva && !accion && !imagen && anclado
+        const m = lateral ? "lateral" : (modo || modoPara(frase))
+        const anterior = lateral ? contextoEjercicio() : accion && r >= 0 ? feed.get(r).texto : ""
+        const envioAnterior = (accion || lateral) && r >= 0 ? feed.get(r).envio : ""
         // «Fix error» recorta la última ventana usada (el editor), no la pantalla entera.
         pendiente = gemini.consultar(frase, m === "tecnico", fuentes, imagen, imagen ? "ventana:" + vista.Screen.name : "", auto,
                                      auto && usarAudio ? idAudio : "", m, accion, anterior, turnosPrevios(), envioAnterior, contexto)
         if (pendiente) {
             const rotulo = ({fix: "Fix error", fases: "+ Fases", solucion: "Solución"})[accion]
-            agregar({tipo: "pregunta", texto: rotulo ? rotulo + " · " + frase : frase, consulta: frase, modo: m, hora: hora(), envio: "", ok: true, espera: false})
-            agregar({tipo: "respuesta", texto: "", consulta: frase, modo: m, hora: "", envio: "", ok: true, espera: true})
+            agregar({tipo: "pregunta", texto: rotulo ? rotulo + " · " + frase : frase, consulta: frase, modo: m, hora: hora(), envio: "", ok: true, espera: false, lateral: lateral})
+            agregar({tipo: "respuesta", texto: "", consulta: frase, modo: m, hora: "", envio: "", ok: true, espera: true, lateral: lateral})
         } else aviso="No se pudo iniciar la consulta."
     }
     // Últimas parejas pregunta-respuesta terminadas, para las repreguntas («¿y esa parte?»).
@@ -197,7 +205,7 @@ Column {
         for (let i = feed.count - 1; i >= 0; --i) {
             if (feed.get(i).tipo === "respuesta" && feed.get(i).espera) {
                 feed.setProperty(i, "texto", texto)
-                actualizarModo()
+                if (feed.get(i).lateral) recalcularLaterales(); else actualizarModo()
                 return
             }
         }
@@ -218,8 +226,10 @@ Column {
     }
     // Retoma la respuesta cortada del turno visible en su misma burbuja.
     property var porContinuar: null
-    function continuar() {
-        const r = indicePagina("respuesta"), q = preguntaActual()
+    // indice: una respuesta lateral; sin él, la del turno visible.
+    function continuar(indice = -1) {
+        const r = indice >= 0 ? indice : indicePagina("respuesta")
+        const q = indice >= 0 && indice > 0 ? feed.get(indice - 1).consulta : preguntaActual()
         if (r < 0 || !q || pendiente || !activa || !feed.get(r).incompleta) return
         const f = feed.get(r), base = {texto: f.texto, envio: f.envio, incompleta: f.incompleta}, m = f.modo
         if (!fuentes && f.envio.startsWith("Contexto enviado")) { aviso = "Enciende «Fuentes» para continuar: esta respuesta usó tus documentos."; return }
@@ -329,7 +339,9 @@ Column {
     readonly property var faseActual: datosTecnicos.fases.length ? datosTecnicos.fases[Math.min(indiceFase, datosTecnicos.fases.length - 1)] : null
     property int pausaRestante: -1
     Timer { interval: 1000; repeat: true; running: vista.pausaRestante > 0; onTriggered: vista.pausaRestante -= 1 }
-    onIndiceFaseChanged: pausaRestante = -1
+    // Al cambiar de fase (también con Super+Alt+→/←, que sirve con los clics atravesando), la franja
+    // lateral se pliega y devuelve el espacio al código.
+    onIndiceFaseChanged: { pausaRestante = -1; if (laterales.length) lateralPlegada = true }
     Binding { target: vista.panel; property: "hudTecnico"; value: vista.activa && !vista.rapido && vista.modoActual === "tecnico"; when: !!vista.panel }
     Binding { target: vista.panel; property: "hudRapido"; value: vista.activa && vista.rapido; when: !!vista.panel }
     function escapar(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
@@ -337,28 +349,62 @@ Column {
     function indicePagina(tipo) {
         if (!inicios.length) return -1
         const desde = inicios[pagina], hasta = pagina + 1 < inicios.length ? inicios[pagina + 1] : feed.count
-        for (let i = desde; i < hasta; ++i) if (feed.get(i).tipo === tipo) return i
+        for (let i = desde; i < hasta; ++i) if (feed.get(i).tipo === tipo && !feed.get(i).lateral) return i
         return -1
+    }
+    // Ejercicio anclado: el último turno es Técnico con fases y lo estás viendo.
+    readonly property bool anclado: activa && !rapido && enUltima && modoActual === "tecnico" && datosTecnicos.fases.length > 0
+    function contextoEjercicio() {
+        const r = indicePagina("respuesta"), f = faseActual
+        if (r < 0 || !f) return ""
+        return "Enunciado: " + preguntaActual() + "\nVoy en la fase " + f.numero + " de " + datosTecnicos.fases.length
+               + (f.titulo ? " · " + f.titulo : "") + ".\n\nFases y código:\n" + feed.get(r).texto
+    }
+    // Preguntas laterales del turno visible: cada una con su respuesta, en orden.
+    property var laterales: []
+    property int lateralIndice: 0
+    property bool lateralPlegada: false
+    readonly property var lateralActual: laterales.length ? laterales[Math.min(lateralIndice, laterales.length - 1)] : null
+    function recalcularLaterales() {
+        const lista = []
+        if (inicios.length) {
+            const desde = inicios[pagina], hasta = pagina + 1 < inicios.length ? inicios[pagina + 1] : feed.count
+            for (let i = desde; i < hasta; ++i) {
+                const f = feed.get(i)
+                if (!f.lateral) continue
+                if (f.tipo === "pregunta") lista.push({pregunta: f.texto, hora: f.hora, indice: -1, texto: "", espera: true, ok: true, envio: "", incompleta: ""})
+                else if (f.tipo === "respuesta" && lista.length)
+                    Object.assign(lista[lista.length - 1], {indice: i, texto: f.texto, espera: f.espera, ok: f.ok, envio: f.envio, incompleta: f.incompleta})
+            }
+        }
+        laterales = lista
+        lateralIndice = Math.max(0, Math.min(lateralIndice, lista.length - 1))
+    }
+    // «Abrir como ejercicio»: la pregunta lateral pasa a su propio turno Técnico.
+    function abrirComoEjercicio() {
+        const l = lateralActual
+        if (l && !pendiente) conGemini(() => preguntar(l.pregunta, false, "", "tecnico", "", false, [], true))
     }
     function preguntaActual() { const i = indicePagina("pregunta"); return i < 0 ? "" : feed.get(i).consulta }
     // Decide qué interfaz pinta el turno visible. Una respuesta técnica sin fases se lee en Q&A.
     function actualizarModo() {
         const r = indicePagina("respuesta"), q = indicePagina("pregunta")
         preguntaVisible = q < 0 ? "" : feed.get(q).hora + "  ·  " + feed.get(q).texto
-        if (r < 0) { modoActual = "qa"; datosTecnicos = {fases: [], lenguaje: ""}; esperaActual = false; envioVisible = ""; incompletaVisible = ""; return }
+        if (r < 0) { modoActual = "qa"; datosTecnicos = {fases: [], lenguaje: ""}; esperaActual = false; envioVisible = ""; incompletaVisible = ""; laterales = []; return }
         const d = feed.get(r)
         esperaActual = d.espera
         envioVisible = d.envio
         incompletaVisible = d.incompleta
         datosTecnicos = d.modo === "tecnico" && d.texto ? formato.fases(d.texto, claro) : {fases: [], lenguaje: ""}
         modoActual = d.modo === "tecnico" && (d.espera || datosTecnicos.fases.length) ? "tecnico" : "qa"
+        recalcularLaterales()
     }
     // El selector fija el modo; si el turno visible está en el otro, se vuelve a pedir en este.
     function elegirModo(m) {
         modoFijo = m
         if (modoActual === m || pendiente) return
         const q = preguntaActual()
-        if (q) conGemini(() => preguntar(q, false, "", m))
+        if (q) conGemini(() => preguntar(q, false, "", m, "", false, [], true))
     }
     // Atajos globales que llegan del panel (ghostctl → ghostd → interfaz).
     Connections {
@@ -512,7 +558,9 @@ Column {
     }
     // Aviso al pie de una respuesta que se cortó, con el enlace para retomarla.
     component NotaIncompleta: Row {
+        id: nota
         property string motivo
+        property int indice: -1  // respuesta lateral; -1 = la del turno visible
         visible: motivo.length > 0
         spacing: 12
         Texto { colorContorno: vista.contornoFuerte; font.pixelSize: 13; color: vista.panel ? vista.panel.avisoColor : vista.tinta; text: "Respuesta incompleta: " + parent.motivo + "." }
@@ -522,7 +570,7 @@ Column {
             font.pixelSize: 13; font.underline: true
             color: vista.menta
             text: "Continuar"
-            MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: vista.conGemini(() => vista.continuar()) }
+            MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: { const i = nota.indice; vista.conGemini(() => vista.continuar(i)) } }
             Accessible.role: Accessible.Button
             Accessible.name: "Continuar la respuesta incompleta"
         }
@@ -1106,7 +1154,8 @@ Column {
                     required property bool espera
                     required property string incompleta
                     required property bool visto
-                    readonly property int desde: vista.inicios.length ? vista.inicios[vista.pagina] : 0
+                    // «?? 0»: al recortar el feed, «inicios» se acorta un instante antes de ajustar la página.
+                    readonly property int desde: vista.inicios.length ? (vista.inicios[vista.pagina] ?? 0) : 0
                     readonly property int hasta: vista.pagina + 1 < vista.inicios.length ? vista.inicios[vista.pagina + 1] : feed.count
                     visible: index >= desde && index < hasta
                     width: columnaTurno.width
@@ -1308,6 +1357,130 @@ Column {
         visible: vista.activa && feed.count > 0 && vista.modoActual === "tecnico" && !vista.rapido
         width: parent.width
         spacing: 8
+        // Preguntas laterales: lo que te preguntan mientras programas. Va encima de la fase sin
+        // quitarla; la pregunta en gris y lo que vas a decir en menta, como en Q&A.
+        Rectangle {
+            id: franjaLateral
+            readonly property var l: vista.lateralActual
+            readonly property real alto: visible ? height + parent.spacing : 0
+            visible: !!l
+            width: parent.width
+            height: vista.lateralPlegada ? 28 : cabeceraLateral.height + cuerpoLateral.height + pieLateral.alto + 22
+            radius: vista.lateralPlegada ? 14 : 12
+            color: vista.burbujaRespuesta
+            border.color: vista.bordeRespuesta
+            Row {
+                id: cabeceraLateral
+                x: 12; y: vista.lateralPlegada ? 3 : 8
+                width: parent.width - 20
+                height: 22
+                spacing: 6
+                Texto {
+                    width: parent.width - controlesLateral.width - 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    colorContorno: vista.contornoFuerte
+                    font.pixelSize: 12
+                    color: vista.tenue
+                    wrapMode: Text.NoWrap
+                    elide: Text.ElideRight
+                    text: !franjaLateral.l ? "" : (vista.lateralPlegada ? vista.laterales.length + (vista.laterales.length === 1 ? " pregunta" : " preguntas") + "  ·  " : franjaLateral.l.hora + "  ·  ") + franjaLateral.l.pregunta
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: vista.lateralPlegada
+                        onClicked: vista.lateralPlegada = false
+                    }
+                }
+                Row {
+                    id: controlesLateral
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    Paso { visible: !vista.lateralPlegada && vista.laterales.length > 1; simbolo: "‹"; nombre: "Pregunta lateral anterior"; tamanoSimbolo: 15; implicitWidth: 22; implicitHeight: 22; enabled: vista.lateralIndice > 0; onClicked: vista.lateralIndice -= 1 }
+                    Texto {
+                        visible: !vista.lateralPlegada && vista.laterales.length > 1
+                        anchors.verticalCenter: parent.verticalCenter
+                        colorContorno: vista.contornoFuerte
+                        font.pixelSize: 12
+                        text: (vista.lateralIndice + 1) + " / " + vista.laterales.length
+                    }
+                    Paso { visible: !vista.lateralPlegada && vista.laterales.length > 1; simbolo: "›"; nombre: "Pregunta lateral siguiente"; tamanoSimbolo: 15; implicitWidth: 22; implicitHeight: 22; enabled: vista.lateralIndice < vista.laterales.length - 1; onClicked: vista.lateralIndice += 1 }
+                    Pastilla {
+                        visible: !vista.lateralPlegada && !!franjaLateral.l && !franjaLateral.l.espera
+                        interactiva: true
+                        enabled: !vista.pendiente
+                        text: "Abrir como ejercicio"
+                        Accessible.name: "Abrir esta pregunta como un ejercicio nuevo"
+                        onClicked: vista.abrirComoEjercicio()
+                    }
+                    Paso {
+                        simbolo: vista.lateralPlegada ? "▾" : "×"
+                        nombre: vista.lateralPlegada ? "Ver las preguntas laterales" : "Plegar las preguntas laterales"
+                        tamanoSimbolo: 14; implicitWidth: 22; implicitHeight: 22
+                        onClicked: vista.lateralPlegada = !vista.lateralPlegada
+                    }
+                }
+            }
+            Flickable {
+                id: cuerpoLateral
+                visible: !vista.lateralPlegada
+                x: 12; y: cabeceraLateral.y + cabeceraLateral.height + 4
+                width: parent.width - 18
+                // Unas cuatro líneas; si la respuesta es más larga, se desplaza por dentro.
+                height: visible ? Math.min(contenidoLateral.height, 82) : 0
+                contentHeight: contenidoLateral.height
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                ScrollBar.vertical: ScrollBar { policy: cuerpoLateral.contentHeight > cuerpoLateral.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                Column {
+                    id: contenidoLateral
+                    width: cuerpoLateral.width - 10
+                    spacing: 4
+                    Row {
+                        visible: !!franjaLateral.l && franjaLateral.l.espera
+                        spacing: 12
+                        Texto { colorContorno: vista.contornoFuerte; font.pixelSize: 13; opacity: 0.85; text: franjaLateral.l && franjaLateral.l.texto ? "Escribiendo…" : "Consultando a Gemini…" }
+                        Texto {
+                            colorContorno: vista.contornoFuerte
+                            font.pixelSize: 13; font.underline: true
+                            color: vista.menta
+                            text: "Cancelar"
+                            MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: vista.cancelar() }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Cancelar respuesta"
+                        }
+                    }
+                    Respuesta {
+                        visible: !!franjaLateral.l && franjaLateral.l.texto.length > 0
+                        width: parent.width
+                        texto: franjaLateral.l ? franjaLateral.l.texto : ""
+                        claro: vista.claro
+                        reducirMovimiento: vista.panel ? vista.panel.reducirMovimiento : true
+                        tamano: 14
+                        interlineado: 1.3
+                        contorno: true
+                        colorContorno: vista.contornoFuerte
+                    }
+                    NotaIncompleta {
+                        motivo: franjaLateral.l && !franjaLateral.l.espera ? franjaLateral.l.incompleta : ""
+                        indice: franjaLateral.l ? franjaLateral.l.indice : -1
+                    }
+                }
+            }
+            Texto {
+                id: pieLateral
+                visible: !vista.lateralPlegada && hayPie
+                x: 12
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 7
+                width: parent.width - 24
+                readonly property bool hayPie: !!franjaLateral.l && !franjaLateral.l.espera && franjaLateral.l.envio.length > 0
+                readonly property real alto: !vista.lateralPlegada && hayPie ? implicitHeight + 2 : 0
+                colorContorno: vista.contornoFuerte
+                font.pixelSize: 11
+                wrapMode: Text.NoWrap
+                elide: Text.ElideRight
+                color: franjaLateral.l && franjaLateral.l.ok ? vista.menta : (vista.panel ? vista.panel.avisoColor : vista.tinta)
+                text: franjaLateral.l ? franjaLateral.l.envio : ""
+            }
+        }
         Rectangle {
             id: hojaTecnica
             width: parent.width
@@ -1333,7 +1506,7 @@ Column {
                 x: 14; y: cabeceraFase.y + cabeceraFase.height + 8
                 width: parent.width - 20
                 readonly property real limite: (vista.panel ? vista.panel.altoHud : 400) - vista.altoBarra - 34 - 16 - cabeceraFase.height - 30 - pieFase.alto
-                                               - (menuVoz.visible ? menuVoz.height + 10 : 0)
+                                               - (menuVoz.visible ? menuVoz.height + 10 : 0) - franjaLateral.alto
                 height: Math.max(80, Math.min(cuerpoFase.height, limite))
                 contentHeight: cuerpoFase.height
                 boundsBehavior: Flickable.StopAtBounds

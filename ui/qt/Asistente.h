@@ -322,6 +322,12 @@ public:
             resumen = "Contexto enviado: la respuesta anterior, hecha con tus fuentes.";
         qInfo("ghost-ui: gemini fuentes=%d caracteres=%d", docs, letras);
         QJsonObject datos{{"solicitud",QJsonObject::fromVariantMap(solicitud)},{"imagen",imagen},{"monitor",monitor}};
+        // Pregunta lateral: llega mientras programas un ejercicio Técnico, que viaja en «anterior».
+        if (modo == "lateral" && accion != "continuar" && !anterior.isEmpty()) {
+            datos["modo"]="lateral";
+            datos["ejercicio"]=anterior.left(12000);
+            resumen += " Con el ejercicio en curso.";
+        }
         if (modo == "tecnico") {
             datos["modo"]="tecnico";
             if (QStringList{"fix","fases","solucion"}.contains(accion)) {

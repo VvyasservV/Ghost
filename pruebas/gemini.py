@@ -105,6 +105,23 @@ def validar():
         for vacio in (None,[],"texto",[""]):
             g.responder({"solicitud":{"pregunta":"Hola","instrucciones":""},"contextoReciente":vacio})
             assert b"contexto_reciente" not in con.request.call_args.args[2]
+        # Pregunta lateral: llega mientras se programa un ejercicio Técnico y lo lleva como dato.
+        g.responder({"solicitud":{"pregunta":"What are you doing right now?","instrucciones":""},"modo":"lateral",
+                     "ejercicio":"Enunciado: invierte una lista\nVoy en la fase 2 de 3 · Recorrer"})
+        cuerpo=json.loads(con.request.call_args.args[2])
+        partes=[json.loads(x["text"]) for x in cuerpo["contents"][0]["parts"]]
+        sistema=cuerpo["systemInstruction"]["parts"][0]["text"]
+        assert partes[0]["ejercicio_en_curso"].startswith("Enunciado: invierte") and partes[-1]["pregunta"].startswith("What are")
+        assert "ejercicio_en_curso" in sistema and "primera persona" in sistema and "### Fase N" not in sistema
+        assert cuerpo["generationConfig"]["maxOutputTokens"]==4096
+        # Con fuentes, los documentos de una lateral tienen el tope de Auto.
+        g.responder({"solicitud":{"pregunta":"Tell me about your last project","instrucciones":"",
+                     "referencias":[{"fuente":"CV","texto":"x"*50000}]},"modo":"lateral","ejercicio":"Enunciado"})
+        partes=[json.loads(x["text"]) for x in json.loads(con.request.call_args.args[2])["contents"][0]["parts"]]
+        assert sum(len(d["texto"]) for d in partes[0]["documentos_del_usuario"])==16000 and "ejercicio_en_curso" in partes[1]
+        for sin in ({"modo":"lateral"},{"modo":"lateral","ejercicio":""},{"ejercicio":"Enunciado"}):
+            g.responder({"solicitud":{"pregunta":"Hola","instrucciones":""},**sin})
+            assert b"ejercicio_en_curso" not in con.request.call_args.args[2]
         # Modo Técnico: instrucción por fases; las acciones llevan la solución anterior.
         tec={"solicitud":{"pregunta":"Invierte una lista ligada","instrucciones":""},"modo":"tecnico",
              "accion":"fix","anterior":"### Fase 1 · Base\n[ESCRIBE]","imagen":True,"monitor":"eDP-1"}

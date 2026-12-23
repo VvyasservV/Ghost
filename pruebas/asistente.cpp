@@ -103,6 +103,23 @@ int main(int argc, char **argv) {
   esperar();
   verificar(Asistente::conFuentes(llegada.value(2)), "lo que sale de una respuesta con fuentes conserva esa marca");
 
+  std::cout << "Preguntas laterales\n";
+  const QString ejercicio = "Enunciado: invierte una lista\nVoy en la fase 2 de 3 · Recorrer.";
+  guion("{\"texto\":\"ok\"}\n");
+  ia.consultar("What are you doing?", false, false, false, "", true, {}, "lateral", {}, ejercicio, {}, "Sin fuentes: apagado.");
+  esperar();
+  verificar(enviado()["modo"] == "lateral" && enviado()["ejercicio"] == ejercicio && llegada.value(2).endsWith("Con el ejercicio en curso."),
+            "una pregunta lateral lleva el ejercicio en curso y lo dice en su línea de contexto");
+  guion("{\"texto\":\"ok\"}\n");
+  ia.consultar("What are you doing?", false, false, false, "", true, {}, "lateral", {}, "hecho con DATO_DEL_CV", {}, conCv);
+  esperar();
+  verificar(!enviado().contains("ejercicio") && !QJsonDocument(enviado()).toJson().contains("DATO_DEL_CV"),
+            "con las fuentes apagadas, no reenvía un ejercicio hecho con ellas");
+  guion("{\"texto\":\"ok\"}\n");
+  ia.consultar("What are you doing?", false, false, false, "", false, {}, "lateral", "continuar", "I'm comparing", {}, "Sin fuentes: apagado.");
+  esperar();
+  verificar(enviado()["continuar"] == "I'm comparing" && !enviado().contains("ejercicio"), "«Continuar» una lateral solo envía lo ya mostrado");
+
   std::cout << "Respuestas cortadas\n";
   guion("{\"parcial\":\"Una\"}\n{\"texto\":\"Una respuesta\"}\n");
   ia.consultar("¿Qué es REST?", false, false, false, "");

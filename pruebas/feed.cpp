@@ -268,6 +268,88 @@ int main(int argc, char **argv) {
   emit gemini.respuesta("```python\ndef reverse(h): ...\n```", "", true);
   esperar();
 
+  std::cout << "Ejercicio anclado\n";
+  auto *raizItem = qobject_cast<QQuickItem *>(raiz);
+  const QString sinFuentes = "Sin fuentes: «Incluir fuentes» está apagado (0 activas).";
+  eval("vista.preguntar('Write a function that checks if a string is a palindrome')");
+  esperar();
+  emit gemini.respuesta("### Fase 1 · Limpiar\n[ESCRIBE]\n```python\ns = s.lower()\n```\n"
+                        "### Fase 2 · Comparar\n[ESCRIBE]\n```python\nreturn s == s[::-1]\n```\n[TEST] 'Ana' devuelve True\n",
+                        sinFuentes, true);
+  esperar();
+  accion("fase_siguiente");
+  const int paginas = eval("inicios.length").toInt();
+  verificar(eval("anclado").toBool() && eval("indiceFase").toInt() == 1, "con un ejercicio Técnico en pantalla, queda anclado");
+  eval("vista.preguntar('What are you doing right now?')");
+  esperar();
+  const auto lateral = gemini.consultas.last();
+  verificar(lateral[7] == "lateral" && lateral[9].toString().contains("Enunciado: Write a function that checks") &&
+                lateral[9].toString().contains("Voy en la fase 2 de 2 · Comparar") && lateral[9].toString().contains("s[::-1]") &&
+                lateral[11].toString() == sinFuentes && lateral[2].toBool() == vista->property("fuentes").toBool(),
+            "lo que preguntan mientras programas viaja con el enunciado, la fase actual, el código y el estado de «Fuentes»");
+  verificar(eval("modoActual").toString() == "tecnico" && eval("indiceFase").toInt() == 1 && eval("inicios.length").toInt() == paginas &&
+                panel->property("hudTecnico").toBool() && eval("datosTecnicos.fases.length").toInt() == 2,
+            "no cambia de vista, de fase ni de turno");
+  verificar(eval("laterales.length").toInt() == 1 && eval("lateralActual.espera").toBool() && hayTexto(raizItem, "Consultando a Gemini…"),
+            "la franja muestra la pregunta mientras espera");
+  emit gemini.parcial("I'm comparing");
+  esperar();
+  verificar(eval("lateralActual.texto").toString() == "I'm comparing" && eval("datosTecnicos.fases.length").toInt() == 2,
+            "la respuesta llega por trozos en la franja sin tocar las fases");
+  emit gemini.respuesta("I'm comparing the string with its reverse.", sinFuentes + " Con el ejercicio en curso.", true);
+  esperar(60);
+  verificar(eval("lateralActual.texto").toString() == "I'm comparing the string with its reverse." && !eval("lateralActual.espera").toBool() &&
+                hayTexto(raizItem, sinFuentes + " Con el ejercicio en curso."),
+            "y se queda con su línea de contexto");
+  const bool autoAntes = vista->property("automatico").toBool();
+  vista->setProperty("automatico", true);
+  evento({{"tipo", "consulta"}, {"texto", "By the way, where are you from?"}});
+  esperar();
+  verificar(gemini.consultas.last()[7] == "lateral" && gemini.consultas.last()[5].toBool() &&
+                gemini.consultas.last()[10].toList().last().toMap()["respuesta"] == "I'm comparing the string with its reverse.",
+            "otra seguida, aunque no tenga que ver, también es lateral y conoce la anterior");
+  emit gemini.cortada("Born in", sinFuentes, "se cortó la conexión");
+  esperar(60);
+  verificar(eval("laterales.length").toInt() == 2 && eval("lateralIndice").toInt() == 1 && eval("lateralActual.incompleta").toString().length() > 0 &&
+                hayTexto(raizItem, "2 / 2"),
+            "las preguntas se apilan con su propio contador");
+  eval("vista.continuar(vista.lateralActual.indice)");
+  esperar();
+  verificar(gemini.consultas.last()[8] == "continuar" && gemini.consultas.last()[7] == "lateral" && gemini.consultas.last()[9] == "Born in" &&
+                gemini.consultas.last()[0] == "By the way, where are you from?",
+            "«Continuar» retoma la respuesta lateral cortada");
+  emit gemini.respuesta("Born in Mexico.", sinFuentes, true);
+  esperar();
+  verificar(eval("laterales.length").toInt() == 2 && eval("lateralActual.texto").toString() == "Born in Mexico.",
+            "y la completa en su sitio");
+  eval("vista.lateralIndice = 0");
+  verificar(eval("lateralActual.pregunta").toString().startsWith("What are you doing"), "el contador lleva a la anterior");
+  accion("fase_anterior");
+  esperar(60);
+  verificar(eval("lateralPlegada").toBool() && eval("indiceFase").toInt() == 0 && hayTexto(raizItem, "2 preguntas  ·  What are you doing right now?") &&
+                eval("franjaLateral.height").toInt() <= 28,
+            "cambiar de fase con el atajo pliega la franja en una línea");
+  vista->setProperty("fuentes", !vista->property("fuentes").toBool());
+  eval("vista.preguntar('Tell me about your last project')");
+  esperar();
+  verificar(gemini.consultas.last()[7] == "lateral" && gemini.consultas.last()[2].toBool() == vista->property("fuentes").toBool() &&
+                !eval("lateralPlegada").toBool(),
+            "una lateral sigue el interruptor «Fuentes» y vuelve a desplegar la franja");
+  emit gemini.respuesta("It was a scheduling app.", sinFuentes, true);
+  esperar();
+  vista->setProperty("fuentes", !vista->property("fuentes").toBool());
+  vista->setProperty("lateralPlegada", false);
+  eval("vista.lateralIndice = 1");
+  eval("vista.abrirComoEjercicio()");
+  esperar();
+  verificar(gemini.consultas.last()[7] == "tecnico" && gemini.consultas.last()[0] == "By the way, where are you from?" &&
+                eval("inicios.length").toInt() == paginas + 1,
+            "«Abrir como ejercicio» la pasa a un turno Técnico propio");
+  emit gemini.respuesta("A plain answer.", sinFuentes, true);
+  esperar();
+  verificar(!eval("anclado").toBool() && eval("laterales.length").toInt() == 0, "ese turno ya no muestra las laterales del anterior");
+  vista->setProperty("automatico", autoAntes);
+
   auto *item = qobject_cast<QQuickItem *>(raiz);
   vista->setProperty("verTranscripcion", true);
   esperar(60);

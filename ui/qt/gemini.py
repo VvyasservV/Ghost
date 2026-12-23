@@ -260,6 +260,15 @@ ACCIONES = {
                  "solucion_anterior, y [TEST]."),
 }
 
+# Pregunta lateral: llega mientras el usuario programa un ejercicio en el modo Técnico.
+EJERCICIO = (" El usuario está en medio de un ejercicio de programación en vivo y le hacen esta pregunta mientras escribe. "
+             "ejercicio_en_curso trae el enunciado, la fase en la que va y el código por fases. Si la pregunta es sobre lo "
+             "que está haciendo (qué hace, por qué así, qué sigue, la complejidad o alternativas), responde como el usuario, "
+             "en primera persona y en tono hablado: qué está haciendo en esa fase y por qué, con lo que ya escribió y sin "
+             "adelantar las fases siguientes salvo que lo pregunten. Si la pregunta no tiene que ver con el ejercicio, "
+             "contéstala con normalidad y sin mencionarlo. En los dos casos, de 2 a 4 frases, sin títulos ni listas; código "
+             "solo si piden verlo, en un bloque ``` corto.")
+
 # «Continuar»: retoma una respuesta que se cortó. El texto que ya se veía viaja como dato.
 CONTINUAR = (" Acción: respuesta_cortada es tu respuesta a esta misma pregunta, que se interrumpió. Devuelve solo lo que "
              "falta desde donde termina, sin repetir nada de lo anterior, sin saludar y sin explicar que continúas: tu "
@@ -469,6 +478,9 @@ def responder(datos, flujo=None):
         sistema = SISTEMA_TECNICO + ACCIONES.get(datos.get("accion"), "")
         if datos.get("accion") in ACCIONES and not datos.get("anterior"):
             sistema += " No tienes solucion_anterior: parte solo de la pregunta y de la imagen, si la hay."
+    ejercicio = str(datos.get("ejercicio") or "")[:12000] if datos.get("modo") == "lateral" and not tecnico else ""
+    if ejercicio:
+        sistema += EJERCICIO
     # Una solución por fases con código y diff no cabe siempre en 4096 tokens.
     config = lambda: {"temperature":0.35, "maxOutputTokens":8192 if tecnico else 4096}
     base = base_continuar(str(datos.get("continuar") or "")[:60000])
@@ -483,7 +495,8 @@ def responder(datos, flujo=None):
     if recientes:
         sistema += RECIENTE
     auto = datos.get("automatica") is True and not datos.get("imagen")
-    limite = 16000 if auto else 60000
+    # Una lateral ya lleva el ejercicio: los documentos, con el tope de Auto, para que siga saliendo rápido.
+    limite = 16000 if auto or ejercicio else 60000
     documentos, total = [], 0
     for x in solicitud.get("referencias",[])[:200]:
         t = str(x.get("texto",""))[:limite-total]
@@ -498,6 +511,8 @@ def responder(datos, flujo=None):
     if tecnico and datos.get("accion") in ACCIONES and datos.get("anterior"):
         partes.append({"text":json.dumps({"solucion_anterior":str(datos["anterior"])[:12000]},
                                          ensure_ascii=False)})
+    if ejercicio:
+        partes.append({"text":json.dumps({"ejercicio_en_curso":ejercicio},ensure_ascii=False)})
     if base:
         partes.append({"text":json.dumps({"respuesta_cortada":base},ensure_ascii=False)})
     if previos:
