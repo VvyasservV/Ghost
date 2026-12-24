@@ -307,8 +307,8 @@ public:
       texto.clear();
       if (t.isEmpty()) return;
       if (etiquetaActual == "TEST") { prueba.append(t); return; }
-      const auto rotulo = etiquetaActual.isEmpty() ? QString() : "**" + etiquetaActual + "** · ";
-      bloquesFase.append(QVariantMap{{"tipo", "texto"}, {"html", textoHtml(rotulo + t, claro)},
+      // La etiqueta no va en el texto: Respuesta.qml la dibuja como un chip de color.
+      bloquesFase.append(QVariantMap{{"tipo", "texto"}, {"html", textoHtml(t, claro)},
                                      {"lenguaje", ""}, {"crudo", ""}, {"etiqueta", etiquetaActual}});
     };
     // La etiqueta va en la cabecera del bloque solo si no la puso ya el texto anterior.

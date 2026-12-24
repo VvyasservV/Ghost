@@ -63,6 +63,8 @@ int main(int argc, char **argv) {
   assert(f1["test"] == "reverse(None) → None");
   const auto b1 = f1["bloques"].toList();
   assert(b1.size() == 3 && b1[0].toMap()["etiqueta"] == "PAUSA" && b1[2].toMap()["tipo"] == "codigo");
+  // La etiqueta va aparte, para el chip de color, y no dentro del texto.
+  assert(b1[1].toMap()["etiqueta"] == "ESCRIBE" && !b1[1].toMap()["html"].toString().contains("ESCRIBE"));
   const auto f2 = lista[1].toMap();
   assert(f2["titulo"] == "Invertir punteros" && f2["pausa"] == 0);
   const auto d = f2["bloques"].toList().last().toMap();

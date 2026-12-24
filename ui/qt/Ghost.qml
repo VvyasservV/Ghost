@@ -53,6 +53,7 @@ Window {
                 contexto: ventana.contexto
                 lectura: ventana.lectura
                 claro: panel.claro
+                tinte: panel.opacidadLectura
                 estado: ventana.estado
                 reducirMovimiento: ventana.reducirMovimiento
                 altoMaximo: panel.altoMaximo

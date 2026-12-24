@@ -17,6 +17,39 @@ Column {
     readonly property color suave: claro ? "#3a3a3c" : "#d4d4cf"
     function capa(a) { return claro ? Qt.rgba(0, 0, 0, a) : Qt.rgba(1, 1, 1, a) }
     spacing: 10
+
+    // Etiquetas de las fases de Técnico con los colores del diff: escribir en verde,
+    // borrar o cambiar en rojo suave, la pausa en ámbar y la prueba en gris.
+    function tonoEtiqueta(e) {
+        if (e === "ESCRIBE") return "verde"
+        if (e.startsWith("BORRA") || e === "CAMBIA") return "rojo"
+        if (e === "PAUSA") return "ambar"
+        return "gris"
+    }
+    component Etiqueta: Rectangle {
+        property string nombre: ""
+        readonly property string tono: raiz.tonoEtiqueta(nombre)
+        visible: nombre.length > 0
+        width: visible ? rotulo.implicitWidth + 12 : 0
+        height: visible ? 18 : 0
+        radius: 5
+        color: tono === "verde" ? Qt.rgba(46/255, 160/255, 67/255, raiz.claro ? 0.16 : 0.26)
+             : tono === "rojo" ? Qt.rgba(248/255, 81/255, 73/255, raiz.claro ? 0.14 : 0.24)
+             : tono === "ambar" ? Qt.rgba(239/255, 159/255, 39/255, raiz.claro ? 0.18 : 0.24)
+             : raiz.capa(0.10)
+        Text {
+            id: rotulo
+            anchors.centerIn: parent
+            text: parent.nombre
+            textFormat: Text.PlainText
+            font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.4
+            font.family: "JetBrains Mono"
+            color: parent.tono === "verde" ? (raiz.claro ? "#1a7f37" : "#7ee2a0")
+                 : parent.tono === "rojo" ? (raiz.claro ? "#b42318" : "#ff9b94")
+                 : parent.tono === "ambar" ? (raiz.claro ? "#8a5a00" : "#f5c46b")
+                 : raiz.suave
+        }
+    }
     // En modo Técnico llegan ya troceados por fase (Formato::fases), con diff incluidos.
     property var bloquesFijos: null
     readonly property var bloques: bloquesFijos ? bloquesFijos : texto.length ? formato.bloques(texto, claro) : []
@@ -33,19 +66,24 @@ Column {
 
     Component {
         id: prosa
-        Text {
+        Column {
             property var datos: ({})
             width: parent ? parent.width : 0
-            text: datos.html || ""
-            textFormat: Text.RichText
-            wrapMode: Text.Wrap
-            color: raiz.tinta
-            linkColor: raiz.tinta
-            font.pixelSize: raiz.tamano
-            lineHeight: raiz.interlineado
-            // Contorno: se lee sobre lo que haya detrás del fondo translúcido.
-            style: raiz.contorno ? Text.Outline : Text.Normal
-            styleColor: raiz.colorContorno
+            spacing: 6
+            Etiqueta { nombre: parent.datos.etiqueta || "" }
+            Text {
+                width: parent.width
+                text: parent.datos.html || ""
+                textFormat: Text.RichText
+                wrapMode: Text.Wrap
+                color: raiz.tinta
+                linkColor: raiz.tinta
+                font.pixelSize: raiz.tamano
+                lineHeight: raiz.interlineado
+                // Contorno: se lee sobre lo que haya detrás del fondo translúcido.
+                style: raiz.contorno ? Text.Outline : Text.Normal
+                styleColor: raiz.colorContorno
+            }
         }
     }
 
@@ -64,12 +102,17 @@ Column {
             Item {
                 id: cabecera
                 width: parent.width; height: 32
-                Text {
+                Row {
                     x: 12; anchors.verticalCenter: parent.verticalCenter
-                    text: (caja.datos.etiqueta ? caja.datos.etiqueta + "  ·  " : "") + (caja.datos.lenguaje || "código")
-                    textFormat: Text.PlainText
-                    color: raiz.suave
-                    font.pixelSize: 11; font.family: "JetBrains Mono"
+                    spacing: 8
+                    Etiqueta { nombre: caja.datos.etiqueta || ""; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: caja.datos.lenguaje || "código"
+                        textFormat: Text.PlainText
+                        color: raiz.suave
+                        font.pixelSize: 11; font.family: "JetBrains Mono"
+                    }
                 }
                 Button {
                     id: copiar
@@ -140,13 +183,17 @@ Column {
             radius: 10
             color: raiz.claro ? Qt.rgba(1, 1, 1, 0.62) : Qt.rgba(10/255, 12/255, 16/255, 0.55)
             border.color: raiz.capa(0.14)
-            Text {
+            Row {
                 x: 12; y: 0; height: 32
-                verticalAlignment: Text.AlignVCenter
-                text: (marco.datos.etiqueta ? marco.datos.etiqueta + "  ·  " : "") + (marco.datos.lenguaje || "diff")
-                textFormat: Text.PlainText
-                color: raiz.suave
-                font.pixelSize: 11; font.family: "JetBrains Mono"
+                spacing: 8
+                Etiqueta { nombre: marco.datos.etiqueta || ""; anchors.verticalCenter: parent.verticalCenter }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: marco.datos.lenguaje || "diff"
+                    textFormat: Text.PlainText
+                    color: raiz.suave
+                    font.pixelSize: 11; font.family: "JetBrains Mono"
+                }
             }
             Button {
                 id: copiarDiff

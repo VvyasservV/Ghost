@@ -316,12 +316,14 @@ Column {
     // La pregunta, un punto más neutra que la respuesta.
     readonly property color burbujaPregunta: claro ? Qt.rgba(0.93, 0.93, 0.92, tinte * 0.9) : Qt.rgba(38/255, 41/255, 46/255, tinte * 0.9)
     readonly property color bordeBurbuja: claro ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.10)
-    // Lo que vas a decir, en verde menta (el acento del panel), como los mensajes propios
-    // de un chat; la pregunta se queda gris. Usa el tinte regulable; en tema claro, al menos
-    // 0,55, porque un menta pálido más transparente no se distingue del gris.
-    readonly property color burbujaRespuesta: claro ? Qt.rgba(0.86, 0.96, 0.91, Math.max(tinte, 0.55))
-                                                   : Qt.rgba(14/255, 68/255, 56/255, tinte)
-    readonly property color bordeRespuesta: claro ? Qt.rgba(0, 89/255, 69/255, 0.25) : Qt.rgba(162/255, 242/255, 213/255, 0.30)
+    // Lo que vas a decir, en azul, como los mensajes propios de un chat; la pregunta se
+    // queda gris. Usa el tinte regulable; en tema claro, al menos 0,55, porque un azul
+    // pálido más transparente no se distingue del gris.
+    readonly property color burbujaRespuesta: claro ? Qt.rgba(0.89, 0.933, 0.98, Math.max(tinte, 0.55))
+                                                   : Qt.rgba(24/255, 62/255, 108/255, tinte)
+    readonly property color bordeRespuesta: claro ? Qt.rgba(24/255, 95/255, 165/255, 0.25) : Qt.rgba(133/255, 183/255, 235/255, 0.35)
+    // Texto azul para lo que vas a elegir o decir fuera de una burbuja (el resultado de Rápido).
+    readonly property color azulTexto: claro ? "#185fa5" : "#9cc7f2"
     readonly property color contornoFuerte: panel ? panel.contornoFuerte : "transparent"
     readonly property int altoBarra: 34
     property bool verMenu: false
@@ -1113,7 +1115,7 @@ Column {
                     spacing: 2
                     Texto {
                         font.pixelSize: 11; font.weight: Font.DemiBold
-                        color: origen==="micro" ? vista.menta : (vista.panel ? vista.panel.suave : vista.tinta)
+                        color: vista.panel ? vista.panel.suave : vista.tinta
                         text: (origen==="micro" ? "TÚ" : "SISTEMA") + "  ·  " + idioma.toUpperCase() + (["es","en"].includes(idioma) ? "" : "  ·  Revisar idioma")
                     }
                     Texto { width: parent.width; font.pixelSize: 14; text: frase }
@@ -1331,7 +1333,8 @@ Column {
             wrapMode: Text.NoWrap
             elide: Text.ElideRight
             colorContorno: vista.contornoFuerte
-            color: vista.rapidoEstado === "error" && vista.panel ? vista.panel.avisoColor : vista.tinta
+            color: vista.rapidoEstado === "error" && vista.panel ? vista.panel.avisoColor
+                 : vista.rapidoLinea1 ? vista.azulTexto : vista.tinta
             opacity: vista.rapidoLinea1 ? 1 : 0.72
             text: vista.rapidoLinea1 || (cuerpoRapido.analizando
                 ? (vista.rapidoLote > 0 ? "Analizando " + vista.rapidoLote + (vista.rapidoLote === 1 ? " captura…" : " capturas…") : "Re-analizando…")
