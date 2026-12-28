@@ -732,6 +732,25 @@ int main(int argc, char **argv) {
   verificar(leyendo == "Question 9" && eval("preguntaActual()").toString() == leyendo && eval("inicios.length").toInt() == 20,
             "al salir los turnos viejos, sigues en el que estabas leyendo");
 
+  eval("vista.parar(); modoFijo = ''; fase = 'escuchando'; automatico = true; usarAudio = true");
+  evento({{"tipo", "consulta"}, {"texto", "What is an index?"}, {"idAudio", "71"}});
+  evento({{"tipo", "consulta"}, {"texto", "And a view?"}, {"idAudio", "72"}});
+  const int antesParar = gemini.consultas.size();
+  eval("vista.detenerEscucha()");
+  verificar(vista->property("pendiente").toBool() && eval("colaAuto.length").toInt() == 0, "al dejar de escuchar, la respuesta en curso sigue y la cola se vacía");
+  emit gemini.respuesta("An index speeds up reads.", sinFuentes, true);
+  esperar();
+  verificar(!vista->property("pendiente").toBool() && eval("feed.get(feed.count-1).texto").toString() == "An index speeds up reads." &&
+                gemini.consultas.size() == antesParar,
+            "llega completa y no sale ninguna otra");
+  eval("fase = 'escuchando'; preguntar('Typed by hand?'); alternarAuto()");
+  verificar(!vista->property("automatico").toBool() && vista->property("pendiente").toBool(), "apagar Auto no cancela lo que preguntaste a mano");
+  emit gemini.respuesta("Yes.", sinFuentes, true);
+  eval("alternarAuto()");
+  evento({{"tipo", "consulta"}, {"texto", "What is a view?"}});
+  eval("alternarAuto()");
+  verificar(!vista->property("pendiente").toBool(), "pero sí la pregunta que hizo Auto");
+
   verificar(errores.isEmpty(), "sin errores de QML");
   for (const auto &e : errores) std::cout << "        " << e.toStdString() << "\n";
   std::cout << (fallos ? "FALLOS: " : "Feed de Voz OK, fallos: ") << fallos << "\n";

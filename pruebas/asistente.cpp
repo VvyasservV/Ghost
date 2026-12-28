@@ -82,6 +82,13 @@ int main(int argc, char **argv) {
                   enviado().contains("recortado") == recortado,
               recortado ? "un clip recortado llega marcado" : "la marca no se queda para el clip siguiente");
   }
+  guion("{\"texto\":\"llegó\",\"via\":\"audio\"}\n");
+  ia.consultar("¿Qué es un índice?", false, false, false, "", true, ia.guardarClip("UklGRg=="), "qa");
+  ia.guardarClip("UklGRg==");
+  ia.descartarClip();
+  verificar(ia.ocupado() && !ia.clipsGuardados(), "dejar de escuchar suelta los clips en espera");
+  esperar();
+  verificar(llegada.value(0) == "respuesta" && llegada.value(1) == "llegó", "y la consulta que ya salió termina");
   for (const auto accion : {"fix", "fases", "solucion"}) {
     guion("{\"texto\":\"ok\"}\n");
     ia.consultar("Escribe una función", true, false, false, "", false, {}, "tecnico", accion, "hecha con DATO_DEL_CV", {}, conCv);

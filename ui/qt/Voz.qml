@@ -16,6 +16,8 @@ Column {
     // Lo que se envía depende de las fuentes activas en esta sesión (ADR-0005).
     Settings { category: "gemini"; property alias incluirFuentes: vista.fuentes }
     property bool pendiente: false
+    // La consulta en curso la hizo Auto: apagarlo la cancela; una hecha a mano, no.
+    property bool pendienteAuto: false
     property bool avisoIA: false
     // Lo que se quería hacer cuando faltaba aceptar el aviso.
     property var alAceptar: null
@@ -104,6 +106,7 @@ Column {
             if (e) { vista.rapidoEstado = "error"; vista.rapidoLinea1 = e; vista.rapidoLinea2 = ""; return }
             vista.rapidoLote = n
             vista.pendiente = true
+            vista.pendienteAuto = false
             vista.esperaRapida = true
             vista.rapidoEstado = "analizando"
             vista.rapidoLinea1 = ""; vista.rapidoLinea2 = ""; vista.rapidoEnvio = ""
@@ -117,7 +120,7 @@ Column {
     property bool usarAudio: false
     function ajustarAudio(si) {
         if (!si) {
-            cancelar()
+            if (pendienteAuto) cancelar(); else vaciarCola()
             gemini.descartarClip()
         }
         usarAudio = si
@@ -198,6 +201,7 @@ Column {
         // «Fix error» recorta la última ventana usada (el editor), no la pantalla entera.
         pendiente = gemini.consultar(frase, m === "tecnico", fuentes, imagen, imagen ? "ventana:" + vista.Screen.name : "", auto,
                                      auto && usarAudio ? idAudio : "", m, accion, anterior, turnosPrevios(), envioAnterior, contexto)
+        pendienteAuto = pendiente && auto
         if (pendiente) {
             const rotulo = ({fix: "Arreglar error", fases: "Más pasos", solucion: "Solución"})[accion]
             agregar({tipo: "pregunta", texto: rotulo ? rotulo + " · " + frase : frase, consulta: frase, modo: m, hora: hora(), envio: "", ok: true, espera: false, lateral: lateral})
@@ -250,6 +254,7 @@ Column {
         if (!fuentes && f.envio.startsWith("Contexto enviado")) { aviso = "Enciende «Fuentes» para continuar: esta respuesta usó tus documentos."; return }
         feed.set(r, {espera: true, incompleta: ""})
         pendiente = gemini.consultar(q, m === "tecnico", fuentes, false, "", false, "", m, "continuar", base.texto, turnosPrevios(), base.envio)
+        pendienteAuto = false
         if (pendiente) porContinuar = base
         else { feed.set(r, {espera: false, incompleta: base.incompleta}); aviso = "No se pudo iniciar la consulta." }
         actualizarModo()
@@ -263,6 +268,7 @@ Column {
             else cerrarEspera("Consulta cancelada.", "No se confirma ningún envío de contexto.", false)
         }
         pendiente=false
+        pendienteAuto=false
     }
     Timer {
         id: esperaAuto
@@ -498,7 +504,8 @@ Column {
     readonly property color superficie: Qt.rgba(burbuja.r, burbuja.g, burbuja.b, Math.max(tinte, 0.82))
     // Con turnos manda el turno; sin ellos, lo elegido en el selector.
     readonly property string modoVisible: feed.count > 0 ? modoActual : (modoFijo || "qa")
-    function detenerEscucha() { panel.voz.detener(); fase = "texto"; aviso = "" }
+    // La respuesta en curso ya se pidió: se deja llegar. Las preguntas que esperaban no salen.
+    function detenerEscucha() { vaciarCola(); panel.voz.detener(); fase = "texto"; aviso = "" }
     function alternarEscucha() {
         if (escucha || fase === "sin_audio") detenerEscucha()
         else { configEscucha = !configEscucha; verAyuda = false; verFuentes = false; verMenu = false }

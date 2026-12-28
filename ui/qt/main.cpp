@@ -110,7 +110,8 @@ public:
     Q_INVOKABLE void detener() {
         activa = false;
         conAudio=false;
-        asistente->desactivarAudio();
+        // Los clips en espera, no la consulta en curso: ya salió y su respuesta sigue sirviendo.
+        asistente->descartarClip();
         proceso.closeWriteChannel();
     }
 signals:
