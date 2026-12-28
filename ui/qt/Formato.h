@@ -269,24 +269,49 @@ public:
   // programación, depuración o refactorización; «qa» para todo lo demás. Es conservador:
   // ante la duda, Q&A, porque una pregunta abierta en fases se lee mal en voz alta.
   Q_INVOKABLE QString tipoConsulta(const QString &texto) const {
-    const auto t = texto.toLower();
+    const auto t = texto.toLower().simplified();
+    // Código a la vista, o un enunciado como los de LeetCode: siempre un ejercicio.
+    static const QRegularExpression codigo(
+        "(\\bdef \\w+\\(|\\bselect .+ from\\b|#include|\\bclass \\w+[:{(]|=>|==|!=|\\w+\\(\\)|;\\s*$|\\{\\s*$)");
+    static const QRegularExpression enunciado(
+        "\\bgiven (an?|the|two|three|n|some|head|root)\\b.{0,60}\\b(arrays?|strings?|integers?|numbers?|matrix|"
+        "(linked |sorted )?lists?|(binary )?trees?|graphs?|grid|nums|words?|intervals?)\\b|"
+        "\\bdad[oa]s? (una?|dos|tres|n|el|la|los|las)\\b.{0,60}\\b(arreglos?|arrays?|cadenas?|strings?|enteros?|n[uú]meros?|"
+        "matri(z|ces)|listas?|[aá]rbol(es)?|grafos?|palabras?|intervalos?)\\b|"
+        "\\b(find|return|count|compute|determine|check|print|encuentra|encontrar|devuelve|devolver|retorna|regresa|"
+        "calcula|determina|verifica|imprime)\\b.{0,80}\\b(sub(array|string|sequence)s?|palindrom\\w*|permutations?|anagrams?|"
+        "linked list|binary tree|sub(arreglo|cadena|secuencia)s?|pal[ií]ndrom\\w*|permutaciones|anagramas?|"
+        "lista enlazada|[aá]rbol binario)\\b|"
+        "\\b(constraints|restricciones|example 1|ejemplo 1)\\s*:", QRegularExpression::UseUnicodePropertiesOption);
+    // Preguntas sobre la persona: aunque hablen de errores o de código, se responden hablando.
+    static const QRegularExpression personal(
+        "\\b(tell (me|us) about|(describe|share|example of) (an?|one|your)\\b.{0,30}\\b(time|situation|project|challenge)|"
+        "(a|the last) time (you|when|that)|have you|did you ever|your (experience|team|last job|previous job)|"
+        "has [a-záéíóúñ]+(ado|ido|cho|to|rto)\\b|cu[eé]nta(me|nos)|h[aá]bla(me|nos)|pl[aá]tica(me|nos)|"
+        "tu (experiencia|equipo|trabajo|carrera))", QRegularExpression::UseUnicodePropertiesOption);
     static const QRegularExpression accionObjeto(
-        "\\b(write|implement|code|program|debug|fix|refactor|optimi[sz]e|reverse|sort|parse|build|"
-        "escribe|escribir|implementa|implementar|programa|programar|depura|depurar|corrige|corregir|"
-        "refactoriza|refactorizar|optimiza|optimizar|codifica|invierte|ordena|construye)\\b"
+        "(\\b(write|implement|debug|fix|refactor|optimi[sz]e|reverse|sort|parse|build|"
+        "escribe|escribir|implementa|implementar|programar|depura|depurar|corrige|corregir|"
+        "refactoriza|refactorizar|optimiza|optimizar|codifica|invierte|ordena|construye)\\b|"
+        // «Program» y «programa» son también nombres: cuentan solo como orden, con su objeto detrás.
+        "\\b(code|program|programa) (me |up )?(an?|the|this|una?|el|la|los|las|este|esta)\\b)"
         ".{0,80}\\b(functions?|methods?|class(es)?|quer(y|ies)|algorithms?|script|programs?|loops?|arrays?|"
         "linked list|lists?|strings?|trees?|graphs?|bugs?|errors?|code|endpoint|api|"
         "funci[oó]n|funciones|m[eé]todos?|clases?|consultas?|algoritmos?|bucles?|arreglos?|listas?|"
-        "cadenas?|[aá]rbol(es)?|grafos?|errores|c[oó]digo)\\b");
+        "cadenas?|[aá]rbol(es)?|grafos?|errores|c[oó]digo)\\b", QRegularExpression::UseUnicodePropertiesOption);
     static const QRegularExpression senal(
         "\\b(coding (challenge|exercise|interview)|live coding|leetcode|stack ?trace|traceback|"
-        "exception|segfault|time complexity|space complexity|big[ -]?o|this error|that error|error message|"
+        "exception|segfault|time complexity|space complexity|big[ -]?o|this error|error message|"
         "(type|value|key|index|attribute|syntax|reference|name|runtime|null ?pointer)(error|exception)|"
-        "ejercicio de programaci[oó]n|prueba t[eé]cnica|este error|el error|complejidad)\\b");
-    static const QRegularExpression codigo(
-        "(\\bdef \\w+\\(|\\bselect .+ from\\b|#include|\\bclass \\w+[:{(]|=>|==|!=|\\w+\\(\\)|;\\s*$|\\{\\s*$)");
-    return (accionObjeto.match(t).hasMatch() || senal.match(t).hasMatch() || codigo.match(t).hasMatch())
-               ? "tecnico" : "qa";
+        "ejercicio de programaci[oó]n|prueba t[eé]cnica|este error|"
+        "error (de|en) (la l[ií]nea|l[ií]nea|compilaci[oó]n|sintaxis|ejecuci[oó]n|tipos?|(el|mi|tu|este) c[oó]digo)|"
+        "me (sale|da|marca|aparece|lanza) (un|el|este) error|"
+        "complejidad (temporal|espacial|algor[ií]tmica|computacional|en (tiempo|espacio|memoria))|"
+        "(qu[eé]|cu[aá]l es la) complejidad (tiene|tendr[ií]a|de (este|ese|tu|la|el) (algoritmo|c[oó]digo|soluci[oó]n|funci[oó]n))|"
+        "complejidad (de|del) (algoritmo|c[oó]digo|(quick|merge|heap|bubble)\\s?sort|b[uú]squeda binaria))\\b", QRegularExpression::UseUnicodePropertiesOption);
+    const auto hay = [&t](const QRegularExpression &r) { return r.match(t).hasMatch(); };
+    if (hay(codigo) || hay(enunciado)) return "tecnico";
+    return !hay(personal) && (hay(accionObjeto) || hay(senal)) ? "tecnico" : "qa";
   }
 
   // Respuesta del modo Técnico: «### Fase N · título (~X min)» y sus etiquetas

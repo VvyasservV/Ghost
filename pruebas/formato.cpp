@@ -43,6 +43,23 @@ int main(int argc, char **argv) {
   assert(f.tipoConsulta("Why did you choose that particular major?") == "qa");
   assert(f.tipoConsulta("¿Qué te gusta de Python?") == "qa");
   assert(f.tipoConsulta("Tell me about a project you're proud of") == "qa");
+  // Enunciados como los de LeetCode, sin «escribe una función»; también pegados en varias líneas.
+  for (const char *e : {"Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.",
+                        "Find the longest substring without repeating characters.", "Given the root of a binary tree, return its depth",
+                        "Given a string s,\nreturn the longest\npalindromic substring in s.", "You have n stairs.\nConstraints:\n1 <= n <= 45",
+                        "Dado un arreglo de enteros, encuentra los dos números que suman el objetivo.",
+                        "Encuentra la subcadena más larga sin caracteres repetidos", "Dada la raíz de un árbol binario, devuelve su altura",
+                        "What is the time complexity of quicksort?", "¿Qué complejidad tiene este algoritmo?", "Me sale un error al compilar",
+                        "Programa una función que ordene la lista", "¿Por qué da error de sintaxis?"})
+    assert(f.tipoConsulta(QString::fromUtf8(e)) == "tecnico" || !(std::cerr << "debía ser Técnico: " << e << "\n"));
+  // Preguntas sobre la persona o el trabajo que hablan de errores, código o complejidad.
+  for (const char *e : {"¿Cuál fue el error más grande que has cometido en un proyecto?", "Tell me about a time you had to fix errors made by your team",
+                        "¿Cómo manejas la complejidad de trabajar con varios equipos?", "Have you ever written a function that caused a bug in production?",
+                        "¿Qué haces cuando un programa social pierde la lista de inscritos?", "¿Has construido alguna API en tu trabajo anterior?",
+                        "What did you learn from the program and the classes you took?", "Given your experience, how would you handle a list of priorities?",
+                        "Cuéntame de una vez que tuviste que corregir el código de alguien más", "¿Cómo reaccionas ante el error de un compañero?",
+                        "Can you find time to return my call?"})
+    assert(f.tipoConsulta(QString::fromUtf8(e)) == "qa" || !(std::cerr << "debía ser Q&A: " << e << "\n"));
   // El código llega con operadores que se teclean, aunque Gemini escriba ≠ o ≤.
   {
     const auto b = f.bloques(QString::fromUtf8("```python\nif x ≠ 0 and y ≤ 3:\n    pass\n```"), false);
