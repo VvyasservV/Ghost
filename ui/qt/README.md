@@ -20,6 +20,21 @@ El SDK reside en target/qt-sdk y el ejecutable en target/qt. Ambos son locales y
 
 `cargo test --workspace --offline --locked` prueba Rust. Tras `cargo build --workspace --offline --locked`, `python3 pruebas/entorno_lento.py` usa sockets locales temporales y comandos simulados para retrasar la respuesta de Hyprland durante una reconexión. El panel de escritorio queda fuera de esa prueba.
 
+`pruebas/capa.sh` carga `Ghost.qml` sin pantalla y comprueba el teclado y los márgenes que pediría a Hyprland, y que cada cambio de sitio dibuja un fotograma: `layer-shell-qt` envía los márgenes sin commit, y sin él Hyprland no mueve la capa. El foco real, la fluidez del arrastre y la captura hay que mirarlos en la sesión.
+
+## Foco, teclado y posición
+
+Ghost es una capa `layer-shell` y no acepta el teclado: aparecer, pasar el ratón o pulsar un botón no le quita el foco a tu ventana. Solo lo pide mientras escribes:
+
+- **Entrar:** haz clic en un campo de Voz, Chat o Fuentes, o usa `ghostctl escribir`, que abre Voz si hace falta. El borde de Ghost cambia de color.
+- **Salir:** Escape, `ghostctl escribir` otra vez, sacar el ratón de Ghost, cerrar el campo u ocultar Ghost. El borrador se conserva. Si entraste con el ratón fuera, sigue hasta Escape o el atajo.
+
+Mientras escribes, el teclado es exclusivo de Ghost (`KeyboardInteractivityExclusive`). `OnDemand` no sirve: Hyprland no da el foco al activarlo, espera a que el ratón se mueva sobre la capa.
+
+Arrastra Ghost por la barra o usa «Izquierda», «Arriba», «Derecha» y «Centro» en sus ajustes; las tres primeras son del borde superior. `ghostctl posicion` pasa de una a otra. Recuerda el último sitio en `ui.conf` y no se sale de la pantalla. `ghostctl` no crea atajos: `escribir` y `posicion` necesitan su tecla en Hyprland.
+
+La ventana flotante anterior queda como respaldo: crea `$XDG_RUNTIME_DIR/ghost/ui-ventana` y reinicia Ghost. Ahí pulsar el panel sí le da el foco.
+
 ## Una sola vista
 
 «Abrir» en el panel lleva a Voz, que ya sirve sin escuchar: arriba el selector Q&A, Técnico y Rápido; abajo un campo para escribir o pegar una pregunta, «Leer pantalla» (en Técnico, «Leer ejercicio», que recorta la última ventana que usaste, en cualquier monitor) y las fuentes. La tecla `Super+Alt+R` lee la ventana como ejercicio, salvo que hayas fijado Q&A. «Escuchar» despliega bajo la barra los ajustes de audio y «Empezar a escuchar»; pulsarlo otra vez deja de escuchar sin borrar las respuestas: la que esté en curso termina y las preguntas en espera se descartan. Apagar Auto cancela la consulta que hizo Auto, no la que escribiste. La primera vez sale una tarjeta con tres caminos (escuchar, resolver un ejercicio, una gráfica o un test); `bienvenida` en `ui.conf` recuerda que ya se vio. Sin turnos, Técnico explica cómo darle el ejercicio y Q&A deja una pista corta. «?» muestra todas las teclas. «+» junto a Fuentes abre aquí mismo el gestor de fuentes del chat, sin perder la sesión.
@@ -28,7 +43,7 @@ Las teclas nunca se pierden: con Voz cerrada, la abren y hacen la acción; si no
 
 ## Chat local
 
-En Qt, abre Chat y elige una consulta o escribe una pregunta sobre la captura, el parche o los límites de detección. Enter envía y Escape cierra el panel de conversación. Las respuestas se calculan con el estado disponible al preguntar. El chat empieza en modo local. Para enviar preguntas a Google elige «Activar Gemini».
+En Qt, abre Chat y elige una consulta o escribe una pregunta sobre la captura, el parche o los límites de detección. Enter envía. Escape devuelve el teclado a tu ventana sin cerrar el chat. Las respuestas se calculan con el estado disponible al preguntar. El chat empieza en modo local. Para enviar preguntas a Google elige «Activar Gemini».
 
 La interfaz conserva hasta 12 intercambios en memoria. Cerrar el chat conserva el borrador. Limpiar vacía el hilo y el campo de texto. Pausar y borrar pide la pausa de privacidad a ghostd y descarta la conversación cuando se confirma. Reanudar empieza un hilo vacío. La interfaz temporal de Quickshell sigue sin chat.
 

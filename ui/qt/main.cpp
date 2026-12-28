@@ -212,7 +212,7 @@ class Util : public QObject {
 public:
     Q_INVOKABLE QVariant margenes(int l, int t, int r, int b) const { return QVariant::fromValue(QMargins(l, t, r, b)); }
 
-    // Modo ventana. Wayland no da al cliente su posición ni la del cursor: se piden al
+    // Wayland no da al cliente la posición del cursor ni la de su ventana: se piden al
     // socket de órdenes de Hyprland (sin lanzar procesos, para poder hacerlo cada fotograma).
     QByteArray hypr(const QString &orden) const {
         const QString sig = qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
@@ -285,9 +285,9 @@ int main(int argc, char **argv) {
     if (qEnvironmentVariableIsEmpty("XDG_RUNTIME_DIR"))
         return 1;
     qputenv("QT_QPA_PLATFORM", "wayland");
-    // Por defecto, ventana flotante normal: la mueve Hyprland (reglas de la clase ghost-ui).
-    // Con $XDG_RUNTIME_DIR/ghost/ui-capa, vuelve a la capa layer-shell.
-    const bool modoVentana = !QFile::exists(qEnvironmentVariable("XDG_RUNTIME_DIR") + "/ghost/ui-capa");
+    // Por defecto, capa layer-shell: ni el ratón ni los clics le quitan el foco a tu ventana.
+    // Con $XDG_RUNTIME_DIR/ghost/ui-ventana, ventana flotante normal (reglas de la clase ghost-ui).
+    const bool modoVentana = QFile::exists(qEnvironmentVariable("XDG_RUNTIME_DIR") + "/ghost/ui-ventana");
     if (!modoVentana)
         qputenv("QT_WAYLAND_SHELL_INTEGRATION", "layer-shell");
     QGuiApplication app(argc, argv);
@@ -313,7 +313,6 @@ int main(int argc, char **argv) {
     vigia.start(200);
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&util, modoVentana] { if (modoVentana) util.iconoBordes(true); });
     engine.setInitialProperties({{"lectura", QVariant::fromValue(&lectura)},{"contexto", QVariant::fromValue(&contexto)},{"voz", QVariant::fromValue(&voz)},{"reducirMovimiento", qEnvironmentVariableIntValue("GHOST_REDUCIR_MOVIMIENTO") == 1},
-                                 {"margen", QVariant::fromValue(QMargins(0, 12, 12, 0))},
                                  {"util", QVariant::fromValue(&util)},
                                  {"modoVentana", modoVentana}});
     engine.load(QUrl::fromLocalFile(app.applicationDirPath() + (modoVentana ? "/GhostVentana.qml" : "/Ghost.qml")));

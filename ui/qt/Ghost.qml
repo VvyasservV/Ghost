@@ -1,6 +1,9 @@
 import QtQuick
+import QtCore
 import org.kde.layershell 1.0 as LayerShell
 
+// Ghost como capa layer-shell (por defecto). Una capa sin teclado no recibe el foco ni al pasar el
+// ratón ni al pulsarla, que es lo que se quiere de un HUD. GhostVentana.qml es el respaldo.
 Window {
     id: ventana
     property var estado: null
@@ -8,25 +11,10 @@ Window {
     required property var lectura
     required property var voz
     required property bool reducirMovimiento
-    required property var margen
     property var util: null
     property bool modoVentana: false
-    title: "Ghost"
-    // Posición libre: el usuario coloca el panel donde no desvíe la mirada.
-    property real posX: -1
-    property real posY: 12
-    LayerShell.Window.margins: util && posX >= 0 ? util.margenes(Math.round(posX), Math.round(posY), 0, 0) : margen
-    // Arriba: centrado bajo la cámara. Centro: tercio superior, a la altura de la mirada.
-    function colocar(donde) {
-        posX = donde === "esquina" ? Math.max(0, Screen.width - width - 12) : Math.max(0, (Screen.width - width) / 2)
-        posY = donde === "centro" ? Math.max(0, Screen.height / 3 - height / 2) : 12
-    }
-    function mover(dx, dy) {
-        if (posX < 0) posX = Math.max(0, Screen.width - width - 12)
-        posX = Math.max(0, Math.min(Screen.width - width, posX + dx))
-        posY = Math.max(0, Math.min(Screen.height - height, posY + dy))
-    }
     signal solicitud(string orden)
+    title: "Ghost"
     visible: false
     width: panel.anchoDeseado
     height: panel.implicitHeight
@@ -36,15 +24,81 @@ Window {
     function accion(nombre) { panel.accion(nombre) }
     LayerShell.Window.scope: "ghost-ui"
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
-    LayerShell.Window.anchors: util && posX >= 0 ? (LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft)
-        : (LayerShell.Window.AnchorTop | LayerShell.Window.AnchorRight)
+    LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
     LayerShell.Window.exclusionZone: -1
-    LayerShell.Window.keyboardInteractivity: panel.chat && estado && estado.privacidad === "activa"
-        ? LayerShell.Window.KeyboardInteractivityOnDemand : LayerShell.Window.KeyboardInteractivityNone
+    // Exclusive y no OnDemand: Hyprland no da el foco al pasar a OnDemand, espera a que el ratón se
+    // mueva sobre la capa. Con Exclusive lo da al momento, y al volver a None lo devuelve sin mover
+    // el cursor.
+    LayerShell.Window.keyboardInteractivity: panel.escribiendo
+        ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
     onVisibleChanged: {
         panel.oculto = !visible
-        if (!visible) { panel.chat = false; panel.atravesar = false }
+        if (!visible) { panel.chat = false; panel.atravesar = false; arrastre.activo = false }
     }
+
+    // Posición. «lugar» es una posición rápida, que se recalcula si Ghost cambia de ancho; vacío,
+    // manda x, y (donde se soltó al arrastrar). Compartida con la ventana flotante.
+    Settings {
+        id: posicion
+        category: "ventana"
+        property int x: -1
+        property int y: -1
+        property string lugar: ""
+    }
+    readonly property string lugar: posicion.lugar || (posicion.x < 0 ? "esquina" : "")
+    readonly property real quiereX: arrastre.activo ? arrastre.x : lugar === "esquina" ? Screen.width - width - 12
+        : lugar === "izquierda" ? 12 : lugar ? (Screen.width - width) / 2 : posicion.x
+    readonly property real quiereY: arrastre.activo ? arrastre.y : lugar === "centro" ? Screen.height * 0.2
+        : lugar ? 12 : posicion.y
+    // Siempre entera dentro de la pantalla, también cuando crece.
+    readonly property int posX: Math.round(Math.max(0, Math.min(Screen.width - width, quiereX)))
+    readonly property int posY: Math.round(Math.max(0, Math.min(Screen.height - height, quiereY)))
+    LayerShell.Window.margins: util.margenes(posX, posY, 0, 0)
+    // layer-shell-qt envía los márgenes sin hacer commit, y Hyprland los guarda hasta el siguiente.
+    // Mover Ghost no cambia nada de lo que dibuja, así que hay que pedir el fotograma.
+    onPosXChanged: update()
+    onPosYChanged: update()
+    function colocar(donde) {
+        const orden = ["esquina", "centro", "izquierda", "arriba"]
+        posicion.lugar = donde === "siguiente" ? orden[(orden.indexOf(lugar) + 1) % orden.length] : donde
+    }
+
+    // Arrastre con la posición global del cursor. Las coordenadas del ratón dentro de Ghost no sirven:
+    // se mueven con él y el desplazamiento se suma dos veces, que es por lo que iba a saltos.
+    QtObject {
+        id: arrastre
+        property bool activo: false
+        property real dx: 0
+        property real dy: 0
+        property real x: 0
+        property real y: 0
+        function empezar() {
+            const c = ventana.util.cursor()
+            if (c.length !== 2) return
+            dx = c[0] - ventana.posX; dy = c[1] - ventana.posY
+            x = ventana.posX; y = ventana.posY
+            activo = true
+        }
+        function seguir() {
+            const c = ventana.util.cursor()
+            if (c.length === 2) { x = c[0] - dx; y = c[1] - dy }
+        }
+        function soltar() {
+            const px = ventana.posX, py = ventana.posY
+            // Un clic en la barra sin mover nada no cambia la posición rápida.
+            if (px !== Math.round(inicioX) || py !== Math.round(inicioY)) { posicion.x = px; posicion.y = py; posicion.lugar = "" }
+            activo = false
+        }
+        property real inicioX: 0
+        property real inicioY: 0
+        onActivoChanged: if (activo) { inicioX = x; inicioY = y }
+    }
+    Timer {
+        interval: 16; repeat: true
+        running: arrastre.activo
+        onTriggered: arrastre.seguir()
+    }
+
     PanelGhost {
         id: panel
         width: parent.width
@@ -63,12 +117,13 @@ Window {
                 altoMaximo: panel.altoMaximo
                 onSolicitar: orden => ventana.solicitud(orden)
                 onCerrar: panel.chat = false
+                onPedirTeclado: campo => panel.pedirTeclado(campo)
+                onSoltarTeclado: panel.soltarTeclado()
             }
         }
         onSolicitar: orden => ventana.solicitud(orden)
-        onMover: (dx, dy) => ventana.mover(dx, dy)
         onColocar: donde => ventana.colocar(donde)
-        moverPorSistema: ventana.modoVentana
-        onArrastreInicio: if (ventana.modoVentana) ventana.startSystemMove()
+        onArrastreInicio: arrastre.empezar()
+        onArrastrandoChanged: if (!arrastrando && arrastre.activo) { arrastre.seguir(); arrastre.soltar() }
     }
 }

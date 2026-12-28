@@ -436,7 +436,7 @@ Column {
     }
     // Atajos globales que llegan del panel (ghostctl → ghostd → interfaz).
     Connections {
-        target: vista.panel
+        target: vista.panel || null
         function onAccionRecibida(nombre) {
             if (!vista.activa) { vista.avisar("Ghost no puede atender la tecla ahora."); return }
             if (nombre === "fase_siguiente" || nombre === "fase_anterior") {
@@ -449,6 +449,8 @@ Column {
                 if (vista.ocupado()) return
                 if (vista.modoActual === "tecnico" && vista.preguntaActual()) vista.accionTecnica("fix")
                 else vista.conGemini(() => vista.preguntar("Resuelve el ejercicio o el error que se ve en la pantalla.", false, "", "tecnico", "", true))
+            } else if (nombre === "escribir") {
+                vista.escribir()
             } else if (nombre === "portapapeles") {
                 vista.pegarPortapapeles()
             } else if (nombre === "copiar") {
@@ -554,6 +556,15 @@ Column {
         if (i === 0) alternarEscucha()
         else if (i === 1) elegirModo("tecnico")
         else rapido = true
+    }
+    // Super+Alt+W: al campo de la nota o regla abierta en Fuentes; si no, al de la pregunta.
+    function escribir() {
+        const enFuentes = marcoFuentes.visible && gestorFuentes.item ? gestorFuentes.item.campoVisible() : null
+        if (enFuentes) { panel.pedirTeclado(enFuentes); return }
+        rapido = false
+        configEscucha = false
+        verAyuda = false
+        panel.pedirTeclado(campo)
     }
     // Tecla que abrió Voz: se atiende una vez cargada, por el mismo camino que las demás.
     function atenderPendiente() {
@@ -791,20 +802,9 @@ Column {
         MouseArea {
             id: arrastre
             anchors.fill: parent
-            property real px: 0
-            property real py: 0
-            property real dx: 0
-            property real dy: 0
-            onPressed: m => { px = m.x; py = m.y; dx = 0; dy = 0; vista.panel.arrastreExterno = true; vista.panel.arrastreInicio() }
-            onPositionChanged: m => { if (pressed && !vista.panel.moverPorSistema) { dx = m.x - px; dy = m.y - py } }
-            onReleased: { aplicar(); vista.panel.arrastreExterno = false }
+            onPressed: { vista.panel.arrastreExterno = true; vista.panel.arrastreInicio() }
+            onReleased: vista.panel.arrastreExterno = false
             onCanceled: vista.panel.arrastreExterno = false
-            function aplicar() {
-                if (dx === 0 && dy === 0) return
-                vista.panel.mover(dx, dy)
-                dx = 0; dy = 0
-            }
-            Timer { interval: 40; repeat: true; running: arrastre.pressed; onTriggered: arrastre.aplicar() }
         }
         WheelHandler {
             target: null
@@ -1201,6 +1201,8 @@ Column {
         readonly property bool reducirMovimiento: vista.panel ? vista.panel.reducirMovimiento : true
         readonly property bool activa: !!vista.panel && !!vista.panel.estado && vista.panel.estado.privacidad === "activa"
         function capa(a) { return vista.panel ? vista.panel.capa(a) : Qt.rgba(1, 1, 1, a) }
+        function pedirTeclado(c) { if (vista.panel) vista.panel.pedirTeclado(c) }
+        function soltarTeclado() { if (vista.panel) vista.panel.soltarTeclado() }
     }
     // Ayuda «?»: todas las teclas, agrupadas por lo que haces.
     Rectangle {
@@ -1223,7 +1225,7 @@ Column {
                 spacing: 24
                 Repeater {
                     model: [
-                        [["Siempre", ""], ["Copilot", "Mostrar u ocultar Ghost"], ["Super Alt ↑ ↓", "Más o menos transparente"], ["Super Alt T", "Que los clics pasen detrás"],
+                        [["Siempre", ""], ["Copilot", "Mostrar u ocultar Ghost"], ["Super Alt ↑ ↓", "Más o menos transparente"], ["Super Alt T", "Que los clics pasen detrás"], ["Super Alt W", "Escribir en Ghost; Esc para volver"], ["Super Alt P", "Cambiar Ghost de sitio"],
                          ["Gráficas y tests", ""], ["Super Alt Q", "Resolver lo que hay en pantalla"], ["Super Alt A", "Guardar esta pantalla para después"]],
                         [["Ejercicios", ""], ["Super Alt R", "Leer la ventana del ejercicio"], ["Super Alt V", "Preguntar lo que copiaste"], ["Super Alt ← →", "Paso anterior o siguiente"],
                          ["Super Alt C", "Copiar el código del paso"], ["Super Alt E", "Arreglar un error"], ["Super Alt D", "Partir en más pasos"], ["Super Alt S", "Ver la solución completa"]]
@@ -1290,7 +1292,8 @@ Column {
             sourceComponent: ScrollView {
                 clip: true
                 contentWidth: availableWidth
-                Contexto { width: parent ? parent.width : 0; chat: puente }
+                function campoVisible() { return gestor.campoVisible() }
+                Contexto { id: gestor; width: parent ? parent.width : 0; chat: puente }
             }
         }
     }
@@ -1963,6 +1966,7 @@ Column {
                 border.color: campo.activeFocus ? vista.acento : vista.bordeBurbuja
             }
             onAccepted: if (vista.enviarEscrito(text)) text = ""
+            onReleased: vista.panel.pedirTeclado(campo)
             // Ghost no cambia la forma del cursor (ver PanelGhost): la barra de texto saldría en lo compartido.
             HoverHandler { cursorShape: Qt.ArrowCursor }
         }

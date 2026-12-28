@@ -31,6 +31,14 @@ Column {
     property real altoMaximo: 700
     signal solicitar(string orden)
     signal cerrar()
+    signal pedirTeclado(Item campo)
+    signal soltarTeclado()
+    // El campo en el que se escribiría ahora mismo: la revisión, una nota abierta o la pregunta.
+    function campoVisible() {
+        if (revision.active) return revision.item.campo
+        if (gestion) return gestor.item ? gestor.item.campoVisible() : null
+        return historial.visible && historial.item ? historial.item.campo : null
+    }
     readonly property bool activa: !!estado && estado.privacidad === "activa"
     property bool claro: false
     readonly property color tinta: claro ? "#1c1c1e" : "#f4f4f1"
@@ -54,6 +62,7 @@ Column {
     TextMetrics { id: medidaMensaje; font.pixelSize: 14 }
     function medir(t) { medidaMensaje.text = t; anchoTexto = Math.max(anchoTexto, medidaMensaje.advanceWidth) }
     spacing: 12
+    // Solo en la ventana de respaldo: en la capa, Escape lo toma antes PanelGhost para devolver el teclado.
     Keys.onEscapePressed: if (revision.active || lectura.ocupada) limpiarLectura(); else if (gestion) gestion=false; else cerrar()
     onVisibleChanged: if (!visible) {desconectar(); limpiarLectura(); focus=false; gestion=false}
 
@@ -191,7 +200,7 @@ Column {
             visible: !chat.gestion && !revision.active
             text: chat.lectura.ocupada ? "Cancelar" : "Elegir área"
             sugerencia: true
-            onClicked: chat.lectura.ocupada ? chat.limpiarLectura() : chat.lectura.iniciar()
+            onClicked: { chat.soltarTeclado(); if (chat.lectura.ocupada) chat.limpiarLectura(); else chat.lectura.iniciar() }
         }
         Accion {
             visible: chat.nube && !chat.lectura.ocupada
@@ -223,6 +232,7 @@ Column {
         visible: active
         sourceComponent: Column {
             property alias contenido: area.text
+            readonly property Item campo: area
             property string original
             property string propuesta
             property string editada
@@ -256,6 +266,7 @@ Column {
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
+                    onReleased: chat.pedirTeclado(area)
                     background: Rectangle { color: chat.capa(0.10); radius: 10 }
                 }
             }
@@ -292,6 +303,7 @@ Column {
             Column {
                 id: hilo
                 spacing: 12
+                readonly property Item campo: editor
                 property bool esperando: false
                 function terminarIA(texto, envio, ok) {
                     if (!esperando || !mensajes.count) return
@@ -511,6 +523,7 @@ Column {
                         leftPadding: 0; rightPadding: 0
                         selectionColor: chat.capa(0.4)
                         onAccepted: if (!inputMethodComposing) hilo.enviar(text)
+                        onReleased: chat.pedirTeclado(editor)
                     }
                     Accion {
                         id: enviar

@@ -27,3 +27,12 @@ Lo que cambia:
 - **Aspecto.** Fondo translúcido sin desenfoque y opacidad ajustable, con temas claro, oscuro y automático.
 
 La exclusión de la captura con la ventana flotante quedó probada en vivo ([G5](../../evidencia/receptor-ghost/g5-ventana-flotante-meet.md)). El usuario comprobó además que pulsar el panel no quita el foco a la ventana en la que escribe y que Ghost sigue encima de una aplicación a pantalla completa. La nota cambia la forma de la superficie, no la decisión de usar Qt y QML.
+
+## Nota del 27 de diciembre de 2026: vuelta a la capa
+
+Con `follow_mouse`, la ventana flotante le quitaba el foco a la ventana de trabajo al pasar el ratón o al pulsarla, en contra de lo que decía la nota anterior. El usuario pidió volver a la capa. Desde esta nota `Ghost.qml` es la interfaz por defecto, y la ventana queda como respaldo creando `$XDG_RUNTIME_DIR/ghost/ui-ventana`. El archivo `ui-capa` ya no se usa.
+
+- **Teclado.** La capa no lo acepta (`None`) salvo mientras se escribe en un campo, cuando pasa a `Exclusive`. Se descartó `OnDemand` porque Hyprland 0.57.2 no da el foco al activarlo.
+- **Arrastre.** Los saltos venían de sumar coordenadas relativas al propio panel. Ahora sigue la posición global del cursor, como la ventana, y pide un fotograma en cada paso, porque `layer-shell-qt` envía los márgenes sin commit y Hyprland no los aplica hasta el siguiente.
+- **Posición.** Hay cuatro posiciones rápidas (arriba a la izquierda, arriba en el centro, arriba a la derecha y centro), y Ghost recuerda la última posición y no se sale de la pantalla.
+- **Captura.** Depende de la regla de capa `no_screen_share` para el nombre `ghost-ui`. En el código de Hyprland recibe el mismo trato que la ventana. El usuario comprobó el 28 de diciembre que Ghost no sale al compartir la pantalla.

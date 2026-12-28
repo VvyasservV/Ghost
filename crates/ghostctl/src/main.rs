@@ -2,7 +2,7 @@
 //!
 //! Uso: ghostctl [--json] estado|ocultar|mostrar|alternar|reactivar|pausar-privacidad|reanudar-privacidad
 //!      ghostctl fase-siguiente|fase-anterior|mas-opaco|menos-opaco|atravesar|fix|portapapeles
-//!      ghostctl copiar|solucion|fases|capturar
+//!      ghostctl copiar|solucion|fases|capturar|escribir|posicion
 //!      ghostctl rapido anexar|resolver|reanalizar|limpiar
 //! `alternar` oculta Ghost si se ve y lo muestra si no (para un solo atajo de teclado).
 //! Las del segundo grupo son acciones de la interfaz para atajos globales de Hyprland.
@@ -16,9 +16,9 @@ fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let crudo = args.iter().any(|a| a == "--json");
     args.retain(|a| a != "--json");
-    const USO: &str = "uso: ghostctl [--json] estado|ocultar|mostrar|alternar|reactivar|pausar-privacidad|reanudar-privacidad\n       ghostctl fase-siguiente|fase-anterior|mas-opaco|menos-opaco|atravesar|fix|portapapeles\n       ghostctl copiar|solucion|fases|capturar\n       ghostctl rapido anexar|resolver|reanalizar|limpiar";
+    const USO: &str = "uso: ghostctl [--json] estado|ocultar|mostrar|alternar|reactivar|pausar-privacidad|reanudar-privacidad\n       ghostctl fase-siguiente|fase-anterior|mas-opaco|menos-opaco|atravesar|fix|portapapeles\n       ghostctl copiar|solucion|fases|capturar|escribir|posicion\n       ghostctl rapido anexar|resolver|reanalizar|limpiar";
     let accion = match args.first().map(String::as_str) {
-        Some(a @ ("fase-siguiente" | "fase-anterior" | "mas-opaco" | "menos-opaco" | "atravesar" | "fix" | "portapapeles" | "copiar" | "solucion" | "fases" | "capturar")) => {
+        Some(a @ ("fase-siguiente" | "fase-anterior" | "mas-opaco" | "menos-opaco" | "atravesar" | "fix" | "portapapeles" | "copiar" | "solucion" | "fases" | "capturar" | "escribir" | "posicion")) => {
             Some(a.replace('-', "_"))
         }
         Some("rapido") => match args.get(1).map(String::as_str) {

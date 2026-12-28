@@ -12,7 +12,7 @@ Desde la raíz del proyecto, ejecuta `./ghost` en tu sesión de Hyprland. El pri
 - **Ocultar** retira el panel local. Para recuperarlo ejecuta `./ghost` en otra terminal desde esta carpeta, o `ghostctl alternar` desde un atajo de Hyprland.
 - **Reactivar** aparece cuando el núcleo permite volver a activar el autoocultado.
 
-La visibilidad local y la exclusión en la transmisión son independientes. El lanzador no cambia la configuración de Hyprland. El panel es una ventana flotante de clase `ghost-ui` y necesita una regla propia (flotante, fijada, sin foco inicial y `no_screen_share`), configurada por separado; ver la nota del [ADR-0007](docs/adr/0007-interfaz-qt.md). Un parche activo no garantiza que el receptor deje de ver el panel.
+La visibilidad local y la exclusión en la transmisión son independientes. El lanzador no cambia la configuración de Hyprland. El panel es una capa `layer-shell` de nombre `ghost-ui` y necesita una regla de capa propia con `no_screen_share`, configurada por separado; ver las notas del [ADR-0007](docs/adr/0007-interfaz-qt.md). Un parche activo no garantiza que el receptor deje de ver el panel.
 
 ## Organización
 

@@ -1,8 +1,9 @@
 import QtQuick
 import QtCore
 
-// Variante experimental: ventana flotante normal, sin layer-shell. Hyprland la mueve
-// (reglas de la clase ghost-ui). No usa LayerShell.Window: con solo tocar sus
+// Respaldo: ventana flotante normal, sin layer-shell (se activa con $XDG_RUNTIME_DIR/ghost/ui-ventana).
+// Hyprland la trata como a cualquier ventana, así que pulsarla le da el foco (reglas de la clase
+// ghost-ui). No usa LayerShell.Window: con solo tocar sus
 // propiedades, layer-shell-qt convierte la ventana en capa.
 Window {
     id: ventana
@@ -11,7 +12,6 @@ Window {
     required property var lectura
     required property var voz
     required property bool reducirMovimiento
-    property var margen
     property var util: null
     property bool modoVentana: true
     signal solicitud(string orden)
@@ -104,6 +104,8 @@ Window {
                 altoMaximo: panel.altoMaximo
                 onSolicitar: orden => ventana.solicitud(orden)
                 onCerrar: panel.chat = false
+                onPedirTeclado: campo => panel.pedirTeclado(campo)
+                onSoltarTeclado: panel.soltarTeclado()
             }
         }
         onSolicitar: orden => ventana.solicitud(orden)

@@ -91,6 +91,12 @@ with tempfile.TemporaryDirectory(prefix="ghost-") as tmp:
         assert hasta("accion", "accion", "capturar") == ["visible", "capturar"], "primero se muestra y luego actúa"
         assert ctl("fix").returncode == 0
         assert hasta("accion", "accion", "fix") == ["fix"], "ya visible, no repite la orden"
+        assert ctl("ocultar").returncode == 0
+        hasta("orden", "visibilidad", "oculta")
+        assert ctl("escribir").returncode == 0, "ghostctl conoce «escribir»"
+        assert hasta("accion", "accion", "escribir") == ["visible", "escribir"], "para escribir hay que ver Ghost"
+        assert ctl("posicion").returncode == 0, "ghostctl conoce «posicion»"
+        assert hasta("accion", "accion", "posicion") == ["posicion"]
     finally:
         ghostd.terminate()
         ghostd.wait(5)

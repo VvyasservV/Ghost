@@ -78,8 +78,9 @@ Column {
         categoria.currentIndex = f ? Math.max(0, tipos.indexOf(f.tipo)) : 0
         titulo.text = f ? f.titulo : ""
         nota.text = f ? f.valor : ""
-        titulo.forceActiveFocus()
+        raiz.chat.pedirTeclado(titulo)
     }
+    function campoVisible() { return edicion ? titulo : reglas ? instruccion : null }
     function salir() {
         titulo.text = ""
         nota.text = ""
@@ -153,6 +154,7 @@ Column {
                 color: raiz.chat.tinta
                 background: Rectangle {radius: 10; color: raiz.fondo; border.color: instruccion.activeFocus ? raiz.acento : "transparent"}
                 onTextChanged: raiz.restaurando=false
+                onReleased: raiz.chat.pedirTeclado(instruccion)
             }
         }
         Row {
@@ -238,7 +240,7 @@ Column {
         }
         Row {
             width: parent.width; spacing: 6
-            Boton { width: (raiz.width-6)/2; text: "+ PDF"; enabled: !raiz.ctx.ocupado; onClicked: archivo.open() }
+            Boton { width: (raiz.width-6)/2; text: "+ PDF"; enabled: !raiz.ctx.ocupado; onClicked: { raiz.chat.soltarTeclado(); archivo.open() } }
             Boton { width: (raiz.width-6)/2; text: "+ Nota o enlace"; marcado: true; enabled: !raiz.ctx.ocupado; onClicked: raiz.editar(null) }
         }
         Rotulo {
@@ -253,6 +255,7 @@ Column {
             id: titulo; width: parent.width; height: 36
             placeholderText: "Título opcional"; maximumLength: 90; color: raiz.chat.tinta
             placeholderTextColor: raiz.chat.suave; selectByMouse: true
+            onReleased: raiz.chat.pedirTeclado(titulo)
             background: Rectangle { radius: 9; color: raiz.fondo; border.color: titulo.activeFocus ? raiz.acento : "transparent" }
         }
         ScrollView {
@@ -262,6 +265,7 @@ Column {
                 textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                 placeholderText: [4,5].includes(categoria.currentIndex) ? "Pega el enlace y resume tu perfil. Ghost no visita la URL." : "Qué hiciste, con qué herramientas y qué resultado obtuviste…"
                 color: raiz.chat.tinta; placeholderTextColor: raiz.chat.suave
+                onReleased: raiz.chat.pedirTeclado(nota)
                 background: Rectangle { radius: 9; color: raiz.fondo; border.color: nota.activeFocus ? raiz.acento : "transparent" }
             }
         }

@@ -39,11 +39,46 @@ Rectangle {
     // Atajos globales. La opacidad y el click-through los resuelve el panel; el resto, Voz.
     property bool atravesar: false
     signal accionRecibida(string nombre)
+    // Teclado bajo demanda (modo capa). Ghost no lo acepta salvo mientras se escribe en un campo:
+    // así ni pasar el ratón ni pulsar un botón le quita el foco a la ventana en la que trabajas.
+    // Quien tiene un campo llama a pedirTeclado(campo); si el campo deja de verse, se suelta solo.
+    property Item campoActivo: null
+    readonly property bool escribiendo: !!campoActivo && campoActivo.visible && !oculto && !moverPorSistema
+                                        && !!estado && estado.privacidad === "activa"
+    onEscribiendoChanged: if (!escribiendo) Qt.callLater(olvidarCampo); else salida.dentro = presencia.hovered
+    function pedirTeclado(campo) {
+        if (!campo || !campo.visible) return
+        campo.forceActiveFocus()
+        campoActivo = campo
+    }
+    function soltarTeclado() { campoActivo = null; salida.stop() }
+    // El campo dejó de verse: que no vuelva a pedir el teclado solo si reaparece.
+    function olvidarCampo() { if (!escribiendo) soltarTeclado() }
+    Shortcut { sequence: "Escape"; enabled: panel.escribiendo; onActivated: panel.soltarTeclado() }
+    // Sacar el ratón de Ghost devuelve el teclado, con un margen para los roces. Si Ghost se encogió
+    // bajo el puntero, no cuenta como salir.
+    Timer {
+        id: salida
+        property bool dentro: false
+        property real cambioTamano: 0
+        interval: 500
+        onTriggered: if (!presencia.hovered) panel.soltarTeclado()
+    }
+    onWidthChanged: salida.cambioTamano = Date.now()
+    onHeightChanged: salida.cambioTamano = Date.now()
+    function ratonEncima(si) {
+        if (si) { salida.stop(); salida.dentro = true; return }
+        if (escribiendo && salida.dentro && Date.now() - salida.cambioTamano > 300) salida.restart()
+        salida.dentro = false
+    }
     function accion(nombre) {
         if (nombre === "mas_opaco" || nombre === "menos_opaco") {
             const paso = nombre === "mas_opaco" ? 0.05 : -0.05
             if (hudVisible) ajustarLectura(paso); else ajustarFondo(paso)
         } else if (nombre === "atravesar") atravesar = !atravesar
+        else if (nombre === "posicion") colocar("siguiente")
+        else if (nombre === "escribir" && escribiendo) soltarTeclado()
+        else if (nombre === "escribir" && chat && cargaChat.item) pedirTeclado(cargaChat.item.campoVisible())
         else if (!audio && ["rapido_auto", "rapido_pausa", "rapido_sigue"].includes(nombre)) return
         else if (!audio && voz && !pausado && estado && estado.privacidad === "activa") {
             // Con Voz cerrada la tecla no se pierde: abre Voz y se atiende en cuanto carga.
@@ -87,17 +122,18 @@ Rectangle {
     function ajustarLectura(paso) { opacidadLectura = Math.min(0.95, Math.max(0.1, Math.round((opacidadLectura + paso) * 20) / 20)) }
     // Fondo translúcido: lo de debajo debe verse (GHOST_CONTEXT, Notch flotante).
     property real opacidad: 0.32
-    signal mover(real dx, real dy)
+    // «izquierda», «arriba» (centrado), «esquina» (arriba a la derecha), «centro» o «siguiente».
     signal colocar(string donde)
     signal arrastreInicio()
-    // En la variante de ventana flotante, el compositor mueve la ventana.
+    // Variante de ventana flotante (respaldo): sin posiciones rápidas ni teclado bajo demanda.
     property bool moverPorSistema: false
     readonly property bool arrastrando: asa.pressed || arrastreExterno
     implicitHeight: cuerpo.height + (hudVisible ? 0 : 28)
     radius: 18
     // En HUD el fondo desaparece: se ve el editor y solo tiñen la barra y las burbujas.
     color: hudVisible ? "transparent" : claro ? Qt.rgba(0.97, 0.97, 0.96, opacidad) : Qt.rgba(0.06, 0.06, 0.07, opacidad)
-    border.color: hudVisible ? "transparent" : capa(0.18)
+    // Mientras el teclado está en Ghost, el borde lo dice.
+    border.color: escribiendo ? (claro ? "#7a1f33" : "#f3b3bd") : hudVisible ? "transparent" : capa(0.18)
 
     function efecto() {
         if (!valor) return "Sin datos"
@@ -224,24 +260,11 @@ Rectangle {
             width: parent.width
             height: Math.max(42, resumen.height)
             // Arrastrar la cabecera mueve el panel adonde no desvíe la mirada.
-            // La capa se mueve con retraso: se aplica como mucho cada 40 ms, para no
-            // sumar dos veces el mismo desplazamiento mientras el compositor lo aplica.
+            // La ventana lee la posición global del cursor mientras dura «arrastrando».
             MouseArea {
                 id: asa
                 anchors.fill: parent
-                property real px: 0
-                property real py: 0
-                property real dx: 0
-                property real dy: 0
-                onPressed: m => { px = m.x; py = m.y; dx = 0; dy = 0; panel.arrastreInicio() }
-                onPositionChanged: m => { if (pressed && !panel.moverPorSistema) { dx = m.x - px; dy = m.y - py } }
-                onReleased: aplicar()
-                function aplicar() {
-                    if (dx === 0 && dy === 0) return
-                    panel.mover(dx, dy)
-                    dx = 0; dy = 0
-                }
-                Timer { interval: 40; repeat: true; running: asa.pressed; onTriggered: asa.aplicar() }
+                onPressed: panel.arrastreInicio()
             }
             // Rueda sobre la cabecera: opacidad del fondo en pasos de 5 %, sin abrir el menú.
             WheelHandler {
@@ -413,13 +436,14 @@ Rectangle {
                 width: parent.width
                 spacing: 6
                 Etiqueta {
-                    width: parent.width - arriba.width - centro.width - esquina.width - 18
+                    width: parent.width - izquierda.width - arriba.width - esquina.width - centro.width - 24
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Posición"
                 }
-                Boton { id: arriba; titulo: "Arriba"; onPulsado: panel.colocar("arriba") }
+                Boton { id: izquierda; titulo: "Izquierda"; Accessible.name: "Arriba a la izquierda"; onPulsado: panel.colocar("izquierda") }
+                Boton { id: arriba; titulo: "Arriba"; Accessible.name: "Arriba en el centro"; onPulsado: panel.colocar("arriba") }
+                Boton { id: esquina; titulo: "Derecha"; Accessible.name: "Arriba a la derecha"; onPulsado: panel.colocar("esquina") }
                 Boton { id: centro; titulo: "Centro"; onPulsado: panel.colocar("centro") }
-                Boton { id: esquina; titulo: "Esquina"; onPulsado: panel.colocar("esquina") }
             }
             Row {
                 width: parent.width
@@ -456,5 +480,10 @@ Rectangle {
                 Boton { id: ocultar; titulo: "Ocultar"; onPulsado: panel.solicitar("ocultar") }
             }
         }
+    }
+
+    HoverHandler {
+        id: presencia
+        onHoveredChanged: panel.ratonEncima(hovered)
     }
 }

@@ -303,9 +303,9 @@ impl Core {
 }
 
 /// Acciones que la interfaz atiende desde atajos globales (ghostctl).
-pub const ACCIONES_UI: [&str; 15] = [
+pub const ACCIONES_UI: [&str; 17] = [
     "fase_siguiente", "fase_anterior", "mas_opaco", "menos_opaco", "atravesar", "fix", "portapapeles",
-    "copiar", "solucion", "fases", "capturar",
+    "copiar", "solucion", "fases", "capturar", "escribir", "posicion",
     "rapido_anexar", "rapido_resolver", "rapido_reanalizar", "rapido_limpiar",
 ];
 
