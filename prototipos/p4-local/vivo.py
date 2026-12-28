@@ -378,20 +378,31 @@ class MotorLocal:
             if len(datos) == tamano and datos.startswith(voz):
                 self.confirmado = datos
 
+    def recoger(self, datos, pista):
+        """Solo retira una respuesta terminada, sin leer otra vez la tubería."""
+        if self.pendiente and self.confirmado is datos:
+            previa, _, _, tarea = self.pendiente
+            if previa == pista and tarea.done():
+                self.descartar_anticipo()
+                return tarea.result()
+        return None
+
+    def descartar_anticipo(self):
+        self.pendiente = self.confirmado = None
+        self.digital = False
+
     async def transcribir(self, canal, datos, instante):
         self.ocupado = True
         try:
             pista = self.idiomas.pista(canal, instante)
             if self.pendiente:
-                anterior, _, _, tarea = self.pendiente
                 # Drenar siempre la respuesta antes de escribir otra orden.
-                linea = await tarea
+                await self.pendiente[-1]
                 if canal == "sistema":
-                    vale = anterior == pista and self.confirmado is datos
-                    self.pendiente = self.confirmado = None
-                    self.digital = False
-                    if vale:
+                    linea = self.recoger(datos, pista)
+                    if linea is not None:
                         return linea
+                    self.descartar_anticipo()
             return await self.ejecutar(pista, datos)
         finally:
             self.ocupado = False
@@ -637,13 +648,50 @@ class Sesion:
                     if texto and not solo_relleno(texto):
                         self.anotar(canal, resultado["idioma"], texto)
                     continue
-                linea = await self.local.transcribir(canal, datos, instante)
-                if linea == b"sin_voz\n":
-                    continue
-                fiable, idioma, repetido, texto = linea.decode().rstrip("\n").split("\t",3)
-                await self.permiso()
-                if idiomas.aceptar(canal, instante, idioma, fiable == "1", texto):
-                    self.anotar(canal, idioma, texto.strip(), rango)
+                if canal == "micro" and (self.local.pendiente or self.consultas.texto):
+                    linea = await self.transcribir_micro(datos, instante)
+                else:
+                    linea = await self.local.transcribir(canal, datos, instante)
+                await self.publicar_local(canal, instante, rango, linea)
+
+    async def transcribir_micro(self, datos, instante):
+        # Solo la tarea del micro usa el motor. El consumidor de la cola puede
+        # publicar un anticipo ya calculado y sigue verificando cada permiso.
+        grupo = self.local.grupo
+        micro = grupo.create_task(self.local.transcribir("micro", datos, instante))
+        if self.local.pendiente:
+            await self.local.pendiente[-1]
+            if not self.cola.turnos and not micro.done() and not self.consultas.texto:
+                aviso = grupo.create_task(self.cola.disponible.wait())
+                try:
+                    await asyncio.wait((micro, aviso), return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    aviso.cancel()
+            if self.cola.turnos and self.cola.turnos[0][0] == "sistema":
+                canal, pcm, fin, rango = self.cola.turnos[0]
+                pista = self.local.idiomas.pista(canal, fin)
+                linea = self.local.recoger(pcm, pista)
+                if linea is not None:
+                    self.cola.get_nowait()
+                    await self.publicar_local(canal, fin, rango, linea)
+
+        # Respetar los 1,5 s incluso cuando el micrófono sigue transcribiendo.
+        while (not micro.done() and self.consultas.texto and not self.hablando
+               and not self.cola.sistema_pendiente()):
+            falta = self.consultas.ESPERA - (time.monotonic() - self.ultima_voz)
+            if falta > 0:
+                await asyncio.wait([micro], timeout=falta)
+            else:
+                await self.despachar()
+        return await micro
+
+    async def publicar_local(self, canal, instante, rango, linea):
+        if linea == b"sin_voz\n":
+            return
+        fiable, idioma, repetido, texto = linea.decode().rstrip("\n").split("\t", 3)
+        await self.permiso()
+        if self.local.idiomas.aceptar(canal, instante, idioma, fiable == "1", texto):
+            self.anotar(canal, idioma, texto.strip(), rango)
 
     async def ejecutar(self, canales, cierre):
         rt = Path(os.environ["XDG_RUNTIME_DIR"])

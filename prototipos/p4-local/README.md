@@ -68,6 +68,10 @@ La prueba con un servidor PipeWire aislado y dos fuentes virtuales simultáneas 
 
 ### Latencia de Auto con audio
 
+Cuando coinciden el micrófono y una pregunta del sistema, el proceso sigue leyendo un solo resultado de Whisper a la vez. Si la transcripción anticipada del sistema ya terminó y coincide con el audio confirmado y la pista de idioma del primer turno en cola, Ghost puede publicarla mientras procesa el micrófono. En este caso el texto del sistema puede aparecer antes que el del micrófono aunque el turno del micrófono haya cerrado primero.
+
+El micrófono tampoco impide que venza la pausa de 1,5 s de una pregunta ya transcrita. Si el sistema vuelve a hablar o tiene un turno por transcribir, la consulta espera. Se comprueba el permiso antes de publicar cada resultado. El audio de la consulta sigue procediendo solo del sistema y puede incluir menos silencio o ruido posterior al enviarse antes. La prueba `python3 -B prototipos/p4-local/prueba_solape.py` comprueba estos casos sin dispositivos ni red.
+
 Con transcripción local y Audio activado, Ghost puede empezar a transcribir después de ocho bloques de silencio digital (256 ms). Si hay ruido espera 14 bloques de señal baja (448 ms). Solo anticipa cuando el motor está libre, no hay turnos en cola y el turno no se acerca al corte de 11 s. El WAV de Auto se arma siempre a partir de la captura real.
 
 Si los ocho bloques son ceros, el motor supone que los seis siguientes también lo serán. Al llegar al bloque 14 comprueba el audio y la pista de idioma. Si difieren, espera la respuesta provisional, la descarta y usa el intento de 448 ms con el fondo real prolongado. Si el motor está ocupado y no se pudo hacer esa comprobación, el cierre verifica también los seis bloques previstos. Un intento descartado puede retrasar la siguiente transcripción.
