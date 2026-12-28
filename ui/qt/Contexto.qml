@@ -90,7 +90,7 @@ Column {
     Row {
         width: parent.width
         Rotulo {
-            width: parent.width - contador.width; text: raiz.edicion ? "Nota de perfil" : "Contexto"
+            width: parent.width - contador.width; text: raiz.edicion ? "Nota de perfil" : "Tus fuentes"
             font.pixelSize: 19; font.weight: Font.DemiBold
         }
         Rotulo {

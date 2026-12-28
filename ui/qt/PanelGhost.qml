@@ -157,10 +157,10 @@ Rectangle {
     function texto(id) {
         // Textos por mensaje_id (la Policy no redacta textos).
         switch (id) {
-        case "sin_transmision_observable": return "Sin captura detectada"
+        case "sin_transmision_observable": return "No detecto que compartas"
         case "transmision_sin_confirmar": return "Captura iniciada, sin confirmar"
-        case "captura_sin_portal": return "Captura sin portal"
-        case "transmision_sin_evidencia": return "Compartiendo · Sin verificar"
+        case "captura_sin_portal": return "Algo captura la pantalla"
+        case "transmision_sin_evidencia": return "Compartiendo · Sin probar aquí"
         case "transmision_advertencia": return "Compartiendo · Efecto estimado"
         case "transmision_compatible": return "Compartiendo · Con evidencia"
         case "transmision_version_nueva": return "Compartiendo · Versión sin probar"
@@ -215,8 +215,8 @@ Rectangle {
         property string valor
         width: parent.width
         spacing: 8
-        Etiqueta { width: 100; text: parent.titulo }
-        Etiqueta { width: parent.width - 108; text: parent.valor; color: panel.tinta; horizontalAlignment: Text.AlignRight }
+        Etiqueta { width: 160; text: parent.titulo }
+        Etiqueta { width: parent.width - 168; text: parent.valor; color: panel.tinta; horizontalAlignment: Text.AlignRight }
     }
 
     component Boton: Rectangle {
@@ -348,7 +348,7 @@ Rectangle {
         Row {
             visible: panel.reactivar
             spacing: 10
-            Etiqueta { width: parent.width - 10 - activar.width; anchors.verticalCenter: parent.verticalCenter; text: "Autoocultado suspendido" }
+            Etiqueta { width: parent.width - 10 - activar.width; anchors.verticalCenter: parent.verticalCenter; text: "Ya no me oculto solo al compartir" }
             width: parent.width
             Boton { id: activar; titulo: "Reactivar"; onPulsado: panel.solicitar("reactivar") }
         }
@@ -385,18 +385,18 @@ Rectangle {
                 visible: valor.length > 0
             }
             Dato {
-                titulo: "Captura"
+                titulo: "Se comparte"
                 visible: !!(panel.obs && panel.obs.tipos.length)
                 valor: visible ? panel.obs.tipos.map(t => ({monitor:"Pantalla", window:"Ventana", region:"Región", workspace:"Escritorio"})[t] || t).join(", ") : ""
             }
             Dato {
-                titulo: "En destino"
+                titulo: "Lo que ven los demás"
                 visible: !panel.reposo
                 valor: panel.efecto()
             }
             Dato {
-                titulo: "Parche"
-                valor: panel.obs ? ({"activo":"Activo", "ausente":"Inactivo"})[panel.obs.entorno.parche_captura] || "Desconocido" : "Sin datos"
+                titulo: "Protección de Hyprland"
+                valor: panel.obs ? ({"activo":"Activa", "ausente":"Inactiva"})[panel.obs.entorno.parche_captura] || "Desconocida" : "Sin datos"
             }
             Row {
                 width: parent.width
@@ -404,10 +404,10 @@ Rectangle {
                 Etiqueta {
                     width: parent.width - menos.width - mas.width - 12
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Fondo " + Math.round(panel.opacidad * 100) + " %"
+                    text: "Opacidad del panel: " + Math.round(panel.opacidad * 100) + " %"
                 }
-                Boton { id: menos; titulo: "−"; onPulsado: panel.ajustarFondo(-0.05) }
-                Boton { id: mas; titulo: "+"; onPulsado: panel.ajustarFondo(0.05) }
+                Boton { id: menos; titulo: "−"; Accessible.name: "Panel más transparente"; onPulsado: panel.ajustarFondo(-0.05) }
+                Boton { id: mas; titulo: "+"; Accessible.name: "Panel más opaco"; onPulsado: panel.ajustarFondo(0.05) }
             }
             Row {
                 width: parent.width
@@ -415,7 +415,7 @@ Rectangle {
                 Etiqueta {
                     width: parent.width - menosLectura.width - masLectura.width - 12
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Burbujas " + Math.round(panel.opacidadLectura * 100) + " %"
+                    text: "Opacidad de las respuestas: " + Math.round(panel.opacidadLectura * 100) + " %"
                 }
                 Boton { id: menosLectura; titulo: "−"; Accessible.name: "Burbujas más transparentes"; onPulsado: panel.ajustarLectura(-0.05) }
                 Boton { id: masLectura; titulo: "+"; Accessible.name: "Burbujas más opacas"; onPulsado: panel.ajustarLectura(0.05) }
@@ -426,7 +426,7 @@ Rectangle {
                 Etiqueta {
                     width: parent.width - estrecho.width - ancho.width - 12
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Ancho de lectura " + panel.anchoLectura + " px"
+                    text: "Ancho: " + panel.anchoLectura + " px"
                 }
                 Boton { id: estrecho; titulo: "−"; Accessible.name: "Estrechar lectura"; onPulsado: panel.anchoLectura = Math.max(640, panel.anchoLectura - 40) }
                 Boton { id: ancho; titulo: "+"; Accessible.name: "Ensanchar lectura"; onPulsado: panel.anchoLectura = Math.min(1040, panel.anchoLectura + 40) }
@@ -460,7 +460,7 @@ Rectangle {
                 }
             }
             Dato {
-                titulo: "Autoocultado"
+                titulo: "Ocultarse al compartir"
                 valor: !panel.estado ? "Sin datos" : panel.estado.ajustes.activado ? "Activado" : "Desactivado"
             }
             Etiqueta {
