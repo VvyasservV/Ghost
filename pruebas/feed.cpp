@@ -895,6 +895,16 @@ int main(int argc, char **argv) {
             "si falla, «Reintentar» la vuelve a pedir sin escribirla otra vez");
   eval("vista.parar(); modoFijo = ''");
 
+  panel->setProperty("contexto", QVariant::fromValue(panel->property("contextoFalso")));
+  eval("panel.contexto = Object.assign({}, panel.contextoFalso, {activas: 0})");
+  esperar();
+  tocar(boton(item, "text", "Sin fuentes"));
+  verificar(vista->property("verFuentes").toBool(), "«Sin fuentes» lleva a añadirlas");
+  eval("alternarCapa('')");
+  panel->setProperty("bienvenidaVista", false);
+  esperar();
+  tocar(boton(item, "simboloModo", "tecnico"));
+  verificar(hayTexto(item, "Dale a Ghost el ejercicio"), "elegir Técnico en la bienvenida enseña ya su guía");
   item->setParentItem(nullptr);
 
   verificar(errores.isEmpty(), "sin errores de QML");

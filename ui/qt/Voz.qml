@@ -774,6 +774,7 @@ Column {
         hoverEnabled: true
         onHoveredChanged: vista.senalar(chip, Accessible.name, hovered)
         onPressed: vista.senalar(chip, "", false)
+        opacity: enabled ? 1 : 0.45
         scale: down ? 0.97 : 1
         Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
         background: Rectangle {
@@ -807,7 +808,7 @@ Column {
         background: Rectangle {
             radius: 14
             color: llave.elegida ? vista.acento : vista.velo
-            border.color: llave.visualFocus || llave.hovered ? vista.tinta : "transparent"
+            border.color: llave.visualFocus || llave.hovered ? vista.tinta : llave.elegida ? "transparent" : vista.bordeBurbuja
         }
         contentItem: Text {
             text: llave.text + (llave.elegida ? " ✓" : "")
@@ -839,6 +840,7 @@ Column {
         id: boton
         property bool elegida: false
         implicitHeight: 34
+        opacity: enabled ? 1 : 0.45
         hoverEnabled: true
         onHoveredChanged: vista.senalar(boton, Accessible.name, hovered)
         onPressed: vista.senalar(boton, "", false)
@@ -847,7 +849,7 @@ Column {
         background: Rectangle {
             radius: 10
             color: boton.elegida ? vista.acento : vista.velo
-            border.color: boton.visualFocus || boton.hovered ? vista.tinta : "transparent"
+            border.color: boton.visualFocus || boton.hovered ? vista.tinta : boton.elegida ? "transparent" : vista.bordeBurbuja
         }
         contentItem: Text {
             text: boton.text
@@ -931,6 +933,7 @@ Column {
                         delegate: Button {
                             id: segmento
                             required property var modelData
+                            readonly property string simboloModo: modelData[0]
                             readonly property bool activo: vista.rapido ? modelData[0] === "rapido" : vista.modoVisible === modelData[0]
                             implicitHeight: 22
                             leftPadding: 9; rightPadding: 9
@@ -956,6 +959,8 @@ Column {
                                 verticalAlignment: Text.AlignVCenter
                             }
                             onClicked: {
+                                // Elegir un modo ya es empezar: la bienvenida deja paso a la guía de ese modo.
+                                vista.panel.bienvenidaVista = true
                                 if (modelData[0] === "rapido") { vista.rapido = true; return }
                                 vista.rapido = false
                                 vista.elegirModo(modelData[0])
@@ -2089,8 +2094,9 @@ Column {
             readonly property int activas: vista.panel && vista.panel.contexto ? vista.panel.contexto.activas : 0
             text: !activas ? "Sin fuentes" : vista.fuentes ? "Fuentes · " + activas : "Fuentes apagadas"
             elegida: vista.fuentes && activas > 0
-            Accessible.name: vista.fuentes ? "Se envían tus " + activas + " fuentes activas; tocar para no enviarlas" : "No se envían tus fuentes; tocar para enviarlas"
-            onClicked: vista.fuentes = !vista.fuentes
+            Accessible.name: !activas ? "Añade tu CV, notas o un PDF para que responda con tus datos" : vista.fuentes ? "Se envían tus " + activas + " fuentes activas; tocar para no enviarlas" : "No se envían tus fuentes; tocar para enviarlas"
+            // Sin ninguna fuente, encender o apagar no sirve de nada: lleva a añadirlas.
+            onClicked: activas ? vista.fuentes = !vista.fuentes : vista.alternarCapa("fuentes")
         }
         Paso {
             id: gestionar
@@ -2139,6 +2145,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: 12; rightPadding: 12
             text: "Enviar"
+            enabled: elegida
             elegida: campo.text.trim().length > 0
             onClicked: if (vista.enviarEscrito(campo.text)) campo.text = ""
         }
