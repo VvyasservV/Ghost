@@ -55,3 +55,27 @@ for texto in ("Did you ship the API", "Have you worked with Kafka",
 for texto in ("Did you know that the build passed", "Did you hear me", "Have you got my screen",
               "I asked, did you finish", "They have you on call"):
     assert not es_consulta(texto), texto
+
+# Las comprobaciones del canal se filtran como frases completas.
+for texto in (
+    "Can everybody see my screen?", "Can everyone hear us now?",
+    "Did you hear me?", "Could you all see the screen?", "Have you got my audio now?",
+    "¿Todos pueden ver mi pantalla?", "¿Pueden todos escucharme bien?",
+    "¿Me oíste?", "¿Nos escucharon?", "¿Todos me escuchan?",
+    "What I mean is that…", "Well, what we meant was that we shipped early.",
+    "Lo que quiero decir es que queda trabajo.", "Who knew, it just worked",
+    "Who would have thought, it worked", "Quién lo diría, ya funciona.",
+    "Dime lo que quieras", "Nomás dime lo que tú gustes", "Tell me whatever you want.",
+    "Please tell us anything you like.",
+):
+    assert not es_consulta(texto), texto
+
+for texto in (
+    "Did you hear me mention the timeout?", "Who knew about the incident",
+    "Can everybody see my screen? What is wrong with this query?",
+    "¿Me oíste explicar el algoritmo?", "¿Todos me escuchan? ¿Qué cambiarían?",
+    "What I mean is that… How do you handle errors?",
+    "Dime lo que quieras mejorar", "Tell me what you want to change",
+    "Who knew, it worked. Why did it work?",
+):
+    assert es_consulta(texto), texto

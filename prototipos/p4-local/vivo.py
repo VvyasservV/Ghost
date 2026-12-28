@@ -121,7 +121,10 @@ INVITACION = re.compile(INICIO + r"(?:h[aá]bl[ae](?:me|nos)|cu[eé]nt[ae](?:me|
     r"let'?s talk about (?:your|you|a time)|i(?:'d| would) (?:like|love) (?:to (?:know|hear)|you to))\b", re.I)
 
 # Frases completas de cortesía o de prueba de sonido. Llevan «?», pero no esperan una respuesta preparada.
-_ES = (r"(?:(?:s[ií] )?(?:me|nos) (?:escuchan?|escuchas|oyen?|oyes|ven?|ves|copian?)|"
+_ES = (r"(?:(?:(?:s[ií]|todos|todas) )?(?:me|nos) (?:escuchan?|escuchas|oyen?|oyes|ven?|ves|copian?)|"
+       r"(?:me|nos) (?:escucharon|escuchaste|oyeron|o[ií]ste)|"
+       r"(?:(?:todos|todas) (?:pueden|pudieron)|(?:pueden|pudieron) (?:todos|todas)) "
+       r"(?:ver (?:mi|la) pantalla|(?:o[ií]r|escuchar|ver)(?:me|nos))|"
        r"se (?:escucha|oye|ve|alcanza a (?:ver|o[ií]r|escuchar))(?: (?:mi|la) (?:pantalla|voz))?|"
        r"(?:ya )?(?:pueden|puedes|alcanzan a|alcanzas a) (?:ver|o[ií]r|escuchar)(?:me|nos)?(?: (?:mi|la) (?:pantalla|voz))?|"
        r"est[aá](?:n|s)? (?:ah[ií]|listos?|lista)|(?:todo|vamos) bien|qu[eé] tal|c[oó]mo (?:est[aá](?:n|s)?|(?:te|les|le) va)|"
@@ -131,7 +134,10 @@ _ES = (r"(?:(?:s[ií] )?(?:me|nos) (?:escuchan?|escuchas|oyen?|oyes|ven?|ves|cop
        r"(?:prender|encender|apagar|activar) (?:tu |el |la )?(?:c[aá]mara|micr[oó]fono|micro)|"
        r"esperar(?:me)?(?: un (?:momento|segundo|minuto))?|dar(?:me)? un (?:momento|segundo|minuto)))"
        r"(?: (?:bien|todos|todas|ah[ií]|ahora|ya|hoy|por favor))*")
-_EN = (r"(?:(?:can|could|do) you (?:hear|see) (?:me|us|my screen|the screen|that|this)|"
+_EN = (r"(?:(?:can|could|do) you (?:hear|see) (?:that|this)|"
+       r"(?:can|could|do|does|did) (?:you(?: all)?|everyone|everybody|anyone|anybody) "
+       r"(?:still )?(?:hear|see) (?:me|us|my screen|the screen|my audio)|"
+       r"have you (?:all )?got (?:my audio|my screen)|"
        r"(?:it|this|that|everything) (?:works?|is working|looks good|sounds good|makes sense)|(?:does (?:that|this|it) )?make sense|"
        r"is (?:that|this|everything) (?:ok|okay|fine|all right|alright)|how are you(?: doing)?|how'?s it going|"
        r"are you (?:there|ready|with (?:me|us))|ready|all good|right|okay|ok|yeah|yes|no|sorry|pardon|huh|really|you know|what|"
@@ -171,7 +177,7 @@ _PEDIR = re.compile(
     r"(?:dime|(?:me|nos) puedes (?:decir|contar|explicar)|"
     r"cu[eé]ntame|tell (?:me|us)|walk (?:me|us) through)\b", re.I)
 _SIN_RESPUESTA = re.compile(
-    r"lo que (?:t[uú] )?quieras|"
+    r"lo que (?:t[uú] )?(?:quieras|gustes)|(?:whatever|anything) you (?:want|like)|"
     r"(?:si )?(?:(?:me |nos )(?:oyes|escuchas|ves)|se (?:oye|escucha|ve)(?: (?:mi |la )?pantalla)?)"
     r"(?: bien| ahora)*|(?:if|whether) you can (?:hear|see) (?:me|us|my screen)(?: now| okay)*", re.I)
 
@@ -181,6 +187,13 @@ _AUXILIAR = re.compile(
     r"(?:hear|see) (?:me|us)\b)\w+", re.I)
 
 
+# Evitar que «what» o «who» conviertan una explicación en pregunta.
+_DECLARACION = re.compile(
+    INICIO + r"(?:what (?:i|we) (?:mean|meant) (?:is|was)(?: that)?\b|"
+    r"lo que (?:quiero|queremos|quise) decir es\b|"
+    r"(?:who (?:knew|would have thought)|qui[eé]n (?:lo dir[ií]a|lo hubiera dicho))(?:\s*[,;:]|$))", re.I)
+
+
 def frases_utiles(texto):
     for frase in frases(_CITA.sub(". ", texto)):
         frase = _MULETILLA.sub("", frase.strip()).strip()
@@ -188,6 +201,8 @@ def frases_utiles(texto):
         # con X, ¿no?") sí pide respuesta. Limitar el filtro a comentarios.
         if _COMENTARIO.search(frase):
             frase = _COLETILLA.sub("", frase)
+        if "?" not in frase and "¿" not in frase and _DECLARACION.match(frase):
+            continue
         if frase and not es_cortesia(frase):
             yield frase
 
