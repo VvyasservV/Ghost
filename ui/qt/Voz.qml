@@ -818,6 +818,23 @@ Column {
             font.pixelSize: 12; font.weight: Font.DemiBold
         }
     }
+    // Botón que borraría las respuestas: si las hay, pide un segundo toque.
+    component AccionBorra: Accion {
+        id: borra
+        property string rotulo
+        property bool seguro: false
+        signal hecho()
+        text: seguro ? "Se borran las respuestas. ¿Seguro?" : rotulo
+        elegida: seguro
+        leftPadding: 12; rightPadding: 12
+        onVisibleChanged: seguro = false
+        onClicked: {
+            if (feed.count === 0 || seguro) { seguro = false; hecho(); return }
+            seguro = true
+            olvidar.restart()
+        }
+        Timer { id: olvidar; interval: 4000; onTriggered: borra.seguro = false }
+    }
     component Accion: Button {
         id: boton
         property bool elegida: false
@@ -1167,7 +1184,8 @@ Column {
                       (vista.usarAudio ? " También hasta 15 s de audio por pregunta." : "") +
                       " Al ocultar Ghost deja de escuchar y guarda tus respuestas; al volver al inicio se borran."
             }
-            Row {
+            Flow {
+                width: parent.width
                 spacing: 6
                 Accion {
                     text: vista.panel && vista.panel.abierto ? "Cerrar ajustes" : "Ajustes de Ghost"
@@ -1175,21 +1193,18 @@ Column {
                     onClicked: vista.panel.abierto = !vista.panel.abierto
                 }
                 Accion {
-                    text: "Borrar la sesión"
+                    text: "Ocultar Ghost"
+                    Accessible.name: "Ocultar Ghost sin perder las respuestas. Vuelve con la tecla Copilot"
                     leftPadding: 12; rightPadding: 12
-                    onClicked: vista.parar()
+                    onClicked: { vista.verMenu = false; vista.panel.solicitar("ocultar") }
                 }
-                Accion {
+                AccionBorra { rotulo: "Borrar respuestas"; onHecho: vista.parar() }
+                AccionBorra {
                     visible: !!vista.panel && !!vista.panel.conversacion
-                    text: "Chat y área de pantalla"
-                    leftPadding: 12; rightPadding: 12
-                    onClicked: { vista.panel.audio = false; vista.panel.chat = true }
+                    rotulo: "Chat y área de pantalla"
+                    onHecho: { vista.panel.audio = false; vista.panel.chat = true }
                 }
-                Accion {
-                    text: "Cerrar Voz"
-                    leftPadding: 12; rightPadding: 12
-                    onClicked: vista.panel.audio = false
-                }
+                AccionBorra { rotulo: "Volver al inicio"; onHecho: vista.panel.audio = false }
             }
         }
     }

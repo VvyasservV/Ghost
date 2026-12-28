@@ -875,6 +875,16 @@ int main(int argc, char **argv) {
   auto *copiar = boton(item, "text", "Copiar");
   verificar(copiar && copiar->isVisible(), "la respuesta tiene su botón «Copiar»");
   foto("9-respuesta");
+  eval("alternarCapa('menu')");
+  esperar(80);
+  tocar(boton(item, "text", "Borrar respuestas"));
+  verificar(eval("feed.count").toInt() == 2 && boton(item, "text", "Se borran las respuestas. ¿Seguro?"), "borrar pide un segundo toque");
+  tocar(boton(item, "text", "Volver al inicio"));
+  verificar(panel->property("audio").toBool(), "volver al inicio también, porque las borraría");
+  tocar(boton(item, "text", "Se borran las respuestas. ¿Seguro?"));
+  verificar(eval("feed.count").toInt() == 0 && panel->property("audio").toBool(), "con el segundo toque se borran, y solo eso");
+  eval("alternarCapa('')");
+
   eval("preguntar('What is SQL?')");
   emit gemini.respuesta("Gemini no responde ahora.", "No se confirma ningún envío de contexto.", false);
   esperar(60);
