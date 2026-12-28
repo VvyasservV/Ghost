@@ -32,7 +32,8 @@ Window {
     function accion(nombre) { panel.accion(nombre) }
     onVisibleChanged: {
         if (util) util.iconoBordes(!visible)
-        if (!visible) { panel.chat = false; panel.audio = false; panel.atravesar = false; return }
+        panel.oculto = !visible
+        if (!visible) { panel.chat = false; panel.atravesar = false; return }
         if (posicion.x >= 0 && util) colocarGuardada.restart()
     }
     QtObject {

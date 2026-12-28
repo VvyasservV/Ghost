@@ -11,6 +11,8 @@ Rectangle {
     property bool abierto: false
     property bool chat: false
     property bool audio: false
+    // La ventana está oculta. Voz conserva las respuestas en memoria y deja de escuchar y de mirar.
+    property bool oculto: false
     property var voz: null
     property var contexto: null
     // La tarjeta de bienvenida de Voz sale una sola vez.
@@ -448,7 +450,7 @@ Rectangle {
                 Etiqueta {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - ocultar.width - 10
-                    text: "Para volver, ejecuta ./ghost"
+                    text: "Para volver, pulsa Copilot o abre Ghost"
                     font.pixelSize: 12
                 }
                 Boton { id: ocultar; titulo: "Ocultar"; onPulsado: panel.solicitar("ocultar") }

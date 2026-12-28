@@ -321,7 +321,8 @@ int main(int argc, char **argv) {
     if (!w)
         return 1;
     Canal canal(w, &contexto, &lectura, &ia);
-    QObject::connect(w, &QWindow::visibleChanged, &ia, [&](bool visible){ if(!visible) {ia.cancelar(); voz.detener();} });
+    // Oculto, Ghost no escucha. Una consulta ya enviada termina, y su respuesta espera en Voz.
+    QObject::connect(w, &QWindow::visibleChanged, &ia, [&](bool visible){ if(!visible) voz.detener(); });
     return app.exec();
 }
 #include "main.moc"

@@ -178,6 +178,7 @@ int main(int argc, char **argv) {
         property bool bienvenidaVista: false
         property string accionPendiente: ""
         property bool audio: true
+        property bool oculto: false
         property bool chat: false
         signal accionRecibida(string nombre)
         function capa(a) { return Qt.rgba(1, 1, 1, a) }
@@ -762,6 +763,29 @@ int main(int argc, char **argv) {
   verificar(gemini.consultas.last()[7].toString() == "tecnico", "la tecla de leer el ejercicio abre Técnico");
   emit gemini.respuesta("### Fase 1\n[ESCRIBE]\n```python\na = 1\n```", sinFuentes, true);
   esperar();
+
+  QQuickWindow aparte;
+  item->setParentItem(aparte.contentItem());
+  aparte.show();
+  esperar();
+  vista->setProperty("fase", "escuchando");
+  eval("autoPantalla = true");
+  gemini.cola = 2;
+  const int paradas = voz.detenidas, entradasAntes = eval("feed.count").toInt();
+  aparte.hide();
+  panel->setProperty("oculto", true);
+  esperar();
+  verificar(eval("feed.count").toInt() == entradasAntes && eval("anclado").toBool() && voz.detenidas == paradas + 1 &&
+                vista->property("fase") == "texto" && !vista->property("autoPantalla").toBool() && gemini.cola == 0,
+            "ocultar Ghost conserva las respuestas, deja de escuchar y de mirar, y suelta las capturas");
+  eval("preguntar('Late answer?')");
+  emit gemini.respuesta("It arrived.", sinFuentes, true);
+  esperar();
+  aparte.show();
+  panel->setProperty("oculto", false);
+  esperar();
+  verificar(eval("lateralActual.texto").toString() == "It arrived.", "la respuesta que llega con Ghost oculto está al volver");
+  item->setParentItem(nullptr);
 
   verificar(errores.isEmpty(), "sin errores de QML");
   for (const auto &e : errores) std::cout << "        " << e.toStdString() << "\n";

@@ -41,7 +41,10 @@ Window {
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: panel.chat && estado && estado.privacidad === "activa"
         ? LayerShell.Window.KeyboardInteractivityOnDemand : LayerShell.Window.KeyboardInteractivityNone
-    onVisibleChanged: if (!visible) { panel.chat = false; panel.audio = false; panel.atravesar = false }
+    onVisibleChanged: {
+        panel.oculto = !visible
+        if (!visible) { panel.chat = false; panel.atravesar = false }
+    }
     PanelGhost {
         id: panel
         width: parent.width

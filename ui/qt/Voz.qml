@@ -476,6 +476,7 @@ Column {
                 vista.leerPantalla(vista.modoFijo !== "qa")
             }
         }
+        function onOcultoChanged() { if (vista.panel.oculto) vista.alOcultar() }
     }
     // Copia sin tocar el ratón: en Técnico el código de la fase actual, en Q&A la respuesta.
     property string copiado: ""
@@ -510,6 +511,13 @@ Column {
     readonly property string modoVisible: feed.count > 0 ? modoActual : (modoFijo || "qa")
     // La respuesta en curso ya se pidió: se deja llegar. Las preguntas que esperaban no salen.
     function detenerEscucha() { vaciarCola(); panel.voz.detener(); fase = "texto"; aviso = "" }
+    // Ocultar Ghost no borra la sesión: apaga todo lo que escucha o mira y suelta las capturas.
+    function alOcultar() {
+        vaciarCola()
+        if (escucha) { detenerEscucha(); aviso = "Dejé de escuchar al ocultar Ghost. Tus respuestas siguen aquí." }
+        autoPantalla = false
+        gemini.limpiarRapido()
+    }
     function alternarEscucha() {
         if (escucha || fase === "sin_audio") detenerEscucha()
         else { configEscucha = !configEscucha; verAyuda = false; verFuentes = false; verMenu = false }
