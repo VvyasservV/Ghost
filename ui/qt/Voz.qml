@@ -150,12 +150,26 @@ Column {
         pausaRestante = -1
         actualizarModo()
     }
+    // El feed tiene un tope. Sale primero lo dicho por el micrófono; luego, el turno más viejo; y si
+    // solo queda el ejercicio en pantalla, su pregunta lateral más vieja: nunca su enunciado ni sus fases.
+    function hacerSitio() {
+        let i = -1, n = 1
+        for (let k = 0; k < feed.count && i < 0; ++k) if (feed.get(k).tipo === "propio") i = k
+        if (i < 0 && inicios.length > 1) { i = 0; n = inicios[1] }
+        for (let k = 0; k < feed.count && i < 0; ++k) if (feed.get(k).lateral) { i = k; n = 2 }
+        if (i < 0) return
+        // Se sigue leyendo el mismo turno, aunque ahora esté en otra posición.
+        let inicio = inicios.length ? inicios[pagina] : 0
+        if (i < inicio) inicio = Math.max(0, inicio - n)
+        feed.remove(i, n)
+        recalcularPaginas()
+        let p = 0
+        while (p + 1 < inicios.length && inicios[p + 1] <= inicio) ++p
+        pagina = p
+    }
     function agregar(datos) {
         const seguia = enUltima
-        if (feed.count >= 40) {
-            feed.remove(0, 2)
-            if (!seguia) pagina = Math.max(0, pagina - 1)
-        }
+        if (feed.count >= 40) hacerSitio()
         datos.incompleta = ""
         datos.visto = vista.panel ? vista.panel.reducirMovimiento : true
         if (datos.lateral === undefined) datos.lateral = false

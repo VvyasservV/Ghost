@@ -699,6 +699,39 @@ int main(int argc, char **argv) {
   esperar();
   capturar("5-fases-y-lateral");
 
+  std::cout << "Ejercicio largo, audio y ocultar\n";
+  eval("vista.parar(); modoFijo = ''; preguntar('Write a function that adds two numbers')");
+  emit gemini.respuesta("### Fase 1\n[ESCRIBE]\n```python\na = 1\n```\n### Fase 2\n[ESCRIBE]\n```python\nb = 2\n```", sinFuentes, true);
+  accion("fase_siguiente");
+  vista->setProperty("fase", "escuchando");
+  for (int i = 0; i < 100; ++i) emit voz.evento({{"tipo", "turno"}, {"canal", "micro"}, {"idioma", "es"}, {"texto", QString("frase %1").arg(i)}});
+  esperar();
+  verificar(eval("anclado").toBool() && eval("indiceFase").toInt() == 1 && eval("feed.count").toInt() <= 40 &&
+                eval("feed.get(feed.count-1).texto").toString() == "frase 99",
+            "cien frases por el micrófono no quitan el ejercicio ni cambian su fase");
+  for (int i = 0; i < 30; ++i) {
+    eval(QString("preguntar('Side question %1')").arg(i));
+    emit gemini.respuesta(QString("Answer %1").arg(i), sinFuentes, true);
+  }
+  esperar();
+  verificar(eval("anclado").toBool() && eval("feed.get(0).consulta").toString().startsWith("Write a function") && eval("feed.count").toInt() <= 40 &&
+                eval("lateralActual.texto").toString() == "Answer 29" && eval("laterales.every(l => l.texto === 'Answer ' + l.pregunta.split(' ')[2])").toBool(),
+            "ni treinta preguntas laterales, y cada una sigue con su respuesta");
+  eval("vista.parar(); modoFijo = 'qa'");
+  for (int i = 0; i < 15; ++i) {
+    eval(QString("preguntar('Question %1')").arg(i));
+    emit gemini.respuesta(QString("Answer %1").arg(i), sinFuentes, true);
+  }
+  eval("vista.irA(9)");
+  const QString leyendo = eval("preguntaActual()").toString();
+  for (int i = 15; i < 25; ++i) {
+    eval(QString("preguntar('Question %1')").arg(i));
+    emit gemini.respuesta(QString("Answer %1").arg(i), sinFuentes, true);
+  }
+  esperar();
+  verificar(leyendo == "Question 9" && eval("preguntaActual()").toString() == leyendo && eval("inicios.length").toInt() == 20,
+            "al salir los turnos viejos, sigues en el que estabas leyendo");
+
   verificar(errores.isEmpty(), "sin errores de QML");
   for (const auto &e : errores) std::cout << "        " << e.toStdString() << "\n";
   std::cout << (fallos ? "FALLOS: " : "Feed de Voz OK, fallos: ") << fallos << "\n";
