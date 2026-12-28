@@ -417,7 +417,9 @@ pub fn leer_flatpak_info(texto: &str) -> InfoFlatpak {
 }
 
 fn salida(cmd: &str, args: &[&str]) -> Option<(bool, String)> {
-    let o = Command::new(cmd).args(args).env("LC_ALL", "C").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let mut c = Command::new(cmd);
+    c.args(args).env("LC_ALL", "C").stdin(Stdio::null()).stderr(Stdio::null());
+    let o = crate::sesion::aplicar(&mut c).output().ok()?;
     Some((o.status.success(), String::from_utf8_lossy(&o.stdout).trim().to_string()))
 }
 

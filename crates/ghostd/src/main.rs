@@ -18,6 +18,7 @@ mod maquina;
 mod observer;
 mod policy;
 mod reloj;
+mod sesion;
 mod supervisor;
 mod vigia;
 
@@ -326,7 +327,10 @@ fn servidor(tx: Sender<Ev>) -> std::io::Result<()> {
             if tx.send(Ev::ClienteNuevo(id, ctx)).is_err() {
                 return;
             }
-            let mut escritura = con.try_clone().expect("socket");
+            let Ok(mut escritura) = con.try_clone() else {
+                let _ = tx.send(Ev::ClienteFuera(id));
+                continue;
+            };
             std::thread::spawn(move || {
                 for m in crx {
                     if writeln!(escritura, "{m}").is_err() {
@@ -465,6 +469,7 @@ fn main() {
                 conexion += 1;
                 if s == observer::Salud::Ok {
                     let _ = consulta.send(conexion);
+                    core.ui.sesion_cambiada();
                 }
                 let o = core.observer.salud_hyprland(t, s);
                 core.observaciones(o.into_iter().collect());

@@ -6,10 +6,10 @@
 
 use crate::identificacion::{identificar, ClientePw, Fichas, SistemaReal};
 use crate::observer::{Consumidor, Entorno, Salud};
+use crate::sesion;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 use std::io::{BufRead, BufReader};
-use std::os::unix::net::UnixStream;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
@@ -41,34 +41,27 @@ fn espera(intento: u32) -> Duration {
     Duration::from_millis((500u64 << intento.min(4)).min(8000))
 }
 
-pub fn ruta_socket2() -> Option<String> {
-    let sig = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;
-    let rt = std::env::var("XDG_RUNTIME_DIR").ok()?;
-    Some(format!("{rt}/hypr/{sig}/.socket2.sock"))
-}
-
-/// Hilo del socket2: se reconecta con espera creciente; nunca detiene a ghostd.
+/// Hilo del socket2: se reconecta con espera creciente; nunca detiene a ghostd. Si Hyprland se
+/// reinició, `sesion` encuentra la sesión nueva.
 pub fn hilo_hyprland(tx: Sender<Ev>) {
     let mut intento = 0;
     loop {
-        if let Some(ruta) = ruta_socket2() {
-            if let Ok(s) = UnixStream::connect(&ruta) {
-                intento = 0;
-                if tx.send(Ev::HyprSalud(Salud::Ok)).is_err() {
+        if let Some(s) = sesion::conectar() {
+            intento = 0;
+            if tx.send(Ev::HyprSalud(Salud::Ok)).is_err() {
+                return;
+            }
+            for linea in BufReader::new(s).lines() {
+                let Ok(l) = linea else { break };
+                let evento = if l.starts_with("configreloaded>>") {
+                    Ev::ConfigRecargada
+                } else if l.starts_with("screencastv2>>") {
+                    Ev::Hypr(l)
+                } else {
+                    continue;
+                };
+                if tx.send(evento).is_err() {
                     return;
-                }
-                for linea in BufReader::new(s).lines() {
-                    let Ok(l) = linea else { break };
-                    let evento = if l.starts_with("configreloaded>>") {
-                        Ev::ConfigRecargada
-                    } else if l.starts_with("screencastv2>>") {
-                        Ev::Hypr(l)
-                    } else {
-                        continue;
-                    };
-                    if tx.send(evento).is_err() {
-                        return;
-                    }
                 }
             }
         }
@@ -195,16 +188,15 @@ pub fn portal(objetos: &HashMap<u64, Value>) -> (BTreeSet<u32>, Vec<ClientePw>) 
 }
 
 fn salida(cmd: &str, args: &[&str]) -> Option<String> {
-    let o = Command::new("timeout").args(["-k", "1s", "2s", cmd]).args(args).env("LC_ALL", "C").stderr(Stdio::null()).output().ok()?;
+    let mut c = Command::new("timeout");
+    c.args(["-k", "1s", "2s", cmd]).args(args).env("LC_ALL", "C").stderr(Stdio::null());
+    let o = sesion::aplicar(&mut c).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
 /// V3a solo aporta el estado del parche. Las sesiones no vinculan nodos del portal.
 fn consultar_parche() -> Option<String> {
-    let sig = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;
-    if sig.is_empty() {
-        return None;
-    }
+    sesion::firma()?;
     salida("hyprctl", &["-j", "ghostcaptura"])
 }
 
@@ -277,7 +269,7 @@ fn leer_entorno() -> Entorno {
 /// R-A: el binario en ejecución es el del paquete (mismo archivo y sin cambios según rpm).
 fn binario_es_el_instalado() -> bool {
     use std::os::unix::fs::MetadataExt;
-    let Ok(sig) = std::env::var("HYPRLAND_INSTANCE_SIGNATURE") else { return false };
+    let Some(sig) = sesion::firma() else { return false };
     let pid = salida("hyprctl", &["-j", "instances"])
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
         .and_then(|v| v.as_array().cloned())

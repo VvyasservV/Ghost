@@ -9,6 +9,7 @@
 //! ghostd nunca guarda ni reenvía píxeles: la miniatura vive lo que dura una iteración.
 
 use crate::fuentes::Ev;
+use crate::sesion;
 use serde_json::Value;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::Sender;
@@ -148,8 +149,9 @@ fn foco(activa: &Value, vigilada: &str) -> Option<Foco> {
 }
 
 fn mirar(vigilada: &str) -> Option<Foco> {
-    let o = Command::new("timeout").args(["-k", "1s", "2s", "hyprctl", "-j", "activewindow"])
-        .stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let mut c = Command::new("timeout");
+    c.args(["-k", "1s", "2s", "hyprctl", "-j", "activewindow"]).stdin(Stdio::null()).stderr(Stdio::null());
+    let o = sesion::aplicar(&mut c).output().ok()?;
     foco(&serde_json::from_slice(&o.stdout).ok()?, vigilada)
 }
 
@@ -159,7 +161,9 @@ fn args_miniatura(zona: &str) -> [&str; 11] {
 }
 
 fn miniatura(zona: &str) -> Option<u64> {
-    let o = Command::new("timeout").args(args_miniatura(zona)).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let mut c = Command::new("timeout");
+    c.args(args_miniatura(zona)).stdin(Stdio::null()).stderr(Stdio::null());
+    let o = sesion::aplicar(&mut c).output().ok()?;
     let (g, w, h) = ppm_a_grises(&o.stdout)?;
     dhash(&g, w, h)
 }

@@ -8,6 +8,7 @@
 //! nunca llega a otro proceso que haya heredado el número.
 
 use crate::fuentes::Ev;
+use crate::sesion;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -21,6 +22,8 @@ pub struct Supervisor {
     pidfd: Option<Arc<OwnedFd>>,
     pub generacion: u64,
     fallos_seguidos: u32,
+    /// Sesión de Hyprland en la que se lanzó la UI vigente.
+    firma: Option<String>,
 }
 
 fn pidfd_open(pid: u32) -> Option<OwnedFd> {
@@ -36,7 +39,7 @@ fn senal(fd: &OwnedFd, sig: i32) {
 
 impl Supervisor {
     pub fn new(cmd: Vec<String>, tx: Sender<Ev>) -> Self {
-        Supervisor { cmd, tx, pidfd: None, generacion: 0, fallos_seguidos: 0 }
+        Supervisor { cmd, tx, pidfd: None, generacion: 0, fallos_seguidos: 0, firma: None }
     }
 
     pub fn activo(&self) -> bool {
@@ -49,6 +52,9 @@ impl Supervisor {
         }
         let mut c = Command::new(&self.cmd[0]);
         c.args(&self.cmd[1..]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        sesion::actualizar();
+        self.firma = sesion::firma();
+        sesion::aplicar(&mut c);
         // SAFETY: prctl es seguro entre fork y exec. Si ghostd muere, la UI recibe SIGTERM.
         unsafe {
             c.pre_exec(|| {
@@ -106,6 +112,15 @@ impl Supervisor {
     pub fn relanzar(&mut self, gen: u64) {
         if gen == self.generacion && self.pidfd.is_none() {
             self.lanzar();
+        }
+    }
+
+    /// ghostd se unió a una sesión de Hyprland. Si la UI se lanzó en otra, no puede moverse ni
+    /// capturar en esta: se cambia por una nueva, sin esperar al próximo reintento.
+    pub fn sesion_cambiada(&mut self) {
+        if self.generacion > 0 && self.firma != sesion::firma() {
+            self.fallos_seguidos = 0;
+            self.recuperar();
         }
     }
 
