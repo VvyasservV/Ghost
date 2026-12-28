@@ -56,14 +56,27 @@ def validar():
             {"class":"ghost-ui","mapped":True,"hidden":False,"monitor":0,"workspace":{"id":3},"focusHistoryID":0,"at":[10,10],"size":[800,300]},
             {"class":"code","mapped":True,"hidden":False,"monitor":0,"workspace":{"id":3},"focusHistoryID":1,"at":[0,40],"size":[1200,900]},
             {"class":"brave","mapped":True,"hidden":False,"monitor":0,"workspace":{"id":5},"focusHistoryID":2,"at":[0,0],"size":[1920,1200]}]).encode()
+        activa=json.dumps({"class":"ghost-ui","at":[10,10],"size":[800,300]}).encode()
         def hypr(orden, **_):
             if orden[0]=="/usr/bin/hyprctl":
-                return Mock(returncode=0,stdout=monitores if orden[2]=="monitors" else clientes)
+                return Mock(returncode=0,stdout={"monitors":monitores,"clients":clientes,"activewindow":activa}[orden[2]])
             return Mock(returncode=0,stdout=b"\x89PNGsimulado")
         ejecutar.side_effect=hypr
         g.responder({"solicitud":{"pregunta":"Arregla","instrucciones":""},"imagen":True,"monitor":"ventana:eDP-1"})
         assert ejecutar.call_args.args[0]==["/usr/bin/grim","-g","0,40 1200x900","-"], ejecutar.call_args.args[0]
-        assert g.recorte_ventana("HDMI-A-1") is None
+        # Con dos monitores manda la ventana que usas, no la del monitor donde está Ghost.
+        monitores=json.dumps([{"name":"eDP-1","id":0,"activeWorkspace":{"id":3},"specialWorkspace":{"id":0}},
+                              {"name":"HDMI-A-1","id":1,"activeWorkspace":{"id":7},"specialWorkspace":{"id":0}}]).encode()
+        ejercicio={"class":"leetcode","mapped":True,"hidden":False,"monitor":1,"workspace":{"id":7},"focusHistoryID":1,"at":[1920,0],"size":[1600,900]}
+        otras=json.loads(clientes)
+        otras[1]["focusHistoryID"]=4
+        clientes=json.dumps(otras+[ejercicio]).encode()
+        assert g.recorte_ventana()=="1920,0 1600x900", "con Ghost activo, la última usada en cualquier monitor"
+        activa=json.dumps(ejercicio).encode()
+        clientes=b"[]"
+        assert g.recorte_ventana()=="1920,0 1600x900", "la activa"
+        activa=b"{}"
+        assert g.recorte_ventana() is None
         # Sin una ventana verificable, «Fix error» no captura el monitor entero: falla.
         clientes=json.dumps([{"class":"ghost-ui","mapped":True,"hidden":False,"monitor":0,"workspace":{"id":3},
                                            "focusHistoryID":0,"at":[10,10],"size":[800,300]}]).encode()

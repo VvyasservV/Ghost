@@ -382,31 +382,31 @@ def rapido(datos, flujo=None):
         raise Fallo("Gemini no devolvió texto.")
     return {"texto":texto, "via":via if fuerte else "rapido"}
 
-def recorte_ventana(monitor):
-    """Geometría «x,y anchoxalto» de la última ventana usada en ese monitor que no sea Ghost.
-    Si Hyprland no responde o no hay ninguna, devuelve None y no se captura nada."""
+def recorte_ventana():
+    """Geometría «x,y anchoxalto» de la ventana activa o, si es Ghost, de la última usada que se vea
+    en cualquier monitor. Es la misma regla que Asistente::elegirVentana. Si Hyprland no responde o no
+    hay ninguna, devuelve None y no se captura nada."""
     def hypr(*args):
         r = subprocess.run(["/usr/bin/hyprctl","-j",*args],stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=2)
         return json.loads(r.stdout) if not r.returncode else None
+    es_ghost = lambda c: str(c.get("class","")).startswith("ghost")
     try:
-        pantallas = {m.get("name"): m for m in hypr("monitors") or []}
-        m = pantallas.get(monitor)
-        if not m:
-            return None
-        visibles = {m.get("activeWorkspace",{}).get("id"), m.get("specialWorkspace",{}).get("id")}
-        candidatas = [c for c in hypr("clients") or []
-                      if c.get("mapped") and not c.get("hidden") and c.get("monitor") == m.get("id")
-                      and not str(c.get("class","")).startswith("ghost")
-                      and (c.get("workspace",{}).get("id") in visibles or c.get("pinned"))]
-        if not candidatas:
-            return None
-        c = min(candidatas, key=lambda c: c.get("focusHistoryID", 1 << 30))
+        c = hypr("activewindow")
+        if not c or es_ghost(c):
+            visibles = {m.get(k,{}).get("id") for m in hypr("monitors") or []
+                        for k in ("activeWorkspace","specialWorkspace")} - {0, None}
+            candidatas = [c for c in hypr("clients") or []
+                          if c.get("mapped") and not c.get("hidden") and not es_ghost(c)
+                          and (c.get("workspace",{}).get("id") in visibles or c.get("pinned"))]
+            if not candidatas:
+                return None
+            c = min(candidatas, key=lambda c: c.get("focusHistoryID", 1 << 30))
         (x, y), (w, h) = c["at"], c["size"]
         if not all(isinstance(v, int) for v in (x, y, w, h)) or w < 40 or h < 40:
             return None
         return f"{x},{y} {w}x{h}"
-    except (OSError, ValueError, TypeError, KeyError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.TimeoutExpired):
         return None
 
 HISTORIA = (" conversacion_previa trae los últimos turnos de esta misma sesión, del más antiguo al más reciente. "
@@ -572,7 +572,7 @@ def responder(datos, flujo=None):
         monitor = monitor.removeprefix("ventana:")
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",monitor):
             raise Fallo("No se pudo identificar el monitor.")
-        zona = recorte_ventana(monitor) if ventana else None
+        zona = recorte_ventana() if ventana else None
         if ventana and not zona:
             raise Fallo("No encontré la ventana del ejercicio. Haz clic en ella y vuelve a intentarlo.")
         r = subprocess.run(["/usr/bin/grim"]+(["-g",zona] if zona else ["-o",monitor])+["-"],stdin=subprocess.DEVNULL,
