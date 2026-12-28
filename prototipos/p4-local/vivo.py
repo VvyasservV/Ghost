@@ -175,6 +175,11 @@ _SIN_RESPUESTA = re.compile(
     r"(?:si )?(?:(?:me |nos )(?:oyes|escuchas|ves)|se (?:oye|escucha|ve)(?: (?:mi |la )?pantalla)?)"
     r"(?: bien| ahora)*|(?:if|whether) you can (?:hear|see) (?:me|us|my screen)(?: now| okay)*", re.I)
 
+# Sin signos, exigir otra palabra y descartar fórmulas de sonido y de relleno.
+_AUXILIAR = re.compile(
+    INICIO + r"(?:did|have) you\s+(?!know that\b|(?:all )?(?:got|seen) (?:my|the) (?:screen|audio)\b|"
+    r"(?:hear|see) (?:me|us)\b)\w+", re.I)
+
 
 def frases_utiles(texto):
     for frase in frases(_CITA.sub(". ", texto)):
@@ -197,6 +202,8 @@ def es_consulta(texto):
             objeto = frase[peticion.end():].strip(" ¿?.,!…")
             if _SIN_RESPUESTA.fullmatch(objeto):
                 continue
+            return True
+        if _AUXILIAR.match(frase):
             return True
         if PREGUNTA.search(frase) or INVITACION.search(frase) or PROGRESO.search(frase):
             return True

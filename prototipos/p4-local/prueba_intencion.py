@@ -48,3 +48,10 @@ for texto in (
 assert not es_consulta("¿Me puedes decir si se ve mi pantalla?")
 assert es_consulta("Dime si ves un problema en el diseño")
 assert es_consulta("Yes, please tell me if you can see a race condition")
+
+for texto in ("Did you ship the API", "Have you worked with Kafka",
+              "Well, did you lead the team", "I was like, what is this? Have you seen that bug"):
+    assert es_consulta(texto), texto
+for texto in ("Did you know that the build passed", "Did you hear me", "Have you got my screen",
+              "I asked, did you finish", "They have you on call"):
+    assert not es_consulta(texto), texto
