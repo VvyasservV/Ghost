@@ -22,7 +22,7 @@ mod sesion;
 mod supervisor;
 mod vigia;
 
-use decision::{Ajustes, Decision, Entrada, Manual, Momento, Real, Reanudacion, Salida};
+use decision::{Ajustes, Decision, Entrada, Manual, Momento, Real, Reanudacion, Salida, Vis};
 use fuentes::Ev;
 use observer::{Observacion, Observer, NO_OBSERVA, OBSERVA};
 use policy::{Matriz, Valoracion};
@@ -244,6 +244,12 @@ impl Core {
                 if !self.clientes.values().any(|c| c.rol.as_deref() == Some("ui")) {
                     return self.enviar(id, &json!({"version": 1, "error": "la interfaz no está conectada"}));
                 }
+                // Con Ghost oculto, la tecla haría algo que no se ve: primero se muestra.
+                if self.decision.deseada == Vis::Oculta && !ACCIONES_SIN_MOSTRAR.contains(&a) {
+                    self.decidir(Entrada::Manual(Manual::Mostrar), t);
+                    let e = self.estado();
+                    self.difundir(None, &e);
+                }
                 self.difundir(Some("ui"), &json!({"version": 1, "tipo": "accion", "accion": a}));
                 return self.enviar(id, &json!({"version": 1, "tipo": "accion_enviada", "accion": a}));
             }
@@ -302,6 +308,9 @@ pub const ACCIONES_UI: [&str; 15] = [
     "copiar", "solucion", "fases", "capturar",
     "rapido_anexar", "rapido_resolver", "rapido_reanalizar", "rapido_limpiar",
 ];
+
+/// Ajustes que no enseñan nada nuevo: con Ghost oculto, no lo muestran.
+const ACCIONES_SIN_MOSTRAR: [&str; 4] = ["mas_opaco", "menos_opaco", "atravesar", "rapido_limpiar"];
 
 fn ruta_ipc() -> std::path::PathBuf {
     let rt = std::env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR");
