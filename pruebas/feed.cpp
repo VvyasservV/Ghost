@@ -504,7 +504,7 @@ int main(int argc, char **argv) {
   emit gemini.parcial("B) 15.6%");
   esperar();
   verificar(vista->property("rapidoLinea1").toString() == "B) 15.6%", "la primera línea aparece mientras llega");
-  verificar(eval("Qt.colorEqual(lineaRapida.color, azulTexto)").toBool(), "el resultado de Rápido va en azul");
+  verificar(eval("Qt.colorEqual(lineaRapida.color, textoRespuesta)").toBool(), "el resultado de Rápido va en rojo, como lo que vas a decir");
   emit gemini.respuesta("B) 15.6%\n(624 - 540) / 540 = 15.6 %", "Rápido · 4 capturas · sin fuentes.", true);
   esperar();
   verificar(vista->property("rapidoLinea2").toString().startsWith("(624") && vista->property("rapidoEstado") == "listo" &&

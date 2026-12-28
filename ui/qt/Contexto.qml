@@ -7,7 +7,7 @@ Column {
     required property var chat
     readonly property var ctx: chat.contexto
     readonly property color fondo: chat.claro ? "#bafafbf9" : "#b311181b"
-    readonly property color acento: chat.claro ? "#005945" : "#a2f2d5"
+    readonly property color acento: chat.claro ? "#e67a1f33" : "#e6f3b3bd"
     readonly property var tipos: ["Perfil técnico", "Proyectos", "Cualidades", "Experiencia", "GitHub", "LinkedIn", "Nota"]
     property bool edicion: false
     property bool reglas: false
@@ -62,7 +62,7 @@ Column {
             font.pixelSize: 13; font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            color: b.marcado ? (raiz.chat.claro ? "white" : "#092e24") : raiz.chat.tinta
+            color: b.marcado ? (raiz.chat.claro ? "white" : "#3d0f19") : raiz.chat.tinta
         }
     }
     FileDialog {

@@ -38,12 +38,13 @@ Column {
     readonly property color acento: claro ? "#1c1c1e" : "#ecece8"
     readonly property color avisoColor: claro ? "#8a6514" : "#e3cfa3"
     function capa(a) { return claro ? Qt.rgba(0, 0, 0, a) : Qt.rgba(1, 1, 1, a) }
-    // Las mismas burbujas que Voz: la respuesta en azul (lo que vas a decir), tu mensaje en
+    // Las mismas burbujas que Voz: la respuesta en burdeos (lo que vas a decir), tu mensaje en
     // gris. El tinte es el regulable del panel; en tema claro, al menos 0,55.
     property real tinte: 0.8
-    readonly property color burbujaRespuesta: claro ? Qt.rgba(0.89, 0.933, 0.98, Math.max(tinte, 0.55))
-                                                   : Qt.rgba(24/255, 62/255, 108/255, tinte)
-    readonly property color bordeRespuesta: claro ? Qt.rgba(24/255, 95/255, 165/255, 0.25) : Qt.rgba(133/255, 183/255, 235/255, 0.35)
+    // Burdeos, un poco más transparente que el tinte, para no tapar el editor; borde rosa suave.
+    readonly property color burbujaRespuesta: claro ? Qt.rgba(0.975, 0.92, 0.93, Math.max(tinte * 0.9, 0.5))
+                                                   : Qt.rgba(84/255, 24/255, 38/255, tinte * 0.85)
+    readonly property color bordeRespuesta: claro ? Qt.rgba(122/255, 31/255, 51/255, 0.22) : Qt.rgba(240/255, 150/255, 166/255, 0.24)
     // Ancho que pide el chat: el del texto más largo (pregunta, respuesta o lo que se está
     // escribiendo) sin partir. El panel lo acota; si no cabe, el texto se parte y crece en alto.
     property real anchoTexto: 0

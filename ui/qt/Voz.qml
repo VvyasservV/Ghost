@@ -305,7 +305,8 @@ Column {
     readonly property bool escucha: fase === "cargando" || fase === "escuchando"
     readonly property bool activa: escucha || fase === "sin_audio"
     readonly property color tinta: panel ? panel.tinta : "white"
-    readonly property color menta: panel && panel.claro ? "#005945" : "#a2f2d5"
+    // Acento rojo suave y algo translúcido: acompaña al burdeos de las respuestas sin confundirse con él.
+    readonly property color acento: panel && panel.claro ? "#e67a1f33" : "#e6f3b3bd"
     readonly property color velo: panel && panel.claro ? "#b8fffefa" : "#ac101719"
     // Superficie de lectura del feed: casi opaca para leer sobre cualquier fondo.
     // El resto del panel conserva la transparencia elegida.
@@ -316,14 +317,15 @@ Column {
     // La pregunta, un punto más neutra que la respuesta.
     readonly property color burbujaPregunta: claro ? Qt.rgba(0.93, 0.93, 0.92, tinte * 0.9) : Qt.rgba(38/255, 41/255, 46/255, tinte * 0.9)
     readonly property color bordeBurbuja: claro ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.10)
-    // Lo que vas a decir, en azul, como los mensajes propios de un chat; la pregunta se
-    // queda gris. Usa el tinte regulable; en tema claro, al menos 0,55, porque un azul
+    // Lo que vas a decir, en burdeos, como los mensajes propios de un chat; la pregunta se
+    // queda gris. Usa el tinte regulable; en tema claro, al menos 0,55, porque un rosa
     // pálido más transparente no se distingue del gris.
-    readonly property color burbujaRespuesta: claro ? Qt.rgba(0.89, 0.933, 0.98, Math.max(tinte, 0.55))
-                                                   : Qt.rgba(24/255, 62/255, 108/255, tinte)
-    readonly property color bordeRespuesta: claro ? Qt.rgba(24/255, 95/255, 165/255, 0.25) : Qt.rgba(133/255, 183/255, 235/255, 0.35)
-    // Texto azul para lo que vas a elegir o decir fuera de una burbuja (el resultado de Rápido).
-    readonly property color azulTexto: claro ? "#185fa5" : "#9cc7f2"
+    // Burdeos, un poco más transparente que el tinte, para no tapar el editor; borde rosa suave.
+    readonly property color burbujaRespuesta: claro ? Qt.rgba(0.975, 0.92, 0.93, Math.max(tinte * 0.9, 0.5))
+                                                   : Qt.rgba(84/255, 24/255, 38/255, tinte * 0.85)
+    readonly property color bordeRespuesta: claro ? Qt.rgba(122/255, 31/255, 51/255, 0.22) : Qt.rgba(240/255, 150/255, 166/255, 0.24)
+    // Rojo para lo que vas a elegir o decir fuera de una burbuja (el resultado de Rápido).
+    readonly property color textoRespuesta: claro ? "#8c1d36" : "#f7a8b5"
     readonly property color contornoFuerte: panel ? panel.contornoFuerte : "transparent"
     readonly property int altoBarra: 34
     property bool verMenu: false
@@ -570,7 +572,7 @@ Column {
             visible: !vista.pendiente
             colorContorno: vista.contornoFuerte
             font.pixelSize: 13; font.underline: true
-            color: vista.menta
+            color: vista.acento
             text: "Continuar"
             MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: { const i = nota.indice; vista.conGemini(() => vista.continuar(i)) } }
             Accessible.role: Accessible.Button
@@ -606,13 +608,13 @@ Column {
         Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
         background: Rectangle {
             radius: 11
-            color: pastilla.resaltada ? vista.menta : pastilla.interactiva && pastilla.hovered ? vista.panel.capa(0.14) : vista.panel.capa(0.07)
+            color: pastilla.resaltada ? vista.acento : pastilla.interactiva && pastilla.hovered ? vista.panel.capa(0.14) : vista.panel.capa(0.07)
             border.color: pastilla.visualFocus ? vista.tinta : vista.bordeBurbuja
         }
         contentItem: Text {
             text: pastilla.text
             textFormat: Text.PlainText
-            color: pastilla.resaltada ? (vista.claro ? "white" : "#092e24") : vista.tinta
+            color: pastilla.resaltada ? (vista.claro ? "white" : "#3d0f19") : vista.tinta
             style: pastilla.resaltada ? Text.Normal : Text.Outline
             styleColor: vista.contornoFuerte
             font.pixelSize: 11; font.weight: Font.DemiBold
@@ -633,13 +635,13 @@ Column {
         Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
         background: Rectangle {
             radius: 12
-            color: chip.elegida ? vista.menta : (chip.down ? vista.panel.capa(0.14) : vista.panel.capa(0.06))
+            color: chip.elegida ? vista.acento : (chip.down ? vista.panel.capa(0.14) : vista.panel.capa(0.06))
             border.color: chip.visualFocus ? vista.tinta : (chip.elegida ? "transparent" : vista.bordeBurbuja)
         }
         contentItem: Text {
             text: chip.text + (chip.elegida ? " ✓" : "")
             textFormat: Text.PlainText
-            color: chip.elegida ? (vista.claro ? "white" : "#092e24") : vista.tinta
+            color: chip.elegida ? (vista.claro ? "white" : "#3d0f19") : vista.tinta
             style: chip.elegida ? Text.Normal : Text.Outline
             styleColor: vista.contornoFuerte
             font.pixelSize: 12; font.weight: Font.DemiBold
@@ -658,13 +660,13 @@ Column {
         Accessible.checked: elegida
         background: Rectangle {
             radius: 14
-            color: llave.elegida ? vista.menta : vista.velo
+            color: llave.elegida ? vista.acento : vista.velo
             border.color: llave.visualFocus || llave.hovered ? vista.tinta : "transparent"
         }
         contentItem: Text {
             text: llave.text + (llave.elegida ? " ✓" : "")
             textFormat: Text.PlainText
-            color: llave.elegida ? (vista.panel && vista.panel.claro ? "white" : "#092e24") : vista.tinta
+            color: llave.elegida ? (vista.panel && vista.panel.claro ? "white" : "#3d0f19") : vista.tinta
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 12; font.weight: Font.DemiBold
@@ -678,12 +680,12 @@ Column {
         Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
         background: Rectangle {
             radius: 10
-            color: boton.elegida ? vista.menta : vista.velo
+            color: boton.elegida ? vista.acento : vista.velo
             border.color: boton.visualFocus || boton.hovered ? vista.tinta : "transparent"
         }
         contentItem: Text {
             text: boton.text
-            color: boton.elegida ? (vista.panel && vista.panel.claro ? "white" : "#092e24") : vista.tinta
+            color: boton.elegida ? (vista.panel && vista.panel.claro ? "white" : "#3d0f19") : vista.tinta
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 13; font.weight: Font.DemiBold
@@ -730,7 +732,7 @@ Column {
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 8; height: 8; radius: 4
-                color: vista.rapido ? (vista.rapidoEstado === "listo" ? vista.menta : vista.rapidoEstado === "error" ? "#f58071" : vista.tenue)
+                color: vista.rapido ? (vista.rapidoEstado === "listo" ? vista.acento : vista.rapidoEstado === "error" ? "#f58071" : vista.tenue)
                      : vista.fase === "escuchando" ? "#f58071" : vista.panel.avisoColor
                 Accessible.name: vista.rapido ? ({analizando: "Analizando", listo: "Respuesta lista", error: "Error"})[vista.rapidoEstado] || "Rápido en espera"
                                : ({cargando: "Preparando audio", sin_audio: "Audio detenido"})[vista.fase] || "Escuchando"
@@ -780,13 +782,13 @@ Column {
                             enabled: !vista.pendiente || activo
                             background: Rectangle {
                                 radius: 11
-                                color: segmento.activo ? vista.menta : (segmento.down ? vista.panel.capa(0.14) : "transparent")
+                                color: segmento.activo ? vista.acento : (segmento.down ? vista.panel.capa(0.14) : "transparent")
                                 border.color: segmento.visualFocus ? vista.tinta : "transparent"
                             }
                             contentItem: Text {
                                 text: segmento.modelData[1] + (vista.modoFijo === segmento.modelData[0] ? " •" : "")
                                 textFormat: Text.PlainText
-                                color: segmento.activo ? (vista.claro ? "white" : "#092e24") : vista.tinta
+                                color: segmento.activo ? (vista.claro ? "white" : "#3d0f19") : vista.tinta
                                 style: segmento.activo ? Text.Normal : Text.Outline
                                 styleColor: vista.contornoFuerte
                                 font.pixelSize: 12; font.weight: Font.DemiBold
@@ -912,7 +914,7 @@ Column {
                     contentItem: Text {
                         textFormat: Text.PlainText
                         text: (vista.pagina + 1) + " / " + vista.inicios.length + (vista.nuevaSinVer ? " •" : "")
-                        color: vista.nuevaSinVer ? vista.menta : vista.tinta
+                        color: vista.nuevaSinVer ? vista.acento : vista.tinta
                         style: Text.Outline; styleColor: vista.contornoFuerte
                         font.pixelSize: 12; font.weight: Font.DemiBold
                         font.features: { "tnum": 1 }
@@ -996,7 +998,7 @@ Column {
         spacing: 8
         Rectangle {
             width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
-            color: vista.activa ? "#f58071" : vista.menta
+            color: vista.activa ? "#f58071" : vista.acento
         }
         Texto {
             width: parent.width-16
@@ -1242,7 +1244,7 @@ Column {
                                     Texto {
                                         colorContorno: vista.contornoFuerte
                                         font.pixelSize: 13; font.underline: true
-                                        color: vista.menta
+                                        color: vista.acento
                                         text: "Cancelar"
                                         MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: vista.cancelar() }
                                         Accessible.role: Accessible.Button
@@ -1280,7 +1282,7 @@ Column {
                             font.pixelSize: 11
                             wrapMode: Text.NoWrap
                             elide: Text.ElideRight
-                            color: elemento.ok ? vista.menta : (vista.panel ? vista.panel.avisoColor : vista.tinta)
+                            color: elemento.ok ? vista.acento : (vista.panel ? vista.panel.avisoColor : vista.tinta)
                             text: elemento.envio
                         }
                     }
@@ -1334,7 +1336,7 @@ Column {
             elide: Text.ElideRight
             colorContorno: vista.contornoFuerte
             color: vista.rapidoEstado === "error" && vista.panel ? vista.panel.avisoColor
-                 : vista.rapidoLinea1 ? vista.azulTexto : vista.tinta
+                 : vista.rapidoLinea1 ? vista.textoRespuesta : vista.tinta
             opacity: vista.rapidoLinea1 ? 1 : 0.72
             text: vista.rapidoLinea1 || (cuerpoRapido.analizando
                 ? (vista.rapidoLote > 0 ? "Analizando " + vista.rapidoLote + (vista.rapidoLote === 1 ? " captura…" : " capturas…") : "Re-analizando…")
@@ -1361,7 +1363,7 @@ Column {
         width: parent.width
         spacing: 8
         // Preguntas laterales: lo que te preguntan mientras programas. Va encima de la fase sin
-        // quitarla; la pregunta en gris y lo que vas a decir en menta, como en Q&A.
+        // quitarla; la pregunta en gris y lo que vas a decir en burdeos, como en Q&A.
         Rectangle {
             id: franjaLateral
             readonly property var l: vista.lateralActual
@@ -1444,7 +1446,7 @@ Column {
                         Texto {
                             colorContorno: vista.contornoFuerte
                             font.pixelSize: 13; font.underline: true
-                            color: vista.menta
+                            color: vista.acento
                             text: "Cancelar"
                             MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: vista.cancelar() }
                             Accessible.role: Accessible.Button
@@ -1480,7 +1482,7 @@ Column {
                 font.pixelSize: 11
                 wrapMode: Text.NoWrap
                 elide: Text.ElideRight
-                color: franjaLateral.l && franjaLateral.l.ok ? vista.menta : (vista.panel ? vista.panel.avisoColor : vista.tinta)
+                color: franjaLateral.l && franjaLateral.l.ok ? vista.acento : (vista.panel ? vista.panel.avisoColor : vista.tinta)
                 text: franjaLateral.l ? franjaLateral.l.envio : ""
             }
         }
@@ -1526,7 +1528,7 @@ Column {
                         Texto {
                             colorContorno: vista.contornoFuerte
                             font.pixelSize: 13; font.underline: true
-                            color: vista.menta
+                            color: vista.acento
                             text: "Cancelar"
                             MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: vista.cancelar() }
                             Accessible.role: Accessible.Button
@@ -1560,7 +1562,7 @@ Column {
                 font.pixelSize: 11
                 wrapMode: Text.NoWrap
                 elide: Text.ElideRight
-                color: vista.menta
+                color: vista.acento
                 text: vista.envioVisible
             }
         }
