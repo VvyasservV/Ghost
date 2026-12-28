@@ -194,6 +194,22 @@ _DECLARACION = re.compile(
     r"(?:who (?:knew|would have thought)|qui[eé]n (?:lo dir[ií]a|lo hubiera dicho))(?:\s*[,;:]|$))", re.I)
 
 
+# Preguntas indirectas y cambios de consigna que suelen llegar sin signos.
+_SEGUIMIENTO = re.compile(
+    INICIO + r"(?:"
+    r"(?:do you know|does anyone know|do you happen to know) (?:how|why|what|where|when|if|whether)\b|"
+    r"(?:sabes|saben|alguien sabe) (?:c[oó]mo|por qu[eé]|qué|dónde|cuándo|si)\s+(?!que\b)\w|"
+    r"(?:is it|would it be) possible to\b|"
+    r"(?:es posible|ser[ií]a posible|se puede) \w+(?:ar|er|ir)(?:lo|la|los|las|se)?\b|"
+    r"(?:i['’]m|i am|we['’]re|we are) (?:just )?curious (?:about )?(?:how|why|what|where|when|if|whether)\b|"
+    r"(?:me da|tengo|tenemos) curiosidad (?:por )?(?:saber )?(?:c[oó]mo|por qu[eé]|qu[eé]|si)\b|"
+    r"(?:tengo )?una (?:duda|pregunta)\W+(?:c[oó]mo|por qu[eé]|qu[eé]|cu[aá]l|cu[aá]ndo|d[oó]nde)\b|"
+    r"(?:a )?quick question\W+(?:how|why|what|when|where|which)\b|"
+    r"(?:ahora )?(?:hazlo|hazla|resu[eé]lvelo|int[eé]ntalo|rep[ií]telo) (?:sin|con|usando)\b|"
+    r"(?:do (?:it|that)|solve it|try (?:it|again)|repeat it) (?:without|with|using)\b"
+    r")", re.I)
+
+
 def frases_utiles(texto):
     for frase in frases(_CITA.sub(". ", texto)):
         frase = _MULETILLA.sub("", frase.strip()).strip()
@@ -218,7 +234,7 @@ def es_consulta(texto):
             if _SIN_RESPUESTA.fullmatch(objeto):
                 continue
             return True
-        if _AUXILIAR.match(frase):
+        if _AUXILIAR.match(frase) or _SEGUIMIENTO.match(frase):
             return True
         if PREGUNTA.search(frase) or INVITACION.search(frase) or PROGRESO.search(frase):
             return True

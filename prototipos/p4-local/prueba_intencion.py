@@ -79,3 +79,31 @@ for texto in (
     "Who knew, it worked. Why did it work?",
 ):
     assert es_consulta(texto), texto
+
+for texto in (
+    "Do you know how X works", "Does anyone know why the service failed",
+    "Sabes cómo funciona X", "Alguien sabe si hay un índice",
+    "Is it possible to…", "Would it be possible to avoid this lock",
+    "Es posible cambiar el orden", "Sería posible hacerlo en una pasada",
+    "I'm curious how you handled…", "I’m just curious why you chose that",
+    "Me da curiosidad cómo resolviste el conflicto", "Tengo curiosidad por saber si funcionó",
+    "Oye, una duda, cómo le hicieron para…", "Tengo una pregunta, por qué Rust",
+    "Okay, quick question, how does it scale",
+    "Ahora hazlo sin…", "Ahora resuélvelo usando una cola", "Inténtalo con dos hilos",
+    "Now do it without recursion", "Try again with less memory",
+    "Can everybody see my screen? I'm curious how you handled the timeout",
+    "Dime lo que quieras. Ahora hazlo sin memoria extra",
+):
+    assert es_consulta(texto), texto
+
+for texto in (
+    "I know how X works", "Ya sabes cómo trabajo", "It is possible to optimize this",
+    "Es posible que termine mañana", "Sería posible en otro proyecto",
+    "I'm curious about the team", "Tengo curiosidad por el tema",
+    "Oye, una duda quedó pendiente", "A quick question came up",
+    "I can do it without help", "Ahora lo hago sin ayuda",
+    "She said, do you know how X works", "Me dijo, ahora hazlo sin librerías",
+):
+    assert not es_consulta(texto), texto
+for texto in ("Sabes cómo", "Sabes como que no quedó claro", "Sabes que está listo"):
+    assert not es_consulta(texto), texto
