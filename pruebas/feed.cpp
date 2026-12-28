@@ -905,6 +905,20 @@ int main(int argc, char **argv) {
   esperar();
   tocar(boton(item, "simboloModo", "tecnico"));
   verificar(hayTexto(item, "Dale a Ghost el ejercicio"), "elegir Técnico en la bienvenida enseña ya su guía");
+  eval("modoFijo = ''; alternarCapa('escucha')");
+  foto("11-escuchar");
+  eval("alternarCapa('ayuda')");
+  foto("12-ayuda");
+  eval("alternarCapa(''); rapido = true");
+  vista->setProperty("width", 380);
+  foto("13-rapido");
+  eval("alternarCapa('ayuda')");
+  foto("14-rapido-ayuda");
+  eval("alternarCapa('menu')");
+  foto("15-rapido-menu");
+  vista->setProperty("width", 640);
+  eval("rapido = false; automatico = true; alternarCapa('escucha')");
+  foto("16-escuchar-estrecho");
   item->setParentItem(nullptr);
 
   verificar(errores.isEmpty(), "sin errores de QML");

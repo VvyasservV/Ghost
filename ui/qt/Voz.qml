@@ -907,8 +907,8 @@ Column {
             Pastilla {
                 visible: !!vista.panel && vista.panel.atravesar
                 resaltada: true
-                text: "Clics pasan"
-                Accessible.name: "Los clics pasan a la ventana de detrás; vuelve con el atajo"
+                text: vista.rapido ? "Clics pasan" : "Clics pasan · Super Alt T para volver"
+                Accessible.name: "Los clics pasan a la ventana de detrás; vuelve con Super+Alt+T"
             }
             Pastilla {
                 visible: vista.copiado.length > 0
@@ -1348,22 +1348,32 @@ Column {
             x: 16; y: 12
             width: parent.width - 32
             spacing: 8
-            Texto { text: "Teclas de Ghost"; font.pixelSize: 15; font.weight: Font.Bold }
-            Texto { width: parent.width; font.pixelSize: 12; color: vista.tenue; text: "Funcionan desde cualquier programa. Si Voz está cerrada, la abren y hacen la acción." }
-            Row {
+            Item {
+                width: parent.width; height: 28
+                Texto { text: "Teclas de Ghost"; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 15; font.weight: Font.Bold }
+                Row {
+                    anchors.right: parent.right
+                    spacing: 4
+                    Chip { anchors.verticalCenter: parent.verticalCenter; text: "Ver la bienvenida"; onClicked: { vista.alternarCapa(""); vista.rapido = false; vista.panel.bienvenidaVista = false } visible: feed.count === 0 }
+                    Paso { simbolo: "×"; nombre: "Cerrar la ayuda (Esc)"; onClicked: vista.alternarCapa("ayuda") }
+                }
+            }
+            Texto { width: parent.width; font.pixelSize: 12; color: vista.tenue; text: "Funcionan desde cualquier programa mientras Ghost esté abierto, aunque no lo veas." }
+            Flow {
                 width: parent.width
-                spacing: 24
+                spacing: vista.width < 600 ? 8 : 24
                 Repeater {
                     model: [
                         [["Siempre", ""], ["Copilot", "Mostrar u ocultar Ghost"], ["Super Alt ↑ ↓", "Más o menos transparente"], ["Super Alt T", "Que los clics pasen detrás"], ["Super Alt W", "Escribir en Ghost; Esc para volver"], ["Super Alt P", "Cambiar Ghost de sitio"],
-                         ["Gráficas y tests", ""], ["Super Alt Q", "Resolver lo que hay en pantalla"], ["Super Alt A", "Guardar esta pantalla para después"]],
+                         ["Gráficas y tests", ""], ["Super Alt Q", "Resolver lo que hay en pantalla"], ["Super Alt A", "Guardar esta pantalla para después"],
+                         ["Con el ratón", ""], ["Arrastrar la barra", "Mover Ghost"], ["Rueda en la barra", "Más o menos transparente"]],
                         [["Ejercicios", ""], ["Super Alt R", "Leer la ventana del ejercicio"], ["Super Alt V", "Preguntar lo que copiaste"], ["Super Alt ← →", "Paso anterior o siguiente"],
                          ["Super Alt C", "Copiar el código del paso"], ["Super Alt E", "Arreglar un error"], ["Super Alt D", "Partir en más pasos"], ["Super Alt S", "Ver la solución completa"]]
                     ]
                     delegate: Column {
                         id: grupo
                         required property var modelData
-                        width: (columnaAyuda.width - 24) / 2
+                        width: vista.width < 600 ? columnaAyuda.width : (columnaAyuda.width - 24) / 2
                         spacing: 3
                         Repeater {
                             model: grupo.modelData
@@ -1768,8 +1778,8 @@ Column {
             spacing: 4
             Chip {
                 visible: gemini.hayLote && !vista.pendiente
-                text: "Re-analizar"
-                Accessible.name: "Re-analizar el último lote con un modelo más capaz"
+                text: "Revisar"
+                Accessible.name: "Volver a resolverlo con más calma, con un modelo más capaz"
                 onClicked: vista.rapidoResolver(true)
             }
             Chip {
@@ -1799,7 +1809,7 @@ Column {
             opacity: vista.rapidoLinea1 ? 1 : 0.72
             text: vista.rapidoLinea1 || (cuerpoRapido.analizando
                 ? (vista.rapidoLote > 0 ? "Analizando " + vista.rapidoLote + (vista.rapidoLote === 1 ? " captura…" : " capturas…") : "Re-analizando…")
-                : "Listo para la pantalla")
+                : "Listo para resolver")
         }
         Texto {
             x: 14
@@ -1809,11 +1819,11 @@ Column {
             color: vista.tenue
             maximumLineCount: 2
             elide: Text.ElideRight
-            text: vista.rapidoLinea2 || (vista.rapidoLinea1 ? "" : cuerpoRapido.analizando ? "Ventana activa, resolución nativa, solo en memoria."
-                : gemini.enCola ? "Anexadas en memoria. Resolver las envía con la ventana actual."
+            text: vista.rapidoLinea2 || (vista.rapidoLinea1 ? "" : cuerpoRapido.analizando ? "Leyendo la ventana que estabas usando…"
+                : gemini.enCola ? "Pantallas guardadas. Resolver las envía junto con la ventana actual."
                 : vista.vigiaPausado ? "En pausa: vuelve a " + vista.appVigilada + " para seguir."
                 : vista.autoPantalla ? "Vigilando solo la ventana de " + vista.appVigilada + "."
-                : "Resolver captura la ventana activa. Anexa varias para un mismo problema.")
+                : "Haz clic en la gráfica o el test y pulsa Resolver, o usa Super+Alt+Q.")
         }
     }
     Column {
