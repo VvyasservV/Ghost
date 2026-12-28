@@ -43,6 +43,11 @@ int main(int argc, char **argv) {
   assert(f.tipoConsulta("Why did you choose that particular major?") == "qa");
   assert(f.tipoConsulta("¿Qué te gusta de Python?") == "qa");
   assert(f.tipoConsulta("Tell me about a project you're proud of") == "qa");
+  // El código llega con operadores que se teclean, aunque Gemini escriba ≠ o ≤.
+  {
+    const auto b = f.bloques(QString::fromUtf8("```python\nif x ≠ 0 and y ≤ 3:\n    pass\n```"), false);
+    assert(b.size() == 1 && b[0].toMap()["crudo"].toString() == "if x != 0 and y <= 3:\n    pass");
+  }
   // Fases del modo Técnico, con sus etiquetas, diff y prueba.
   const QString tec =
       "Plan rápido.\n\n"

@@ -162,6 +162,8 @@ Column {
                     color: raiz.tinta
                     font.family: "JetBrains Mono"
                     font.weight: Font.Medium
+                    // Sin ligaduras: «!=» y «==» se ven tal cual se teclean, no como ≠ o ═.
+                    font.features: { "liga": 0, "calt": 0, "dlig": 0 }
                     font.pixelSize: 13
                     lineHeight: 1.18
                 }
@@ -247,6 +249,8 @@ Column {
                                 color: raiz.tinta
                                 font.family: "JetBrains Mono"
                                 font.weight: Font.Medium
+                                // Sin ligaduras: «!=» y «==» se ven tal cual se teclean, no como ≠ o ═.
+                                font.features: { "liga": 0, "calt": 0, "dlig": 0 }
                                 font.pixelSize: 13
                                 rightPadding: 12
                             }

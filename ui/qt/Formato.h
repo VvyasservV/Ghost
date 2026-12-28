@@ -213,6 +213,16 @@ public:
   }
 
   // [{tipo:"texto", html}, {tipo:"codigo", lenguaje, html, crudo}]
+  // Los intérpretes y jueces en línea (LeetCode, CodeSignal) solo aceptan operadores ASCII:
+  // si Gemini escribe símbolos tipográficos dentro del código, se cambian por los que se teclean.
+  static QString codigoAscii(QString c) {
+    static const QList<QPair<QString, QString>> cambios{
+        {QString(u"≠"), "!="}, {QString(u"≤"), "<="}, {QString(u"≥"), ">="}, {QString(u"→"), "->"}, {QString(u"⇒"), "=>"},
+        {QString(u"−"), "-"}, {QString(u"×"), "*"}, {QString(u"“"), "\""}, {QString(u"”"), "\""}, {QString(u"‘"), "'"}, {QString(u"’"), "'"},
+        {QString(u"\u00a0"), " "}};
+    for (const auto &[de, a] : cambios) c.replace(de, a);
+    return c;
+  }
   Q_INVOKABLE QVariantList bloques(const QString &markdown, bool claro) const {
     QVariantList salida;
     QStringList texto, codigo;
@@ -225,7 +235,7 @@ public:
       texto.clear();
     };
     auto cerrarCodigo = [&] {
-      auto crudo = codigo.join('\n');
+      auto crudo = codigoAscii(codigo.join('\n'));
       while (crudo.endsWith('\n')) crudo.chop(1);
       salida.append(QVariantMap{{"tipo", "codigo"},
                                 {"lenguaje", lenguaje},
@@ -320,7 +330,7 @@ public:
       return etiquetaActual;
     };
     auto cerrarCodigo = [&] {
-      auto crudo = codigo.join('\n');
+      auto crudo = codigoAscii(codigo.join('\n'));
       codigo.clear();
       while (crudo.endsWith('\n')) crudo.chop(1);
       const bool esDiff = lenguajeCodigo.compare("diff", Qt::CaseInsensitive) == 0 ||
