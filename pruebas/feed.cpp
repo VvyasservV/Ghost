@@ -869,6 +869,22 @@ int main(int argc, char **argv) {
             "y ofrece encenderlo ahí mismo");
   eval("alternarAuto(); fase = 'texto'");
 
+  eval("preguntar('What is REST?')");
+  emit gemini.respuesta("REST is a style for web APIs. It uses resources and HTTP verbs.", "Sin fuentes personales.", true);
+  esperar(60);
+  auto *copiar = boton(item, "text", "Copiar");
+  verificar(copiar && copiar->isVisible(), "la respuesta tiene su botón «Copiar»");
+  foto("9-respuesta");
+  eval("preguntar('What is SQL?')");
+  emit gemini.respuesta("Gemini no responde ahora.", "No se confirma ningún envío de contexto.", false);
+  esperar(60);
+  foto("10-error");
+  const int antesReintento = gemini.consultas.size();
+  tocar(boton(item, "text", "Reintentar"));
+  verificar(gemini.consultas.size() == antesReintento + 1 && gemini.consultas.last()[0].toString() == "What is SQL?",
+            "si falla, «Reintentar» la vuelve a pedir sin escribirla otra vez");
+  eval("vista.parar(); modoFijo = ''");
+
   item->setParentItem(nullptr);
 
   verificar(errores.isEmpty(), "sin errores de QML");

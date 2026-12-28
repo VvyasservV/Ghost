@@ -534,6 +534,17 @@ Column {
         configEscucha = n === "escucha" && !estaba
     }
     Shortcut { sequence: "Escape"; enabled: vista.visible && vista.hayCapa && !(vista.panel && vista.panel.escribiendo); onActivated: vista.alternarCapa("") }
+    // Vuelve a pedir el turno visible cuando falló o se canceló; si era de la pantalla, la lee otra vez.
+    function sePuedeReintentar() {
+        const q = indicePagina("pregunta")
+        return q >= 0 && !pendiente && feed.get(q).texto === feed.get(q).consulta
+    }
+    function reintentar() {
+        if (!sePuedeReintentar()) return
+        const f = feed.get(indicePagina("pregunta")), m = f.modo, texto = f.consulta
+        if (f.imagen) leerPantalla(m === "tecnico")
+        else conGemini(() => preguntar(texto, false, "", m, "", false, [], true))
+    }
     // Pistas: con el ratón quieto sobre un botón, dice qué hace. Se dibujan dentro de Ghost: un globo de
     // Qt podría ser otra ventana, sin la regla que deja a Ghost fuera de lo que se comparte.
     property Item pistaDe: null
@@ -1675,22 +1686,43 @@ Column {
                                 NotaIncompleta { motivo: elemento.incompleta }
                             }
                         }
-                        // Qué contexto llevó esta respuesta: discreto, siempre visible al pie.
-                        Texto {
+                        // Pie, siempre visible: qué contexto llevó la respuesta y qué hacer con ella.
+                        Item {
                             id: pie
                             x: 14
-                            anchors.bottom: parent.bottom; anchors.bottomMargin: 8
-                            width: parent.width - 28
-                            // Sin altura fija: con «elide», atarla a implicitHeight crea un bucle. El globo usa «alto».
-                            readonly property bool hayPie: !elemento.espera && elemento.envio.length > 0
-                            readonly property real alto: hayPie ? implicitHeight : 0
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 6
+                            width: parent.width - 20
+                            height: 24
+                            readonly property bool hayPie: !elemento.espera && elemento.texto.length > 0
+                            readonly property real alto: hayPie ? height : 0
                             visible: hayPie
-                            colorContorno: vista.contornoFuerte
-                            font.pixelSize: 11
-                            wrapMode: Text.NoWrap
-                            elide: Text.ElideRight
-                            color: elemento.ok ? vista.acento : (vista.panel ? vista.panel.avisoColor : vista.tinta)
-                            text: elemento.envio
+                            Texto {
+                                anchors.left: parent.left; anchors.right: accionesPie.left; anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                colorContorno: vista.contornoFuerte
+                                font.pixelSize: 11
+                                wrapMode: Text.NoWrap
+                                elide: Text.ElideRight
+                                color: elemento.ok ? vista.acento : (vista.panel ? vista.panel.avisoColor : vista.tinta)
+                                text: elemento.envio
+                            }
+                            Row {
+                                id: accionesPie
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                Chip {
+                                    visible: elemento.ok
+                                    text: vista.copiado ? "Copiada ✓" : "Copiar"
+                                    Accessible.name: "Copiar la respuesta (Super+Alt+C)"
+                                    onClicked: vista.copiarActual()
+                                }
+                                Chip {
+                                    visible: !elemento.ok && !vista.pendiente && vista.sePuedeReintentar()
+                                    text: "Reintentar"
+                                    Accessible.name: "Volver a pedir esta respuesta"
+                                    onClicked: vista.reintentar()
+                                }
+                            }
                         }
                     }
                 }
