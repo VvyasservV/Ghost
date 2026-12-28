@@ -534,6 +534,24 @@ Column {
         configEscucha = n === "escucha" && !estaba
     }
     Shortcut { sequence: "Escape"; enabled: vista.visible && vista.hayCapa && !(vista.panel && vista.panel.escribiendo); onActivated: vista.alternarCapa("") }
+    // Pistas: con el ratón quieto sobre un botón, dice qué hace. Se dibujan dentro de Ghost: un globo de
+    // Qt podría ser otra ventana, sin la regla que deja a Ghost fuera de lo que se comparte.
+    property Item pistaDe: null
+    property string pista: ""
+    property bool verPista: false
+    property real ultimaPista: 0
+    function senalar(control, texto, dentro) {
+        if (dentro && texto && texto !== control.text) {
+            pistaDe = control; pista = texto
+            if (!verPista && Date.now() - ultimaPista < 300) verPista = true
+            else if (!verPista) retrasoPista.restart()
+        } else if (pistaDe === control) {
+            retrasoPista.stop()
+            if (verPista) ultimaPista = Date.now()
+            verPista = false; pistaDe = null
+        }
+    }
+    Timer { id: retrasoPista; interval: 450; onTriggered: vista.verPista = !!vista.pistaDe }
     Timer { id: finAviso; interval: 6000; property string texto: ""; onTriggered: if (vista.aviso === texto) vista.aviso = "" }
     function avisar(t) { aviso = t; finAviso.texto = t; finAviso.restart() }
     function ocupado() {
@@ -694,6 +712,9 @@ Column {
         property int tamanoSimbolo: 18
         implicitWidth: 28; implicitHeight: 28
         Accessible.name: nombre
+        hoverEnabled: true
+        onHoveredChanged: vista.senalar(paso, nombre, hovered)
+        onPressed: vista.senalar(paso, "", false)
         opacity: enabled ? 1 : 0.35
         scale: down ? 0.97 : 1
         Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
@@ -710,7 +731,8 @@ Column {
         implicitHeight: 22
         leftPadding: 8; rightPadding: 8
         focusPolicy: interactiva ? Qt.StrongFocus : Qt.NoFocus
-        hoverEnabled: interactiva
+        hoverEnabled: interactiva || Accessible.name.length > 0
+        onHoveredChanged: vista.senalar(pastilla, Accessible.name, hovered)
         scale: interactiva && down ? 0.97 : 1
         Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
         background: Rectangle {
@@ -738,6 +760,9 @@ Column {
         leftPadding: 10; rightPadding: 10
         Accessible.checkable: true
         Accessible.checked: elegida
+        hoverEnabled: true
+        onHoveredChanged: vista.senalar(chip, Accessible.name, hovered)
+        onPressed: vista.senalar(chip, "", false)
         scale: down ? 0.97 : 1
         Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutQuint } }
         background: Rectangle {
@@ -765,6 +790,9 @@ Column {
         Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
         Accessible.checkable: true
         Accessible.checked: elegida
+        hoverEnabled: true
+        onHoveredChanged: vista.senalar(llave, Accessible.name, hovered)
+        onPressed: vista.senalar(llave, "", false)
         background: Rectangle {
             radius: 14
             color: llave.elegida ? vista.acento : vista.velo
@@ -783,6 +811,9 @@ Column {
         id: boton
         property bool elegida: false
         implicitHeight: 34
+        hoverEnabled: true
+        onHoveredChanged: vista.senalar(boton, Accessible.name, hovered)
+        onPressed: vista.senalar(boton, "", false)
         scale: down ? 0.97 : 1
         Behavior on scale { enabled: vista.panel && !vista.panel.reducirMovimiento; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
         background: Rectangle {
@@ -802,6 +833,7 @@ Column {
     // páginas y •••. Arrastrarla mueve Ghost; la rueda encima cambia el tinte de las burbujas.
     Rectangle {
         id: barra
+        z: 10
         visible: vista.activa
         width: parent.width
         height: vista.altoBarra
@@ -865,14 +897,19 @@ Column {
                     id: filaModos
                     x: 2; anchors.verticalCenter: parent.verticalCenter
                     Repeater {
-                        model: [["qa", "Q&A"], ["tecnico", "Técnico"], ["rapido", "Rápido"]]
+                        model: [["qa", "Q&A", "Preguntas: qué decir cuando te preguntan algo"],
+                                ["tecnico", "Técnico", "Ejercicios de programación, con el código paso a paso"],
+                                ["rapido", "Rápido", "Gráficas, tablas y tests: la respuesta en dos líneas"]]
                         delegate: Button {
                             id: segmento
                             required property var modelData
                             readonly property bool activo: vista.rapido ? modelData[0] === "rapido" : vista.modoVisible === modelData[0]
                             implicitHeight: 22
                             leftPadding: 9; rightPadding: 9
-                            Accessible.name: "Modo " + modelData[1] + (vista.modoFijo === modelData[0] ? ", fijado" : "")
+                            Accessible.name: modelData[2] + (vista.modoFijo === modelData[0] ? ". Lo fijaste tú; en ••• puedes dejar que elija Ghost" : "")
+                            hoverEnabled: true
+                            onHoveredChanged: vista.senalar(segmento, Accessible.name, hovered)
+                            onPressed: vista.senalar(segmento, "", false)
                             Accessible.checkable: true
                             Accessible.checked: activo
                             enabled: !vista.pendiente || activo
@@ -905,7 +942,7 @@ Column {
                 // app vigila; atenuado, está en pausa porque esa ventana no tiene el foco.
                 text: !vista.autoPantalla ? "Pantalla" : vista.appVigilada.length > 8 ? vista.appVigilada.slice(0, 7) + "…" : vista.appVigilada
                 opacity: vista.vigiaPausado ? 0.55 : 1
-                Accessible.name: "Auto-pantalla: analizar sola cuando la ventana cambia y se queda quieta"
+                Accessible.name: "Resolver sola cada vez que cambie la ventana que estás usando"
                                  + (vista.autoPantalla ? ". Vigila " + vista.appVigilada + (vista.vigiaPausado ? ", en pausa" : "") : "")
                 elegida: vista.autoPantalla
                 onClicked: vista.alternarPantalla()
@@ -919,7 +956,8 @@ Column {
             Chip {
                 visible: vista.fuente !== "micro" && !vista.rapido && vista.escucha
                 text: "Auto"
-                Accessible.name: "Auto: responder solo a las preguntas detectadas"
+                Accessible.name: vista.automatico ? "Ghost contesta en cuanto oye una pregunta. Toca para que espere a que lo pidas"
+                                                  : "Que Ghost conteste en cuanto oiga una pregunta, sin pedírselo"
                 elegida: vista.automatico
                 onClicked: vista.alternarAuto()
             }
@@ -968,17 +1006,31 @@ Column {
             Texto {
                 visible: vista.modoActual !== "tecnico"
                 anchors.left: parent.left; anchors.right: parent.right
+                anchors.leftMargin: desplegar.visible ? 16 : 0
                 anchors.verticalCenter: parent.verticalCenter
                 colorContorno: vista.contornoFuerte
                 font.pixelSize: 12
                 wrapMode: Text.NoWrap
                 elide: Text.ElideLeft
                 opacity: turnos.count ? 0.92 : 0.7
-                text: vista.fase === "texto" ? "Sin escuchar · escribe abajo o pulsa Escuchar" : vista.fase === "sin_audio" ? "Audio detenido" : turnos.count ? ((turnos.get(turnos.count-1).origen === "micro" ? "TÚ  " : "SISTEMA  ") + turnos.get(turnos.count-1).frase)
+                text: vista.fase === "texto" ? "Sin escuchar · escribe abajo o pulsa Escuchar" : vista.fase === "sin_audio" ? "Audio detenido" : turnos.count ? ((turnos.get(turnos.count-1).origen === "micro" ? "TÚ  " : "REUNIÓN  ") + turnos.get(turnos.count-1).frase)
                     : vista.fase === "cargando" ? "Cargando el modelo local…" : "Esperando voz…"
             }
+            // La flecha dice que la línea se despliega.
+            Texto {
+                id: desplegar
+                visible: turnos.count > 0 && vista.modoActual !== "tecnico"
+                anchors.verticalCenter: parent.verticalCenter
+                colorContorno: vista.contornoFuerte
+                font.pixelSize: 12
+                text: vista.verTranscripcion ? "▴" : "▾"
+            }
             MouseArea {
+                id: zonaVivo
+                property string text
                 anchors.fill: parent
+                hoverEnabled: true
+                onContainsMouseChanged: vista.senalar(zonaVivo, vista.verTranscripcion ? "Ocultar lo que se ha dicho" : "Ver lo que se ha dicho y responder a cualquier frase", containsMouse)
                 enabled: turnos.count > 0 && vista.modoActual !== "tecnico"
                 onClicked: vista.verTranscripcion = !vista.verTranscripcion
             }
@@ -1024,15 +1076,39 @@ Column {
             Paso {
                 simbolo: "?"
                 tamanoSimbolo: 14
-                nombre: vista.verAyuda ? "Cerrar la ayuda de teclas" : "Ayuda: teclas de Ghost"
+                nombre: vista.verAyuda ? "Cerrar la ayuda" : "Ayuda: teclas y trucos con el ratón"
                 onClicked: vista.alternarCapa("ayuda")
             }
             Paso {
                 simbolo: "•••"
                 tamanoSimbolo: 13
                 implicitWidth: 36
-                nombre: vista.verMenu ? "Cerrar el menú de Voz" : "Menú de Voz"
+                nombre: vista.verMenu ? "Cerrar el menú" : "Más: ajustes, chat, ocultar y borrar"
                 onClicked: vista.alternarCapa("menu")
+            }
+        }
+        // La pista flota sobre lo demás sin cambiar el alto de Ghost. Cuelga de la barra porque la
+        // columna ni coloca ni dibuja lo que no ocupa sitio.
+        Rectangle {
+            id: globoPista
+            z: 50
+            visible: vista.verPista && !!vista.pistaDe && vista.pistaDe.visible
+            readonly property point p: visible ? vista.pistaDe.mapToItem(barra, 0, 0) : Qt.point(0, 0)
+            readonly property real debajo: visible ? p.y + vista.pistaDe.height + 5 : 0
+            width: Math.min(textoPista.implicitWidth, Math.min(340, vista.width - 24)) + 20
+            height: textoPista.height + 12
+            x: visible ? Math.max(0, Math.min(vista.width - width, p.x + vista.pistaDe.width / 2 - width / 2)) : 0
+            y: debajo + height <= vista.height ? debajo : Math.max(0, p.y - height - 5)
+            radius: 8
+            color: vista.claro ? "#f7fafaf8" : "#f70c0e12"
+            border.color: vista.bordeBurbuja
+            Texto {
+                id: textoPista
+                x: 10; y: 6
+                width: globoPista.width - 20
+                contorno: false
+                font.pixelSize: 12
+                text: vista.pista
             }
         }
     }

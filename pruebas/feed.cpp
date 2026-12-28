@@ -807,6 +807,11 @@ int main(int argc, char **argv) {
   const auto foto = [&](const char *nombre) {
     if (!carpetaCapturas.isEmpty()) { esperar(80); raton.grabWindow().save(carpetaCapturas + "/" + nombre + ".png"); }
   };
+  const auto mover = [&](QPointF p) {
+    QMouseEvent e(QEvent::MouseMove, p, raton.mapToGlobal(p), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&raton, &e);
+    esperar(20);
+  };
   const auto tocar = [&](QQuickItem *i) {
     if (!i) return;
     const QPointF p = i->mapToScene(QPointF(i->width() / 2, i->height() / 2));
@@ -816,9 +821,28 @@ int main(int argc, char **argv) {
     }
     esperar();
   };
+  const auto centro = [](QQuickItem *i) { return i ? i->mapToScene(QPointF(i->width() / 2, i->height() / 2)) : QPointF(); };
   eval("vista.parar(); modoFijo = ''");
   panel->setProperty("bienvenidaVista", true);
   esperar(60);
+
+  auto *mas = boton(item, "simbolo", "+");
+  const qreal altoSinPista = item->height();
+  const QImage sinPista = raton.grabWindow();
+  mover(centro(mas));
+  verificar(!eval("verPista").toBool(), "la pista no sale al pasar de largo");
+  esperar(500);
+  verificar(eval("verPista").toBool() && hayTexto(item, "Añadir o quitar fuentes (PDF y notas)"), "con el ratón quieto, «+» explica para qué sirve");
+  verificar(item->height() == altoSinPista && raton.contentItem()->childItems().size() == 1 && QGuiApplication::topLevelWindows().count(&raton) == 1,
+            "la pista se dibuja dentro de Ghost y no cambia su alto");
+  const QPointF enPista = eval("globoPista.mapToItem(null, globoPista.width / 2, globoPista.height / 2)").toPointF();
+  const QRect zona = QRect(enPista.toPoint() - QPoint(40, 8), QSize(80, 16));
+  verificar(raton.grabWindow().copy(zona) != sinPista.copy(zona), "y se dibuja de verdad encima de lo demás");
+  foto("7-pista");
+  mover(centro(boton(item, "simbolo", "?")));
+  verificar(eval("verPista").toBool() && eval("pista").toString().startsWith("Ayuda"), "de un botón a otro, la siguiente sale al momento");
+  mover(QPointF(400, 700));
+  verificar(!eval("verPista").toBool(), "al salir se quita");
 
   tocar(boton(item, "simbolo", "•••"));
   verificar(vista->property("verMenu").toBool(), "«•••» abre el menú");
