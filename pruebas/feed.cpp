@@ -860,6 +860,15 @@ int main(int argc, char **argv) {
   std::cout << "        Esc " << (vista->property("verAyuda").toBool() ? "no llega en esta prueba sin pantalla\n" : "cierra la ayuda\n");
   eval("alternarCapa('')");
 
+  eval("fuente = 'sistema'; automatico = false; fase = 'escuchando'");
+  esperar();
+  verificar(hayTexto(item, "Escuchando, pero solo respondo si me lo pides: toca la frase en la barra y pulsa «Responder»."),
+            "escuchando sin Auto, no promete respuestas que no llegarán");
+  tocar(boton(item, "text", "Responder solo cuando pregunten"));
+  verificar(vista->property("automatico").toBool() && hayTexto(item, "Escuchando. Cuando alguien pregunte, la respuesta sale aquí."),
+            "y ofrece encenderlo ahí mismo");
+  eval("alternarAuto(); fase = 'texto'");
+
   item->setParentItem(nullptr);
 
   verificar(errores.isEmpty(), "sin errores de QML");

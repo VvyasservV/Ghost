@@ -1134,7 +1134,7 @@ Column {
             }
             Interruptor {
                 visible: vista.automatico && !vista.nube && vista.fuente !== "micro"
-                text: "Audio del sistema a Gemini"
+                text: "Enviar también el audio de cada pregunta"
                 Accessible.name: "Enviar a Gemini el audio del sistema de cada pregunta"
                 elegida: vista.usarAudio
                 onClicked: {
@@ -1149,11 +1149,12 @@ Column {
                 width: parent.width
                 colorContorno: vista.contornoFuerte
                 font.pixelSize: 12
-                text: (vista.nube ? "Audio a Gemini: cada turno se envía a Google. " : "") +
-                      (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini las preguntas detectadas en Sistema y lo dicho en el minuto anterior" : "Responder envía a Gemini el turno elegido") +
+                color: vista.tenue
+                text: (vista.nube ? "Cada frase que se oye se envía a Google. " : "") +
+                      (vista.automatico && vista.fuente !== "micro" ? "A Gemini van cada pregunta que se oye y lo dicho en el minuto anterior" : "A Gemini van solo las preguntas que haces y las frases que eliges") +
                       (vista.fuentes ? ", con el texto de tus fuentes activas." : ".") +
-                      (vista.usarAudio ? " Con Audio se envían hasta 15 s por consulta." : "") +
-                      " Cerrar u ocultar detiene la sesión y borra el texto."
+                      (vista.usarAudio ? " También hasta 15 s de audio por pregunta." : "") +
+                      " Al ocultar Ghost deja de escuchar y guarda tus respuestas; al volver al inicio se borran."
             }
             Row {
                 spacing: 6
@@ -1193,59 +1194,67 @@ Column {
         Texto {
             width: parent.width-16
             font.pixelSize: 15; font.weight: Font.DemiBold
-            text: "Escuchar la reunión · " + (vista.nube ? "transcripción con Gemini" : "transcripción en este equipo")
+            text: "Escuchar la reunión"
         }
     }
-    Row {
-        visible: vista.configEscucha && !vista.escucha
-        width: parent.width
-        spacing: 5
+    component Eleccion: Row {
+        id: eleccion
+        property string titulo
+        property var opciones: []   // [texto, valor, explicación]
+        property var valor
+        signal elegido(var v)
+        width: vista.width
+        spacing: 6
+        Texto { width: 168; anchors.verticalCenter: parent.verticalCenter; text: eleccion.titulo }
         Repeater {
-            model: ["Sistema","Micrófono","Ambos"]
+            model: eleccion.opciones
             Accion {
-                property string canal: ["sistema","micro","ambos"][index]
-                width: (vista.width-10)/3
-                text: modelData
-                elegida: vista.fuente===canal
-                onClicked: vista.fuente=canal
+                required property var modelData
+                width: (eleccion.width - 168 - 6 * eleccion.opciones.length) / eleccion.opciones.length
+                text: modelData[0]
+                elegida: eleccion.valor === modelData[1]
+                Accessible.name: modelData[2]
+                onClicked: eleccion.elegido(modelData[1])
             }
         }
     }
-    Row {
-        width: parent.width
+    Eleccion {
         visible: vista.configEscucha && !vista.escucha
-        spacing: 5
-        Accion { width: (vista.width-5)/2; text: "Audio local"; elegida: !vista.nube; onClicked: vista.nube=false }
-        Accion { width: (vista.width-5)/2; text: "Audio a Gemini"; elegida: vista.nube; onClicked: vista.conGemini(() => { vista.nube=true }) }
+        titulo: "¿A quién escucho?"
+        valor: vista.fuente
+        opciones: [["A los demás", "sistema", "Todo lo que suena en este equipo: la reunión y también las notificaciones"],
+                   ["A mí", "micro", "Solo tu micrófono"], ["A todos", "ambos", "La reunión y tu micrófono, por separado"]]
+        onElegido: v => vista.fuente = v
     }
-    Texto {
-        width: parent.width
+    Eleccion {
+        visible: vista.configEscucha && !vista.escucha && vista.fuente !== "micro"
+        titulo: "Si alguien pregunta…"
+        valor: vista.automatico
+        opciones: [["Respondo si me lo pides", false, "Tocas una frase de la reunión y pulsas «Responder»"],
+                   ["Respondo solo", true, "Auto: Ghost contesta en cuanto oye una pregunta"]]
+        onElegido: v => { if (v !== vista.automatico) vista.alternarAuto() }
+    }
+    Eleccion {
         visible: vista.configEscucha && !vista.escucha
-        text: ({sistema:"Se transcribirá todo el sonido del sistema, incluidas las notificaciones.",
-                micro:"Se transcribirá el micrófono predeterminado.",
-                ambos:"Sistema y micrófono por separado. Usa audífonos para evitar el eco."})[vista.fuente] + (vista.nube ? " Cada turno se enviará a Google. Pide consentimiento. Puede consumir crédito." : (vista.usarAudio ? " Auto puede enviar clips a Google." : " La transcripción se realiza en este equipo."))
+        titulo: "¿Quién lo pasa a texto?"
+        valor: vista.nube
+        opciones: [["Este equipo", false, "La voz no sale de tu equipo"], ["Gemini, por internet", true, "Cada frase se envía a Google"]]
+        onElegido: v => { if (v) vista.conGemini(() => { vista.nube = true }); else vista.nube = false }
     }
     Row {
         visible: vista.configEscucha && !vista.escucha
         width: parent.width
         spacing: 6
         Interruptor {
-            visible: vista.fuente !== "micro"
-            text: "Auto"
-            Accessible.name: "Auto: responder solo a las preguntas detectadas"
-            elegida: vista.automatico
-            onClicked: vista.alternarAuto()
-        }
-        Interruptor {
-            text: "Fuentes"
-            Accessible.name: "Incluir el texto de las fuentes activas"
+            text: "Usar mis fuentes"
+            Accessible.name: "Responder con el texto de tus documentos y notas activos"
             elegida: vista.fuentes
             onClicked: vista.fuentes=!vista.fuentes
         }
         Interruptor {
             visible: vista.automatico && !vista.nube && vista.fuente !== "micro"
-            text: "Audio"
-            Accessible.name: "Enviar a Gemini el audio del sistema de cada pregunta"
+            text: "Enviar también el audio"
+            Accessible.name: "Gemini oye la pregunta además de leerla: entiende mejor si el texto salió mal"
             elegida: vista.usarAudio
             onClicked: {
                 if (vista.usarAudio) vista.ajustarAudio(false)
@@ -1260,10 +1269,15 @@ Column {
     Texto {
         visible: vista.configEscucha && !vista.escucha
         width: parent.width; font.pixelSize: 12
-        text: (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini las preguntas detectadas en Sistema, lo dicho en el minuto anterior" : "Responder envía a Gemini el turno elegido") +
-              " y tu plantilla" + (vista.fuentes ? ", con el texto de tus fuentes activas." : ".") + (vista.automatico && !vista.nube && vista.fuente !== "micro" ?
-                  (vista.usarAudio ? " Se envían hasta 15 s por consulta, incluidas notificaciones. Si falla el audio se usa texto." :
-                   " Solo texto. Para incluir clips de hasta 15 s, pide permiso a los participantes.") : "") + " Puede consumir crédito. Cerrar u ocultar detiene la sesión y borra el texto."
+        color: vista.tenue
+        text: ({sistema: "Oigo todo lo que suena en el equipo, también las notificaciones.",
+                micro: "Oigo solo tu micrófono.",
+                ambos: "Oigo el equipo y tu micrófono por separado. Usa audífonos para evitar el eco."})[vista.fuente]
+              + (vista.nube ? " Cada frase se envía a Google: pide permiso a los demás." : " La voz se pasa a texto en este equipo.")
+              + (vista.automatico && vista.fuente !== "micro" ? " A Gemini van cada pregunta, lo dicho en el minuto anterior y tu plantilla" : " A Gemini van solo las frases que elijas y tu plantilla")
+              + (vista.fuentes ? ", con el texto de tus fuentes activas." : ".")
+              + (vista.usarAudio ? " También hasta 15 s de audio por pregunta, con las notificaciones que suenen: pide permiso. Si el audio falla, se usa el texto." : "")
+              + " Puede consumir crédito. Al ocultar Ghost deja de escuchar."
     }
     Loader {
         width: parent.width
@@ -1467,8 +1481,16 @@ Column {
                 visible: !vacio.primeraVez && vista.modoVisible !== "tecnico"
                 width: parent.width
                 color: vista.tenue
-                text: vista.escucha ? "Escuchando. Cuando alguien pregunte, la respuesta sale aquí."
-                                    : "Escribe una pregunta abajo, pulsa «Leer pantalla» o «Escuchar» para la reunión."
+                text: !vista.escucha ? "Escribe una pregunta abajo, pulsa «Leer pantalla» o «Escuchar» para la reunión."
+                    : vista.fuente === "micro" ? "Te escucho a ti. Toca lo que has dicho, en la barra, para pedir una respuesta."
+                    : vista.automatico ? "Escuchando. Cuando alguien pregunte, la respuesta sale aquí."
+                    : "Escuchando, pero solo respondo si me lo pides: toca la frase en la barra y pulsa «Responder»."
+            }
+            Accion {
+                visible: !vacio.primeraVez && vista.modoVisible !== "tecnico" && vista.escucha && !vista.automatico && vista.fuente !== "micro"
+                leftPadding: 14; rightPadding: 14
+                text: "Responder solo cuando pregunten"
+                onClicked: vista.alternarAuto()
             }
         }
     }
@@ -1503,7 +1525,7 @@ Column {
                     Texto {
                         font.pixelSize: 11; font.weight: Font.DemiBold
                         color: vista.panel ? vista.panel.suave : vista.tinta
-                        text: (origen==="micro" ? "TÚ" : "SISTEMA") + "  ·  " + idioma.toUpperCase() + (["es","en"].includes(idioma) ? "" : "  ·  Revisar idioma")
+                        text: (origen==="micro" ? "TÚ" : "REUNIÓN") + "  ·  " + idioma.toUpperCase() + (["es","en"].includes(idioma) ? "" : "  ·  Revisar idioma")
                     }
                     Texto { width: parent.width; font.pixelSize: 14; text: frase }
                 }
