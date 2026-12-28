@@ -149,10 +149,36 @@ def es_cortesia(frase):
     limpia = " ".join(re.findall(r"[\w']+", frase.lower().replace("’", "'")))
     return bool(CORTESIA.fullmatch(limpia) or CORTESIA.fullmatch(_INICIO_LIMPIO.sub("", limpia, count=1)))
 
+# Eliminar solo el pasaje referido. Otra pregunta puede seguir en el mismo turno.
+# Sin comillas, la cita termina al cerrar la primera frase.
+_CITA = re.compile(
+    r"\b(?:(?:(?:i|he|she|we|they) (?:was|were) like|"
+    r"asked(?: me| us| him| her)?|said|says|preguntó|preguntaron|dije|dijo|dijeron|"
+    r"la pregunta (?:era|fue)|the question was)\b\s*"
+    r'(?:[:,]?\s*(?:«[^»]*»|“[^”]*”|"[^"]*")|'
+    r"(?:[:,¿]|(?:what|why|when|how|where|who|can you|do you)\b)[^.?!]*[.?!]*)|"
+    r"(?:was|were) like asking\b[^.?!]*[.?!]*)", re.I)
+_MULETILLA = re.compile(
+    r"(?:^|[,;:]\s*|\s+¿)¿?(?:sabes(?: c[oó]mo)?|you know(?: what i mean| like)?)\s*\?$", re.I)
+_COLETILLA = re.compile(r"\s*,?\s*¿?no\s*\?$", re.I)
+_COMENTARIO = re.compile(r"\b(?:siento (?:como )?que|es como cuando|creo que|me parece que)\b", re.I)
+
+
+def frases_utiles(texto):
+    for frase in frases(_CITA.sub(". ", texto)):
+        frase = _MULETILLA.sub("", frase.strip()).strip()
+        # Una confirmación sobre la experiencia del oyente ("trabajaste
+        # con X, ¿no?") sí pide respuesta. Limitar el filtro a comentarios.
+        if _COMENTARIO.search(frase):
+            frase = _COLETILLA.sub("", frase)
+        if frase and not es_cortesia(frase):
+            yield frase
+
+
 def es_consulta(texto):
     """Una pregunta, una invitación a hablar o una petición técnica dicha sin entonación de
     pregunta. Las frases de cortesía del turno no cuentan."""
-    utiles = [f.strip() for f in frases(texto) if not es_cortesia(f)]
+    utiles = list(frases_utiles(texto))
     resto = " ".join(utiles)
     return bool(PREGUNTA.search(resto) or
                 any(INVITACION.search(f) or PROGRESO.search(f) for f in utiles) or
