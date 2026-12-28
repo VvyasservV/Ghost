@@ -164,6 +164,18 @@ _COLETILLA = re.compile(r"\s*,?\s*¿?no\s*\?$", re.I)
 _COMENTARIO = re.compile(r"\b(?:siento (?:como )?que|es como cuando|creo que|me parece que)\b", re.I)
 
 
+# Reconocer la petición al inicio de una frase, no en mitad de una narración.
+_PEDIR = re.compile(
+    INICIO + r"(?:(?:para (?:empezar|cerrar|terminar)|antes de seguir|"
+    r"a lo mejor|t[uú]|por favor|nom[aá]s|solo|yes|please)\W+)*"
+    r"(?:dime|(?:me|nos) puedes (?:decir|contar|explicar)|"
+    r"cu[eé]ntame|tell (?:me|us)|walk (?:me|us) through)\b", re.I)
+_SIN_RESPUESTA = re.compile(
+    r"lo que (?:t[uú] )?quieras|"
+    r"(?:si )?(?:(?:me |nos )(?:oyes|escuchas|ves)|se (?:oye|escucha|ve)(?: (?:mi |la )?pantalla)?)"
+    r"(?: bien| ahora)*|(?:if|whether) you can (?:hear|see) (?:me|us|my screen)(?: now| okay)*", re.I)
+
+
 def frases_utiles(texto):
     for frase in frases(_CITA.sub(". ", texto)):
         frase = _MULETILLA.sub("", frase.strip()).strip()
@@ -178,11 +190,19 @@ def frases_utiles(texto):
 def es_consulta(texto):
     """Una pregunta, una invitación a hablar o una petición técnica dicha sin entonación de
     pregunta. Las frases de cortesía del turno no cuentan."""
-    utiles = list(frases_utiles(texto))
+    utiles = []
+    for frase in frases_utiles(texto):
+        peticion = _PEDIR.match(frase)
+        if peticion:
+            objeto = frase[peticion.end():].strip(" ¿?.,!…")
+            if _SIN_RESPUESTA.fullmatch(objeto):
+                continue
+            return True
+        if PREGUNTA.search(frase) or INVITACION.search(frase) or PROGRESO.search(frase):
+            return True
+        utiles.append(frase)
     resto = " ".join(utiles)
-    return bool(PREGUNTA.search(resto) or
-                any(INVITACION.search(f) or PROGRESO.search(f) for f in utiles) or
-                PETICION.search(resto) and TECNICO.search(resto))
+    return bool(PETICION.search(resto) and TECNICO.search(resto))
 
 class AudioAuto:
     """Posiciones absolutas en bytes de PCM16 mono, sin depender del reloj de Whisper."""

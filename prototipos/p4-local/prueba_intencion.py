@@ -28,3 +28,23 @@ assert c.tomar(0, 1.5) == turno
 assert es_consulta("She said it shipped, what did you test?")
 assert es_consulta("Dijo que estaba listo, ¿cuánto tardó?")
 assert not es_consulta('She asked me "Who? When?"')
+
+for texto in (
+    "Nomás dime cuánto tardaste", "Para cerrar, nomás dime cuánto falta",
+    "Me puedes decir cómo funciona el servicio", "A lo mejor tú me puedes decir qué pasó",
+    "Yes, please tell me about that incident.", "Yes, please tell me.",
+    "Please tell us how you did it", "Por favor dime qué pasó",
+    "¿Me escuchas? Me puedes decir cuánto costó", "Yes, please walk me through the release",
+):
+    assert es_consulta(texto), texto
+
+for texto in (
+    "Dime si se escucha bien", "Dime si me oyes", "Me puedes decir si se ve mi pantalla",
+    "No, sí, pregúntame, dime lo que tú quieras.", "Dime lo que tú quieras",
+    "Yes, please tell me if you can hear me", "She asked, please tell me your name.",
+    "No me puedes decir eso.", "Ayer me dijo que por favor le explicara todo.",
+):
+    assert not es_consulta(texto), texto
+assert not es_consulta("¿Me puedes decir si se ve mi pantalla?")
+assert es_consulta("Dime si ves un problema en el diseño")
+assert es_consulta("Yes, please tell me if you can see a race condition")
