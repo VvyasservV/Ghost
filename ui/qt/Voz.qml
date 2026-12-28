@@ -522,8 +522,18 @@ Column {
     }
     function alternarEscucha() {
         if (escucha || fase === "sin_audio") detenerEscucha()
-        else { configEscucha = !configEscucha; verAyuda = false; verFuentes = false; verMenu = false }
+        else alternarCapa("escucha")
     }
+    // Menú, ayuda, fuentes y ajustes de escucha: se abre uno cada vez, para que Ghost no crezca.
+    readonly property bool hayCapa: verMenu || verAyuda || verFuentes || configEscucha
+    function alternarCapa(n) {
+        const estaba = ({menu: verMenu, ayuda: verAyuda, fuentes: verFuentes, escucha: configEscucha})[n]
+        verMenu = n === "menu" && !estaba
+        verAyuda = n === "ayuda" && !estaba
+        verFuentes = n === "fuentes" && !estaba
+        configEscucha = n === "escucha" && !estaba
+    }
+    Shortcut { sequence: "Escape"; enabled: vista.visible && vista.hayCapa && !(vista.panel && vista.panel.escribiendo); onActivated: vista.alternarCapa("") }
     Timer { id: finAviso; interval: 6000; property string texto: ""; onTriggered: if (vista.aviso === texto) vista.aviso = "" }
     function avisar(t) { aviso = t; finAviso.texto = t; finAviso.restart() }
     function ocupado() {
@@ -562,8 +572,7 @@ Column {
         const enFuentes = marcoFuentes.visible && gestorFuentes.item ? gestorFuentes.item.campoVisible() : null
         if (enFuentes) { panel.pedirTeclado(enFuentes); return }
         rapido = false
-        configEscucha = false
-        verAyuda = false
+        if (configEscucha || verAyuda) alternarCapa("")
         panel.pedirTeclado(campo)
     }
     // Tecla que abrió Voz: se atiende una vez cargada, por el mismo camino que las demás.
@@ -1016,14 +1025,14 @@ Column {
                 simbolo: "?"
                 tamanoSimbolo: 14
                 nombre: vista.verAyuda ? "Cerrar la ayuda de teclas" : "Ayuda: teclas de Ghost"
-                onClicked: { vista.verAyuda = !vista.verAyuda; vista.verMenu = false; vista.verFuentes = false; vista.configEscucha = false }
+                onClicked: vista.alternarCapa("ayuda")
             }
             Paso {
                 simbolo: "•••"
                 tamanoSimbolo: 13
                 implicitWidth: 36
                 nombre: vista.verMenu ? "Cerrar el menú de Voz" : "Menú de Voz"
-                onClicked: vista.verMenu = !vista.verMenu
+                onClicked: vista.alternarCapa("menu")
             }
         }
     }
@@ -1945,7 +1954,7 @@ Column {
             simbolo: vista.verFuentes ? "×" : "+"
             tamanoSimbolo: 16
             nombre: vista.verFuentes ? "Cerrar la gestión de fuentes" : "Añadir o quitar fuentes (PDF y notas)"
-            onClicked: { vista.verFuentes = !vista.verFuentes; vista.verAyuda = false; vista.verMenu = false }
+            onClicked: vista.alternarCapa("fuentes")
         }
         TextField {
             id: campo

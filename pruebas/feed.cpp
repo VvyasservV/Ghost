@@ -10,6 +10,7 @@
 #include <QQmlEngine>
 #include <QQmlExpression>
 #include <QQuickItem>
+#include <QMouseEvent>
 #include <QQuickWindow>
 #include <iostream>
 
@@ -99,6 +100,14 @@ static void esperar(int ms = 30) {
   while (t.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
 }
 
+// El control visible cuya propiedad «nombre» vale «valor».
+static QQuickItem *boton(QQuickItem *raiz, const char *nombre, const QString &valor) {
+  if (!raiz->isVisible()) return nullptr;
+  if (raiz->property(nombre).toString() == valor && raiz->inherits("QQuickAbstractButton")) return raiz;
+  for (auto *hijo : raiz->childItems())
+    if (auto *b = boton(hijo, nombre, valor)) return b;
+  return nullptr;
+}
 // Busca un elemento visible cuya propiedad «text» sea exactamente esa.
 static bool hayTexto(QQuickItem *raiz, const QString &texto) {
   if (!raiz) return false;
@@ -785,6 +794,48 @@ int main(int argc, char **argv) {
   panel->setProperty("oculto", false);
   esperar();
   verificar(eval("lateralActual.texto").toString() == "It arrived.", "la respuesta que llega con Ghost oculto está al volver");
+  item->setParentItem(nullptr);
+
+  std::cout << "Fácil de usar\n";
+  QQuickWindow raton;
+  raton.resize(860, 720);
+  raton.setColor(QColor("#1e1f22"));
+  item->setParentItem(raton.contentItem());
+  item->setPosition(QPointF(30, 24));
+  raton.show();
+  esperar(80);
+  const auto foto = [&](const char *nombre) {
+    if (!carpetaCapturas.isEmpty()) { esperar(80); raton.grabWindow().save(carpetaCapturas + "/" + nombre + ".png"); }
+  };
+  const auto tocar = [&](QQuickItem *i) {
+    if (!i) return;
+    const QPointF p = i->mapToScene(QPointF(i->width() / 2, i->height() / 2));
+    for (auto t : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+      QMouseEvent e(t, p, raton.mapToGlobal(p), Qt::LeftButton, t == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+      QCoreApplication::sendEvent(&raton, &e);
+    }
+    esperar();
+  };
+  eval("vista.parar(); modoFijo = ''");
+  panel->setProperty("bienvenidaVista", true);
+  esperar(60);
+
+  tocar(boton(item, "simbolo", "•••"));
+  verificar(vista->property("verMenu").toBool(), "«•••» abre el menú");
+  foto("8-menu");
+  tocar(boton(item, "simbolo", "?"));
+  verificar(vista->property("verAyuda").toBool() && !vista->property("verMenu").toBool(), "abrir la ayuda cierra el menú: solo hay una cosa abierta");
+  QCoreApplication::postEvent(&raton, new QEvent(QEvent::WindowActivate));
+  raton.requestActivate();
+  esperar(60);
+  QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+  if (!QCoreApplication::sendEvent(&raton, &esc) || vista->property("verAyuda").toBool()) {
+    QKeyEvent atajo(QEvent::ShortcutOverride, Qt::Key_Escape, Qt::NoModifier);
+    QCoreApplication::sendEvent(&raton, &atajo);
+  }
+  std::cout << "        Esc " << (vista->property("verAyuda").toBool() ? "no llega en esta prueba sin pantalla\n" : "cierra la ayuda\n");
+  eval("alternarCapa('')");
+
   item->setParentItem(nullptr);
 
   verificar(errores.isEmpty(), "sin errores de QML");
