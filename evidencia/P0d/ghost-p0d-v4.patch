@@ -1,0 +1,308 @@
+--- a/src/config/lua/ConfigManager.cpp
++++ b/src/config/lua/ConfigManager.cpp
+@@ -1,5 +1,6 @@
+ #include "ConfigManager.hpp"
+ #include "LuaCaller.hpp"
++#include "../../managers/screenshare/GhostCapture.hpp"
+ #include "../../desktop/view/window/WindowPresentation.hpp"
+ #include "LuaBindings.hpp"
+ #include "DefaultConfig.hpp"
+@@ -821,6 +822,7 @@ void CConfigManager::postConfigReload() {
+ 
+     Config::Supplementary::refresher()->scheduleRefresh(Supplementary::REFRESH_ALL);
+ 
++    Screenshare::GhostCapture::configLoaded(configVerifPassed());
+     Event::bus()->m_events.config.reloaded.emit();
+     if (IPC::Socket2::sock())
+         IPC::Socket2::sock()->postEvent({"configreloaded", ""});
+--- a/src/ipc/s1/Commands.cpp
++++ b/src/ipc/s1/Commands.cpp
+@@ -31,6 +31,8 @@ using namespace Hyprutils::String;
+ 
+ #include "../../config/shared/complex/ComplexDataTypes.hpp"
+ #include "../../config/lua/ConfigManager.hpp"
++#include "../../managers/screenshare/GhostCapture.hpp"
++#include "../../managers/screenshare/ScreenshareManager.hpp"
+ #include "../../config/ConfigValue.hpp"
+ #include "../../config/shared/parserUtils/ParserUtils.hpp"
+ #include "../../config/shared/inotify/ConfigWatcher.hpp"
+@@ -1265,6 +1267,13 @@ static std::string versionRequest(eHyprCtlOutputFormat format, std::string reque
+     return version(format);
+ }
+ 
++static std::string ghostCaptureRequest(eHyprCtlOutputFormat, std::string) {
++    const auto& manager = Screenshare::mgr();
++    return std::format(R"({{"version":1,"parche":{{"redibujado":"{}","cursor":"{}"}},"sesiones":{}}})", Screenshare::GhostCapture::state(),
++                       Screenshare::GhostCapture::cursorQuieto() ? "congelado" : "libre",
++                       manager ? manager->captureSessionsJSON() : "[]");
++}
++
+ static std::string statusRequest(eHyprCtlOutputFormat format, std::string request) {
+     return Helpers::SystemInfo::getStatus(format);
+ }
+@@ -2105,6 +2114,7 @@ void IPC::Socket1::registerBuiltinCommands(CSocket1& socket) {
+     socket.registerCommand(legacyCommand("locked", COMMAND_MATCH_EXACT, getIsLocked));
+     socket.registerCommand(legacyCommand("descriptions", COMMAND_MATCH_EXACT, getDescriptions));
+     socket.registerCommand(legacyCommand("submap", COMMAND_MATCH_EXACT, submapRequest));
++    socket.registerCommand(legacyCommand("ghostcaptura", COMMAND_MATCH_EXACT, ghostCaptureRequest));
+     socket.registerCommand(legacyCommand("status", COMMAND_MATCH_EXACT, statusRequest));
+     socket.registerCommand(legacyCommand("deprecated-config", COMMAND_MATCH_EXACT, deprecatedConfigRequest));
+ 
+--- /dev/null
++++ b/src/managers/screenshare/GhostCapture.hpp
+@@ -0,0 +1,33 @@
++#pragma once
++
++#include <cstdlib>
++#include <optional>
++#include <string_view>
++
++namespace Screenshare::GhostCapture {
++    inline std::optional<bool> redibujado;
++
++    inline void configLoaded(bool valid) {
++        if (!valid || redibujado.has_value())
++            return;
++
++        const char* value = std::getenv("GHOST_NOSCREENSHARE_RERENDER");
++        redibujado = value && std::string_view{value} == "1";
++    }
++
++    // v4: cursor quieto en lo compartido mientras el puntero está sobre Ghost. GHOST_CURSOR_QUIETO=0
++    // lo apaga y deja el comportamiento del v3.
++    inline bool cursorQuieto() {
++        static const bool activo = [] {
++            const char* value = std::getenv("GHOST_CURSOR_QUIETO");
++            return !(value && std::string_view{value} == "0");
++        }();
++        return activo;
++    }
++
++    inline std::string_view state() {
++        if (!redibujado.has_value())
++            return "sin_fijar";
++        return *redibujado ? "activo" : "inactivo";
++    }
++}
+--- a/src/managers/screenshare/ScreenshareFrame.cpp
++++ b/src/managers/screenshare/ScreenshareFrame.cpp
+@@ -1,3 +1,4 @@
++#include "GhostCapture.hpp"
+ #include "ScreenshareManager.hpp"
+ #include "WorkspaceCaptureSource.hpp"
+ #include "../../pointer/PointerManager.hpp"
+@@ -24,6 +25,38 @@
+ #include <hyprgraphics/egl/Egl.hpp>
+ #include <hyprland-workspace-image-capture-source-v1.hpp>
+ 
++namespace {
++    // Ghost P0d v4: el puntero está encima de una capa o ventana con no_screen_share que recibe entrada.
++    bool punteroSobreSinCaptura(const Vector2D& pos) {
++        for (auto const& l : Desktop::layerState()->layers()) {
++            if (!l->m_ruleApplicator->noScreenShare().valueOrDefault() || !l->mapped() || !l->acceptsInput())
++                continue;
++            if (CBox{l->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), l->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT)}.containsPoint(pos))
++                return true;
++        }
++        for (auto const& w : Desktop::windowState()->windows()) {
++            if (!w->m_ruleApplicator->noScreenShare().valueOrDefault() || w->isHidden() || !g_pHyprRenderer->shouldRenderWindow(w))
++                continue;
++            if (CBox{w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT)}.containsPoint(pos))
++                return true;
++        }
++        return false;
++    }
++
++    // Ghost P0d v4: posición global del cursor para una captura. Mientras el puntero esté sobre
++    // una superficie que no se comparte, quien ve la captura lo ve quieto donde estaba antes de
++    // entrar; en pantalla se sigue moviendo. Al salir, vuelve a seguir al puntero.
++    Vector2D cursorParaCaptura() {
++        static std::optional<Vector2D> ultimaFuera;
++        const auto                     REAL = Pointer::mgr()->untransformedPosition();
++        if (!Screenshare::GhostCapture::cursorQuieto())
++            return REAL;
++        if (!punteroSobreSinCaptura(REAL))
++            ultimaFuera = REAL;
++        return ultimaFuera.value_or(REAL);
++    }
++}
++
+ using namespace Hyprgraphics::Egl;
+ using namespace Screenshare;
+ using namespace Desktop::View;
+@@ -202,6 +235,17 @@ void CScreenshareFrame::renderMonitor(Render::CRenderContext& ctx) {
+ 
+     const auto PMONITOR = m_session->monitor();
+ 
++    if (m_session->m_type == SHARE_MONITOR && GhostCapture::redibujado.value_or(false) && PMONITOR) {
++        // ctx.m_renderingCapture ya es true (beginCopy): renderLayer y renderWindow saltan no_screen_share.
++        const auto NOW = Time::steadyNow();
++        g_pHyprRenderer->renderAllClientsForWorkspace(ctx, PMONITOR, PMONITOR->m_activeWorkspace, NOW, Render::eSceneMode::MONITOR);
++        if (m_overlayCursor) {
++            CRegion damage{0, 0, m_bufferSize.x, m_bufferSize.y};
++            Pointer::mgr()->renderSoftwareCursorsFor(ctx, PMONITOR, NOW, damage, cursorParaCaptura() - PMONITOR->m_position, true, true);
++        }
++        return;
++    }
++
+     auto       TEXTURE = ctx.m_data.pMonitor->resources()->getMirrorTexture();
+     if (!TEXTURE) {
+         LOG(Log::ERR, "Invalid source texture");
+@@ -330,7 +374,7 @@ void CScreenshareFrame::renderMonitor(Render::CRenderContext& ctx) {
+ 
+     if (m_overlayCursor) {
+         CRegion  fakeDamage = {0, 0, m_bufferSize.x, m_bufferSize.y};
+-        Vector2D cursorPos  = Pointer::mgr()->untransformedPosition() - PMONITOR->m_position - m_session->m_captureBox.pos() / PMONITOR->m_scale;
++        Vector2D cursorPos  = cursorParaCaptura() - PMONITOR->m_position - m_session->m_captureBox.pos() / PMONITOR->m_scale;
+         Pointer::mgr()->renderSoftwareCursorsFor(ctx, PMONITOR, Time::steadyNow(), fakeDamage, cursorPos, true);
+     }
+ }
+@@ -357,6 +401,17 @@ void CScreenshareFrame::renderWindow(Render::CRenderContext& ctx) {
+     if (!m_overlayCursor)
+         return;
+ 
++    // Ghost P0d v4: sobre una superficie que no se comparte, el cursor queda quieto donde estaba,
++    // si estaba dentro de la ventana compartida.
++    const auto CURSOR = cursorParaCaptura();
++    if (CURSOR != Pointer::mgr()->untransformedPosition()) {
++        if (!m_session->m_window->getFullWindowBoundingBox().containsPoint(CURSOR))
++            return;
++        CRegion quieto = {0, 0, INT16_MAX, INT16_MAX};
++        Pointer::mgr()->renderSoftwareCursorsFor(ctx, PMONITOR->m_self.lock(), NOW, quieto, CURSOR - PWINDOW->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), true, true);
++        return;
++    }
++
+     auto pointerSurfaceResource = g_pSeatManager->m_state.pointerFocus.lock();
+ 
+     if (!pointerSurfaceResource)
+@@ -394,7 +449,7 @@ void CScreenshareFrame::renderWorkspace(Render::CRenderContext& ctx) {
+         return;
+ 
+     CRegion damage{0, 0, m_bufferSize.x, m_bufferSize.y};
+-    Pointer::mgr()->renderSoftwareCursorsFor(ctx, MONITOR, NOW, damage, Pointer::mgr()->untransformedPosition() - MONITOR->m_position, true, true);
++    Pointer::mgr()->renderSoftwareCursorsFor(ctx, MONITOR, NOW, damage, cursorParaCaptura() - MONITOR->m_position, true, true);
+ }
+ 
+ void CScreenshareFrame::render(Render::CRenderContext& ctx) {
+@@ -441,8 +496,10 @@ void CScreenshareFrame::render(Render::CRenderContext& ctx) {
+ 
+ bool CScreenshareFrame::beginCopy(SP<Render::IFramebuffer> framebuffer) {
+     const bool             WORKSPACE = m_session->m_type == SHARE_WORKSPACE;
++    // Ghost P0d v2: el monitor redibujado necesita los mismos recursos de escena (desenfoque) que un workspace.
++    const bool             SCENE = WORKSPACE || (m_session->m_type == SHARE_MONITOR && GhostCapture::redibujado.value_or(false));
+     Render::SRenderOptions options;
+-    if (WORKSPACE) {
++    if (SCENE) {
+         if (!m_session->m_sceneResources)
+             m_session->m_sceneResources = makeShared<Render::CSceneResources>(g_pHyprRenderer->createFB("workspace capture blur"),
+                                                                               Render::SSceneBufferDescription{
+@@ -455,13 +512,13 @@ bool CScreenshareFrame::beginCopy(SP<Render::IFramebuffer> framebuffer) {
+     // beginRender may replace scene damage. Preserve the client's export damage.
+     CRegion damage = m_damage;
+     if (!g_pHyprRenderer->beginRender(m_session->monitor(), damage, framebuffer ? Render::RENDER_MODE_FULL_FAKE : Render::RENDER_MODE_TO_BUFFER, framebuffer ? nullptr : m_buffer,
+-                                      framebuffer, !WORKSPACE, options))
++                                      framebuffer, !SCENE, options))
+         return false;
+ 
+     auto& ctx = g_pHyprRenderer->context();
+     ctx.m_data.outFB->setImageDescription(NColorManagement::DEFAULT_SRGB_IMAGE_DESCRIPTION);
+     ctx.m_data.blockScreenShader = true;
+-    ctx.m_renderingCapture       = WORKSPACE;
++    ctx.m_renderingCapture       = SCENE;
+     ctx.m_blockSurfaceFeedback   = WORKSPACE;
+     return true;
+ }
+--- a/src/managers/screenshare/ScreenshareManager.cpp
++++ b/src/managers/screenshare/ScreenshareManager.cpp
+@@ -1,6 +1,7 @@
+ #include "ScreenshareManager.hpp"
+ #include "../../render/Renderer.hpp"
+ #include "../../Compositor.hpp"
++#include "../../helpers/MiscFunctions.hpp"
+ #include "../../desktop/view/window/Window.hpp"
+ #include "../../protocols/core/Seat.hpp"
+ #include "../../state/MonitorState.hpp"
+@@ -144,7 +145,11 @@ WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType
+             case SHARE_MONITOR: return session->m_session->m_monitor == monitor;
+             case SHARE_WINDOW: return session->m_session->m_window == window;
+             case SHARE_WORKSPACE: return session->m_session->m_workspace == ws;
+-            case SHARE_REGION: return session->m_session->m_monitor == monitor && session->m_session->m_captureBox == captureBox;
++            case SHARE_REGION: {
++                // init() stores the region in rounded output pixels, not logical coordinates.
++                auto pixels = captureBox;
++                return monitor && session->m_session->m_monitor == monitor && session->m_session->m_captureBox == pixels.scale(monitor->m_scale).round();
++            }
+             case SHARE_NONE:
+             default: return false;
+         }
+@@ -171,6 +176,29 @@ WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType
+ 
+         it = m_managedSessions.emplace(m_managedSessions.end(), makeUnique<SManagedSession>(std::move(session)));
+ 
++        // Managed sessions can outlive their frame resources. End them when their
++        // Wayland client exits, before its address can identify another client.
++        const auto onExit = +[](wl_listener* listener, void* data) {
++            wl_list_remove(&listener->link);
++            delete listener;
++            if (!Screenshare::mgr())
++                return;
++
++            // stop() erases managed entries, so iterate over a snapshot.
++            std::vector<WP<CScreenshareSession>> sessions;
++            for (const auto& managed : Screenshare::mgr()->m_managedSessions)
++                if (managed->m_session->m_client == data)
++                    sessions.emplace_back(managed->m_session);
++            for (const auto& session : sessions)
++                if (!session.expired())
++                    session->stop();
++        };
++        if (!wl_client_get_destroy_late_listener(client, onExit)) {
++            auto* exit   = new wl_listener{};
++            exit->notify = onExit;
++            wl_client_add_destroy_late_listener(client, exit);
++        }
++
+         auto& managed            = *it;
+         managed->stoppedListener = managed->m_session->m_events.stopped.listen([managed = WP<SManagedSession>(managed)]() {
+             if (!managed)
+@@ -281,3 +309,21 @@ bool CScreenshareManager::needsWorkspaceCaptureSnapshot(PHLWINDOW window) const
+ CScreenshareManager::SManagedSession::SManagedSession(UP<CScreenshareSession>&& session) : m_session(std::move(session)) {
+     ;
+ }
++
++std::string CScreenshareManager::captureSessionsJSON() const {
++    std::string result = "[";
++    for (const auto& session : m_sessions) {
++        if (session.expired() || session->m_stopped)
++            continue;
++
++        if (result.size() > 1)
++            result += ',';
++        result += std::format(R"({{"id":{},"tipo":"{}","compartiendo":{})", session->m_captureID, session->m_type, session->m_sharing);
++        if (session->m_type != SHARE_WINDOW) {
++            if (const auto monitor = session->monitor())
++                result += std::format(R"(,"monitor":"{}")", escapeJSONStrings(monitor->m_name));
++        }
++        result += '}';
++    }
++    return result + ']';
++}
+--- a/src/managers/screenshare/ScreenshareManager.hpp
++++ b/src/managers/screenshare/ScreenshareManager.hpp
+@@ -72,6 +72,8 @@ namespace Screenshare {
+         CScreenshareSession(PHLWINDOW window, wl_client* client);
+         CScreenshareSession(SP<CWorkspaceCaptureSource> workspace, wl_client* client);
+ 
++        inline static uint64_t      s_nextCaptureID = 0;
++        const uint64_t              m_captureID = ++s_nextCaptureID;
+         WP<CScreenshareSession>     m_self;
+         bool                        m_stopped = false;
+ 
+@@ -229,6 +231,7 @@ namespace Screenshare {
+             }
+         };
+ 
++        std::string captureSessionsJSON() const;
+         UP<CScreenshareSession> newSession(wl_client* client, PHLMONITOR monitor);
+         UP<CScreenshareSession> newSession(wl_client* client, PHLMONITOR monitor, CBox captureRegion);
+         UP<CScreenshareSession> newSession(wl_client* client, PHLWINDOW window);
