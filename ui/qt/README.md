@@ -20,6 +20,12 @@ El SDK reside en target/qt-sdk y el ejecutable en target/qt. Ambos son locales y
 
 `cargo test --workspace --offline --locked` prueba Rust. Tras `cargo build --workspace --offline --locked`, `python3 pruebas/entorno_lento.py` usa sockets locales temporales y comandos simulados para retrasar la respuesta de Hyprland durante una reconexión. El panel de escritorio queda fuera de esa prueba.
 
+## Una sola vista
+
+«Abrir» en el panel lleva a Voz, que ya sirve sin escuchar: arriba el selector Q&A, Técnico y Rápido; abajo un campo para escribir o pegar una pregunta, «Leer pantalla» (en Técnico, «Leer ejercicio», que recorta la última ventana que usaste, en cualquier monitor) y las fuentes. «Escuchar» despliega bajo la barra los ajustes de audio y «Empezar a escuchar»; pulsarlo otra vez deja de escuchar sin borrar las respuestas. La primera vez sale una tarjeta con tres caminos (escuchar, resolver un ejercicio, una gráfica o un test); `bienvenida` en `ui.conf` recuerda que ya se vio. Sin turnos, Técnico explica cómo darle el ejercicio y Q&A deja una pista corta. «?» muestra todas las teclas. «+» junto a Fuentes abre aquí mismo el gestor de fuentes del chat, sin perder la sesión.
+
+Las teclas nunca se pierden: con Voz cerrada, la abren y hacen la acción; si no pueden (no hay código que copiar, no hay pasos, Gemini aún responde), lo dicen en un aviso que se va a los 6 s. El chat sigue para el área de pantalla con OCR y los perfiles, en ••• → «Chat y área de pantalla»; con la privacidad en pausa, el panel ofrece «Reanudar».
+
 ## Chat local
 
 En Qt, abre Chat y elige una consulta o escribe una pregunta sobre la captura, el parche o los límites de detección. Enter envía y Escape cierra el panel de conversación. Las respuestas se calculan con el estado disponible al preguntar. El chat empieza en modo local. Para enviar preguntas a Google elige «Activar Gemini».
@@ -34,7 +40,7 @@ En Chat, «Leer pantalla completa» captura una vez el monitor de Ghost con grim
 
 ## Lectura de respuestas
 
-Con Voz o Chat abiertos, el panel usa el ancho de lectura (560 px por defecto, de 440 a 720 en ••• → «Ancho de lectura») y crece como mucho hasta el 70 % del alto de la pantalla; a partir de ahí desplaza por dentro. Las respuestas de Gemini se muestran en Markdown sin HTML, imágenes ni enlaces activos (`Formato.h`). El código aparece en bloques con JetBrains Mono, resaltado básico, desplazamiento horizontal y «Copiar» (usa `wl-copy`, porque el portapapeles de Wayland exige foco). La lista solo baja sola si ya estabas al final; si subiste a leer, aparece «Nueva respuesta ↓». `pruebas/formato.cpp` comprueba el saneado y los bloques de código. `pruebas/feed.sh` carga `Voz.qml` sin pantalla ni red, con Gemini, la voz y el panel simulados, y recorre Q&A, Técnico, los atajos, Rápido y Auto-pantalla. `pruebas/ghostd_sesion.py` arranca `ghostd` en una carpeta temporal, simula un reinicio de Hyprland y comprueba que relanza la interfaz en la sesión nueva.
+Con Voz o Chat abiertos, el panel usa el ancho de lectura (560 px por defecto, de 440 a 720 en ••• → «Ancho de lectura») y crece como mucho hasta el 70 % del alto de la pantalla; a partir de ahí desplaza por dentro. Las respuestas de Gemini se muestran en Markdown sin HTML, imágenes ni enlaces activos (`Formato.h`). El código aparece en bloques con JetBrains Mono, resaltado básico, desplazamiento horizontal y «Copiar» (usa `wl-copy`, porque el portapapeles de Wayland exige foco). La lista solo baja sola si ya estabas al final; si subiste a leer, aparece «Nueva respuesta ↓». `pruebas/formato.cpp` comprueba el saneado y los bloques de código. `pruebas/feed.sh` carga `Voz.qml` sin pantalla ni red, con Gemini, la voz y el panel simulados, y recorre la vista sin escuchar, Q&A, Técnico, los atajos, Rápido y Auto-pantalla. `pruebas/ghostd_sesion.py` arranca `ghostd` en una carpeta temporal, simula un reinicio de Hyprland y comprueba que relanza la interfaz en la sesión nueva. Con `FEED_CAPTURAS=<carpeta>` guarda además capturas de la bienvenida, Técnico vacío, Escuchar, las teclas, las fuentes y las fases.
 
 ## Voz
 
@@ -42,7 +48,7 @@ La vista Voz permite iniciar manualmente la transcripción de la salida del sist
 
 ## Contexto y plantillas de respuesta
 
-En **Chat → Contexto**, elige General, Técnico o Presentación. Este selector organiza las fuentes y las instrucciones del chat. No modifica los ajustes de captura.
+En **Voz → «+» junto a Fuentes** (o **Chat → Contexto**), elige General, Técnico o Presentación. Este selector organiza las fuentes y las instrucciones del chat. No modifica los ajustes de captura.
 
 - **Fuentes** permite añadir una nota, un enlace con su resumen o un PDF local con texto seleccionable de hasta 20 MB. Para documentos escaneados se necesita una nota. Se usa pdftotext en un proceso local. El selector de archivos es una ventana aparte que podría verse durante una transmisión.
 - Se activan las fuentes que añades. Usa Sí o No para cambiar la selección. Al cambiar de perfil, pausar la privacidad o cerrar la aplicación, las fuentes se desactivan. Desactivar, editar o eliminar una fuente limpia la conversación local. Quitar un PDF no modifica el archivo original.

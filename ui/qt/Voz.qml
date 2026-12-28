@@ -6,7 +6,8 @@ Column {
     id: vista
     property var panel
     property string fuente: "sistema"
-    property string fase: "lista"
+    // "texto": sesión sin escuchar (escribir, leer la pantalla, ejercicios). Escuchar es opcional.
+    property string fase: "texto"
     property string aviso: ""
     property bool nube: false
     property bool automatico: false
@@ -184,7 +185,7 @@ Column {
         pendiente = gemini.consultar(frase, m === "tecnico", fuentes, imagen, imagen ? "ventana:" + vista.Screen.name : "", auto,
                                      auto && usarAudio ? idAudio : "", m, accion, anterior, turnosPrevios(), envioAnterior, contexto)
         if (pendiente) {
-            const rotulo = ({fix: "Fix error", fases: "+ Fases", solucion: "Solución"})[accion]
+            const rotulo = ({fix: "Arreglar error", fases: "Más pasos", solucion: "Solución"})[accion]
             agregar({tipo: "pregunta", texto: rotulo ? rotulo + " · " + frase : frase, consulta: frase, modo: m, hora: hora(), envio: "", ok: true, espera: false, lateral: lateral})
             agregar({tipo: "respuesta", texto: "", consulta: frase, modo: m, hora: "", envio: "", ok: true, espera: true, lateral: lateral})
         } else aviso="No se pudo iniciar la consulta."
@@ -303,7 +304,7 @@ Column {
     }
     // «sin_audio»: la captura falló, pero la sesión sigue. Las respuestas se quedan y se puede reiniciar.
     readonly property bool escucha: fase === "cargando" || fase === "escuchando"
-    readonly property bool activa: escucha || fase === "sin_audio"
+    readonly property bool activa: escucha || fase === "sin_audio" || fase === "texto"
     readonly property color tinta: panel ? panel.tinta : "white"
     // Acento rojo suave y algo translúcido: acompaña al burdeos de las respuestas sin confundirse con él.
     readonly property color acento: panel && panel.claro ? "#e67a1f33" : "#e6f3b3bd"
@@ -414,26 +415,24 @@ Column {
     Connections {
         target: vista.panel
         function onAccionRecibida(nombre) {
-            if (!vista.activa) return
+            if (!vista.activa) { vista.avisar("Ghost no puede atender la tecla ahora."); return }
             if (nombre === "fase_siguiente" || nombre === "fase_anterior") {
                 const d = nombre === "fase_siguiente" ? 1 : -1
                 if (vista.modoActual === "tecnico" && vista.datosTecnicos.fases.length)
                     vista.indiceFase = Math.max(0, Math.min(vista.datosTecnicos.fases.length - 1, vista.indiceFase + d))
-                else vista.irA(vista.pagina + d)
+                else if (vista.inicios.length > 1) vista.irA(vista.pagina + d)
+                else vista.avisar("Todavía no hay pasos. Abre un ejercicio con Super+Alt+R o «Leer ejercicio».")
             } else if (nombre === "fix") {
-                if (vista.pendiente) return
+                if (vista.ocupado()) return
                 if (vista.modoActual === "tecnico" && vista.preguntaActual()) vista.accionTecnica("fix")
                 else vista.conGemini(() => vista.preguntar("Resuelve el ejercicio o el error que se ve en la pantalla.", false, "", "tecnico", "", true))
             } else if (nombre === "portapapeles") {
-                if (vista.pendiente) return
-                const texto = formato.pegar()
-                if (!texto) { vista.aviso = "El portapapeles no tiene texto."; return }
-                vista.conGemini(() => vista.preguntar(texto.slice(0, 8000)))
+                vista.pegarPortapapeles()
             } else if (nombre === "copiar") {
                 vista.copiarActual()
             } else if (nombre === "solucion" || nombre === "fases") {
                 if (vista.modoActual === "tecnico" && vista.preguntaActual()) vista.accionTecnica(nombre)
-                else vista.aviso = "Abre antes un ejercicio en Técnico."
+                else vista.avisar("Primero abre un ejercicio: Super+Alt+R lee la ventana o Super+Alt+V pega el enunciado.")
             } else if (nombre.startsWith("rapido_")) {
                 // ghostctl rapido …: pasan a Rápido si no lo estaba. rapido_auto lo manda el vigía de ghostd.
                 if (nombre === "rapido_auto") {
@@ -450,8 +449,7 @@ Column {
                 else if (nombre === "rapido_reanalizar") vista.rapidoResolver(true)
                 else if (nombre === "rapido_limpiar") { gemini.limpiarRapido(); vista.rapidoEstado = ""; vista.rapidoLinea1 = ""; vista.rapidoLinea2 = "" }
             } else if (nombre === "capturar") {
-                if (vista.pendiente) return
-                vista.conGemini(() => vista.preguntar("Lee lo que se ve en la pantalla: explica el enunciado o el error y cómo resolverlo.", false, "", "", "", true))
+                vista.leerPantalla()
             }
         }
     }
@@ -469,7 +467,7 @@ Column {
             if (r >= 0 && !feed.get(r).espera) texto = feed.get(r).texto
             rotulo = "Respuesta copiada"
         }
-        if (!texto) { aviso = "No hay nada que copiar."; return }
+        if (!texto) { avisar("No hay código que copiar todavía."); return }
         if (formato.copiar(texto)) { copiado = rotulo + " ✓"; finCopiado.restart() }
         else aviso = "No se pudo copiar al portapapeles."
     }
@@ -478,9 +476,63 @@ Column {
         if (q && !pendiente) conGemini(() => preguntar(q, false, "", "tecnico", a, a === "fix"))
     }
     property bool preguntaAbierta: false
+    // Escuchar se configura bajo la barra solo cuando se pide; ayuda y fuentes, igual.
+    property bool configEscucha: false
+    property bool verAyuda: false
+    property bool verFuentes: false
+    // Guías (bienvenida, ayuda, fuentes): opacas como la transcripción, para leerse sobre cualquier fondo.
+    readonly property color superficie: Qt.rgba(burbuja.r, burbuja.g, burbuja.b, Math.max(tinte, 0.82))
+    // Con turnos manda el turno; sin ellos, lo elegido en el selector.
+    readonly property string modoVisible: feed.count > 0 ? modoActual : (modoFijo || "qa")
+    function detenerEscucha() { panel.voz.detener(); fase = "texto"; aviso = "" }
+    function alternarEscucha() {
+        if (escucha || fase === "sin_audio") detenerEscucha()
+        else { configEscucha = !configEscucha; verAyuda = false; verFuentes = false; verMenu = false }
+    }
+    Timer { id: finAviso; interval: 6000; property string texto: ""; onTriggered: if (vista.aviso === texto) vista.aviso = "" }
+    function avisar(t) { aviso = t; finAviso.texto = t; finAviso.restart() }
+    function ocupado() {
+        if (!pendiente) return false
+        avisar("Espera a que termine la respuesta.")
+        return true
+    }
+    function enviarEscrito(texto) {
+        const t = texto.trim()
+        if (!t || ocupado()) return false
+        conGemini(() => preguntar(t.slice(0, 8000)))
+        return true
+    }
+    // «Leer pantalla» recorta la última ventana que usaste (no Ghost). En Técnico abre un ejercicio nuevo.
+    function leerPantalla() {
+        if (ocupado()) return
+        const tec = modoVisible === "tecnico"
+        conGemini(() => preguntar(tec ? "Lee el ejercicio de la ventana y resuélvelo por fases."
+                                      : "Lee lo que se ve en la pantalla: explica el enunciado o el error y cómo resolverlo.",
+                                  false, "", tec ? "tecnico" : "", "", true, [], true))
+    }
+    function pegarPortapapeles() {
+        if (ocupado()) return
+        const texto = formato.pegar()
+        if (!texto) { avisar("El portapapeles no tiene texto. Copia el enunciado y vuelve a intentarlo."); return }
+        const tec = modoVisible === "tecnico"
+        conGemini(() => preguntar(texto.slice(0, 8000), false, "", tec ? "tecnico" : "", "", false, [], tec))
+    }
+    function empezarCon(i) {
+        if (panel) panel.bienvenidaVista = true
+        if (i === 0) alternarEscucha()
+        else if (i === 1) elegirModo("tecnico")
+        else rapido = true
+    }
+    // Tecla que abrió Voz: se atiende una vez cargada, por el mismo camino que las demás.
+    function atenderPendiente() {
+        if (!panel || !panel.accionPendiente) return
+        const n = panel.accionPendiente
+        panel.accionPendiente = ""
+        panel.accionRecibida(n)
+    }
     property real altoPregunta: 0
     onActivaChanged: { if (panel) panel.hud = activa; if (!activa) { verMenu = false; if (panel) panel.abierto = false } }
-    onPanelChanged: if (panel) panel.hud = activa
+    onPanelChanged: if (panel) { panel.hud = activa; Qt.callLater(atenderPendiente) }
     readonly property color tenue: panel && panel.claro ? "#5c5c58" : "#a9aca6"
     spacing: 10
     // Abre la captura. También la reabre tras un fallo, sin tocar las respuestas.
@@ -499,7 +551,10 @@ Column {
         nube=false
         avisoIA=false
         alAceptar=null
-        fase = "lista"
+        fase = "texto"
+        configEscucha = false
+        verAyuda = false
+        verFuentes = false
         panel.voz.detener()
         turnos.clear()
         feed.clear()
@@ -517,7 +572,7 @@ Column {
     Connections {
         target: vista.panel ? vista.panel.voz : null
         function onEvento(datos) {
-            if (!vista.activa) return
+            if (!vista.escucha && vista.fase !== "sin_audio") return
             if (datos.tipo === "escuchando") vista.fase = datos.tipo
             if (datos.tipo === "turno") {
                 const seguir = lista.atYEnd || turnos.count === 0
@@ -733,9 +788,9 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 8; height: 8; radius: 4
                 color: vista.rapido ? (vista.rapidoEstado === "listo" ? vista.acento : vista.rapidoEstado === "error" ? "#f58071" : vista.tenue)
-                     : vista.fase === "escuchando" ? "#f58071" : vista.panel.avisoColor
+                     : vista.fase === "escuchando" ? "#f58071" : vista.fase === "texto" ? vista.tenue : vista.panel.avisoColor
                 Accessible.name: vista.rapido ? ({analizando: "Analizando", listo: "Respuesta lista", error: "Error"})[vista.rapidoEstado] || "Rápido en espera"
-                               : ({cargando: "Preparando audio", sin_audio: "Audio detenido"})[vista.fase] || "Escuchando"
+                               : ({cargando: "Preparando audio", sin_audio: "Audio detenido", texto: "Sin escuchar"})[vista.fase] || "Escuchando"
                 // Late mientras analiza; fijo cuando la respuesta está lista.
                 SequentialAnimation on opacity {
                     running: vista.rapido && vista.rapidoEstado === "analizando" && !(vista.panel && vista.panel.reducirMovimiento)
@@ -773,7 +828,7 @@ Column {
                         delegate: Button {
                             id: segmento
                             required property var modelData
-                            readonly property bool activo: vista.rapido ? modelData[0] === "rapido" : vista.modoActual === modelData[0]
+                            readonly property bool activo: vista.rapido ? modelData[0] === "rapido" : vista.modoVisible === modelData[0]
                             implicitHeight: 22
                             leftPadding: 9; rightPadding: 9
                             Accessible.name: "Modo " + modelData[1] + (vista.modoFijo === modelData[0] ? ", fijado" : "")
@@ -821,18 +876,11 @@ Column {
                 Accessible.name: gemini.enCola + (gemini.enCola === 1 ? " captura anexada" : " capturas anexadas")
             }
             Chip {
-                visible: vista.fuente !== "micro" && !vista.rapido
+                visible: vista.fuente !== "micro" && !vista.rapido && vista.escucha
                 text: "Auto"
                 Accessible.name: "Auto: responder solo a las preguntas detectadas"
                 elegida: vista.automatico
                 onClicked: vista.alternarAuto()
-            }
-            Chip {
-                visible: !vista.rapido
-                text: "Fuentes"
-                Accessible.name: "Incluir el texto de las fuentes activas"
-                elegida: vista.fuentes
-                onClicked: vista.fuentes = !vista.fuentes
             }
         }
         // Transcripción en vivo, una línea; al tocarla se despliegan los turnos.
@@ -885,7 +933,7 @@ Column {
                 wrapMode: Text.NoWrap
                 elide: Text.ElideLeft
                 opacity: turnos.count ? 0.92 : 0.7
-                text: vista.fase === "sin_audio" ? "Audio detenido" : turnos.count ? ((turnos.get(turnos.count-1).origen === "micro" ? "TÚ  " : "SISTEMA  ") + turnos.get(turnos.count-1).frase)
+                text: vista.fase === "texto" ? "Sin escuchar · escribe abajo o pulsa Escuchar" : vista.fase === "sin_audio" ? "Audio detenido" : turnos.count ? ((turnos.get(turnos.count-1).origen === "micro" ? "TÚ  " : "SISTEMA  ") + turnos.get(turnos.count-1).frase)
                     : vista.fase === "cargando" ? "Cargando el modelo local…" : "Esperando voz…"
             }
             MouseArea {
@@ -923,6 +971,20 @@ Column {
                     onClicked: vista.irA(vista.inicios.length - 1)
                 }
                 Paso { simbolo: "›"; nombre: "Turno siguiente"; enabled: !vista.enUltima; onClicked: vista.irA(vista.pagina + 1) }
+            }
+            Chip {
+                visible: !vista.rapido
+                anchors.verticalCenter: parent.verticalCenter
+                text: vista.escucha ? "● Escuchando" : vista.fase === "sin_audio" ? "Audio detenido" : "Escuchar"
+                elegida: vista.escucha || vista.configEscucha
+                Accessible.name: vista.escucha || vista.fase === "sin_audio" ? "Dejar de escuchar la reunión" : "Escuchar la reunión"
+                onClicked: vista.alternarEscucha()
+            }
+            Paso {
+                simbolo: "?"
+                tamanoSimbolo: 14
+                nombre: vista.verAyuda ? "Cerrar la ayuda de teclas" : "Ayuda: teclas de Ghost"
+                onClicked: { vista.verAyuda = !vista.verAyuda; vista.verMenu = false; vista.verFuentes = false; vista.configEscucha = false }
             }
             Paso {
                 simbolo: "•••"
@@ -984,31 +1046,41 @@ Column {
                     onClicked: vista.panel.abierto = !vista.panel.abierto
                 }
                 Accion {
-                    text: "Detener y borrar"
+                    text: "Borrar la sesión"
                     leftPadding: 12; rightPadding: 12
                     onClicked: vista.parar()
+                }
+                Accion {
+                    visible: !!vista.panel && !!vista.panel.conversacion
+                    text: "Chat y área de pantalla"
+                    leftPadding: 12; rightPadding: 12
+                    onClicked: { vista.panel.audio = false; vista.panel.chat = true }
+                }
+                Accion {
+                    text: "Cerrar Voz"
+                    leftPadding: 12; rightPadding: 12
+                    onClicked: vista.panel.audio = false
                 }
             }
         }
     }
-    Rectangle { visible: !vista.activa; width: parent.width; height: 1; color: vista.panel ? vista.panel.capa(.2) : "transparent" }
+    Rectangle { visible: vista.configEscucha && !vista.escucha; width: parent.width; height: 1; color: vista.panel ? vista.panel.capa(.2) : "transparent" }
     Row {
-        visible: !vista.activa
+        visible: vista.configEscucha && !vista.escucha
         width: parent.width
         spacing: 8
         Rectangle {
             width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
-            color: vista.activa ? "#f58071" : vista.acento
+            color: vista.acento
         }
         Texto {
             width: parent.width-16
             font.pixelSize: 15; font.weight: Font.DemiBold
-            text: vista.fase==="cargando" ? "Preparando audio…" : vista.activa ?
-                (vista.nube ? "Gemini · " : "Local · ") + ({sistema:"Sistema",micro:"Micrófono",ambos:"Ambos canales"})[vista.fuente] : (vista.nube ? "Transcripción · Gemini" : "Transcripción local")
+            text: "Escuchar la reunión · " + (vista.nube ? "transcripción con Gemini" : "transcripción en este equipo")
         }
     }
     Row {
-        visible: !vista.activa
+        visible: vista.configEscucha && !vista.escucha
         width: parent.width
         spacing: 5
         Repeater {
@@ -1024,20 +1096,20 @@ Column {
     }
     Row {
         width: parent.width
-        visible: !vista.activa
+        visible: vista.configEscucha && !vista.escucha
         spacing: 5
         Accion { width: (vista.width-5)/2; text: "Audio local"; elegida: !vista.nube; onClicked: vista.nube=false }
         Accion { width: (vista.width-5)/2; text: "Audio a Gemini"; elegida: vista.nube; onClicked: vista.conGemini(() => { vista.nube=true }) }
     }
     Texto {
         width: parent.width
-        visible: !vista.activa
+        visible: vista.configEscucha && !vista.escucha
         text: ({sistema:"Se transcribirá todo el sonido del sistema, incluidas las notificaciones.",
                 micro:"Se transcribirá el micrófono predeterminado.",
                 ambos:"Sistema y micrófono por separado. Usa audífonos para evitar el eco."})[vista.fuente] + (vista.nube ? " Cada turno se enviará a Google. Pide consentimiento. Puede consumir crédito." : (vista.usarAudio ? " Auto puede enviar clips a Google." : " La transcripción se realiza en este equipo."))
     }
     Row {
-        visible: !vista.activa
+        visible: vista.configEscucha && !vista.escucha
         width: parent.width
         spacing: 6
         Interruptor {
@@ -1069,7 +1141,7 @@ Column {
     }
     // Las explicaciones solo antes de empezar; durante la sesión manda el feed.
     Texto {
-        visible: !vista.activa
+        visible: vista.configEscucha && !vista.escucha
         width: parent.width; font.pixelSize: 12
         text: (vista.automatico && vista.fuente !== "micro" ? "Auto envía a Gemini las preguntas detectadas en Sistema, lo dicho en el minuto anterior" : "Responder envía a Gemini el turno elegido") +
               " y tu plantilla" + (vista.fuentes ? ", con el texto de tus fuentes activas." : ".") + (vista.automatico && !vista.nube && vista.fuente !== "micro" ?
@@ -1085,6 +1157,199 @@ Column {
             boton: Component { Accion { leftPadding: 12; rightPadding: 12 } }
             onAceptado: { const f=vista.alAceptar; vista.alAceptar=null; vista.avisoIA=false; if (f) f() }
             onCerrado: { vista.alAceptar=null; vista.avisoIA=false }
+        }
+    }
+    // El gestor de fuentes (el del chat) necesita estos datos del contenedor.
+    QtObject {
+        id: puente
+        readonly property var contexto: vista.panel ? vista.panel.contexto : null
+        readonly property bool claro: vista.claro
+        readonly property color tinta: vista.tinta
+        readonly property color suave: vista.panel ? vista.panel.suave : "#d4d4cf"
+        readonly property bool reducirMovimiento: vista.panel ? vista.panel.reducirMovimiento : true
+        readonly property bool activa: !!vista.panel && !!vista.panel.estado && vista.panel.estado.privacidad === "activa"
+        function capa(a) { return vista.panel ? vista.panel.capa(a) : Qt.rgba(1, 1, 1, a) }
+    }
+    // Ayuda «?»: todas las teclas, agrupadas por lo que haces.
+    Rectangle {
+        id: ayuda
+        visible: vista.activa && vista.verAyuda
+        width: parent.width
+        height: columnaAyuda.height + 24
+        radius: 14
+        color: vista.superficie
+        border.color: vista.bordeBurbuja
+        Column {
+            id: columnaAyuda
+            x: 16; y: 12
+            width: parent.width - 32
+            spacing: 8
+            Texto { text: "Teclas de Ghost"; font.pixelSize: 15; font.weight: Font.Bold }
+            Texto { width: parent.width; font.pixelSize: 12; color: vista.tenue; text: "Funcionan desde cualquier programa. Si Voz está cerrada, la abren y hacen la acción." }
+            Row {
+                width: parent.width
+                spacing: 24
+                Repeater {
+                    model: [
+                        [["Siempre", ""], ["Copilot", "Mostrar u ocultar Ghost"], ["Super Alt ↑ ↓", "Más o menos transparente"], ["Super Alt T", "Que los clics pasen detrás"],
+                         ["Gráficas y tests", ""], ["Super Alt Q", "Resolver lo que hay en pantalla"], ["Super Alt A", "Guardar esta pantalla para después"]],
+                        [["Ejercicios", ""], ["Super Alt R", "Leer la ventana del ejercicio"], ["Super Alt V", "Preguntar lo que copiaste"], ["Super Alt ← →", "Paso anterior o siguiente"],
+                         ["Super Alt C", "Copiar el código del paso"], ["Super Alt E", "Arreglar un error"], ["Super Alt D", "Partir en más pasos"], ["Super Alt S", "Ver la solución completa"]]
+                    ]
+                    delegate: Column {
+                        id: grupo
+                        required property var modelData
+                        width: (columnaAyuda.width - 24) / 2
+                        spacing: 3
+                        Repeater {
+                            model: grupo.modelData
+                            delegate: Item {
+                                required property var modelData
+                                readonly property bool titulo: modelData[1] === ""
+                                width: grupo.width
+                                height: titulo ? 24 : 21
+                                Texto {
+                                    visible: parent.titulo
+                                    anchors.bottom: parent.bottom
+                                    text: parent.modelData[0].toUpperCase()
+                                    font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6
+                                    color: vista.acento
+                                }
+                                Texto {
+                                    visible: !parent.titulo
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - teclas.width - 8
+                                    elide: Text.ElideRight; wrapMode: Text.NoWrap
+                                    text: parent.modelData[1]
+                                }
+                                Texto {
+                                    id: teclas
+                                    visible: !parent.titulo
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    wrapMode: Text.NoWrap
+                                    text: parent.modelData[0]
+                                    font.family: "JetBrains Mono"; font.pixelSize: 11
+                                    color: vista.tenue
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Fuentes: el mismo gestor que tenía el chat, aquí mismo, sin perder la sesión.
+    Rectangle {
+        id: marcoFuentes
+        visible: vista.activa && vista.verFuentes && !vista.verAyuda
+        width: parent.width
+        height: Math.min(gestorFuentes.alto + 24, 430)
+        radius: 14
+        color: vista.superficie
+        border.color: vista.bordeBurbuja
+        Loader {
+            id: gestorFuentes
+            active: marcoFuentes.visible && !!puente.contexto
+            x: 12; y: 12
+            width: parent.width - 24
+            height: parent.height - 24
+            readonly property real alto: item ? item.contentHeight : 120
+            sourceComponent: ScrollView {
+                clip: true
+                contentWidth: availableWidth
+                Contexto { width: parent ? parent.width : 0; chat: puente }
+            }
+        }
+    }
+    // Sin turnos, una guía en vez de un hueco: la bienvenida una vez; luego, en Técnico,
+    // cómo darle el ejercicio, y en Q&A una pista corta.
+    Rectangle {
+        id: vacio
+        visible: vista.activa && feed.count === 0 && !vista.rapido && !vista.configEscucha && !vista.verAyuda && !vista.verFuentes
+        width: parent.width
+        height: contenidoVacio.height + 28
+        radius: 14
+        color: vista.superficie
+        border.color: vista.bordeBurbuja
+        readonly property bool primeraVez: !!vista.panel && !vista.panel.bienvenidaVista
+        Column {
+            id: contenidoVacio
+            x: 16; y: 14
+            width: parent.width - 32
+            spacing: 12
+            Column {
+                visible: vacio.primeraVez
+                width: parent.width
+                spacing: 12
+                Column {
+                    width: parent.width
+                    spacing: 4
+                    Texto { text: "Hola. ¿Qué quieres hacer?"; font.pixelSize: 19; font.weight: Font.Bold }
+                    Texto { width: parent.width; color: vista.tenue; text: "Empieza por cualquiera; las tres usan esta misma ventana." }
+                }
+                Row {
+                    width: parent.width
+                    spacing: 10
+                    Repeater {
+                        model: [["Escuchar la reunión", "Oye la pregunta y te sugiere qué decir, en el idioma en que te hablan.", "Botón Escuchar"],
+                                ["Resolver un ejercicio", "Lee el enunciado de tu pantalla y te da el código por pasos.", "Super Alt R"],
+                                ["Una gráfica o un test", "Te da la opción correcta y la cuenta en dos líneas.", "Super Alt Q"]]
+                        delegate: Button {
+                            id: camino
+                            required property var modelData
+                            required property int index
+                            width: (contenidoVacio.width - 20) / 3
+                            padding: 14
+                            Accessible.name: modelData[0]
+                            scale: down ? 0.98 : 1
+                            Behavior on scale { enabled: !(vista.panel && vista.panel.reducirMovimiento); NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                            background: Rectangle {
+                                radius: 12
+                                color: camino.hovered ? vista.panel.capa(0.10) : vista.panel.capa(0.05)
+                                border.color: camino.visualFocus ? vista.tinta : vista.bordeBurbuja
+                            }
+                            contentItem: Column {
+                                spacing: 6
+                                Texto { width: parent.width; text: camino.modelData[0]; font.pixelSize: 15; font.weight: Font.DemiBold }
+                                Texto { width: parent.width; text: camino.modelData[1]; font.pixelSize: 12; color: vista.tenue }
+                                Texto { text: camino.modelData[2]; font.family: "JetBrains Mono"; font.pixelSize: 11; color: vista.acento }
+                            }
+                            onClicked: vista.empezarCon(index)
+                        }
+                    }
+                }
+                Item {
+                    width: parent.width
+                    height: entendido.height
+                    Texto {
+                        anchors.left: parent.left; anchors.right: entendido.left; anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        font.pixelSize: 12; color: vista.tenue
+                        text: "¿Olvidaste una tecla? Toca ? en la barra. Este mensaje sale solo la primera vez."
+                    }
+                    Accion { id: entendido; anchors.right: parent.right; leftPadding: 14; rightPadding: 14; text: "Entendido"; onClicked: vista.panel.bienvenidaVista = true }
+                }
+            }
+            Column {
+                visible: !vacio.primeraVez && vista.modoVisible === "tecnico"
+                width: parent.width
+                spacing: 10
+                Texto { text: "Dale a Ghost el ejercicio"; font.pixelSize: 17; font.weight: Font.Bold }
+                Texto { width: parent.width; color: vista.tenue; text: "Haz clic en la ventana del ejercicio y vuelve aquí para leerla, o copia el enunciado y pégalo. No hace falta escuchar la reunión." }
+                Row {
+                    spacing: 8
+                    Accion { elegida: true; leftPadding: 14; rightPadding: 14; text: "Leer la ventana del ejercicio · Super Alt R"; onClicked: vista.leerPantalla() }
+                    Accion { leftPadding: 14; rightPadding: 14; text: "Pegar lo copiado · Super Alt V"; onClicked: vista.pegarPortapapeles() }
+                }
+            }
+            Texto {
+                visible: !vacio.primeraVez && vista.modoVisible !== "tecnico"
+                width: parent.width
+                color: vista.tenue
+                text: vista.escucha ? "Escuchando. Cuando alguien pregunte, la respuesta sale aquí."
+                                    : "Escribe una pregunta abajo, pulsa «Leer pantalla» o «Escuchar» para la reunión."
+            }
         }
     }
     ListModel { id: turnos }
@@ -1590,9 +1855,9 @@ Column {
                 anchors.right: parent.right; anchors.rightMargin: 5
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
-                Chip { text: "Fix error"; Accessible.name: "Enviar la pantalla con el error y pedir solo el diff de corrección"; enabled: !vista.pendiente; onClicked: vista.accionTecnica("fix") }
-                Chip { text: "+ Fases"; Accessible.name: "Desglosar en más fases"; enabled: !vista.pendiente; onClicked: vista.accionTecnica("fases") }
-                Chip { text: "Solución"; Accessible.name: "Pedir solo la solución final"; enabled: !vista.pendiente; onClicked: vista.accionTecnica("solucion") }
+                Chip { text: "Arreglar error"; Accessible.name: "Enviar la ventana con el error y pedir solo la corrección (Super+Alt+E)"; enabled: !vista.pendiente; onClicked: vista.accionTecnica("fix") }
+                Chip { text: "Más pasos"; Accessible.name: "Partir el ejercicio en más pasos (Super+Alt+D)"; enabled: !vista.pendiente; onClicked: vista.accionTecnica("fases") }
+                Chip { text: "Solución"; Accessible.name: "Pedir solo la solución final (Super+Alt+S)"; enabled: !vista.pendiente; onClicked: vista.accionTecnica("solucion") }
             }
         }
     }
@@ -1616,10 +1881,76 @@ Column {
         onClicked: vista.arrancar()
     }
     Accion {
-        visible: !vista.activa
+        visible: vista.configEscucha && !vista.escucha
         width: parent.width
-        elegida: !vista.activa
-        text: "Iniciar transcripción"
-        onClicked: vista.arrancar()
+        elegida: true
+        text: "Empezar a escuchar"
+        onClicked: { vista.configEscucha = false; vista.arrancar() }
+    }
+    // Fila de entrada, siempre a mano: fuentes, escribir o pegar, leer la pantalla y enviar.
+    Item {
+        id: entrada
+        visible: vista.activa && !vista.rapido && !vista.configEscucha && !vista.verAyuda
+        width: parent.width
+        height: 38
+        Chip {
+            id: chipFuentes
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            readonly property int activas: vista.panel && vista.panel.contexto ? vista.panel.contexto.activas : 0
+            text: !activas ? "Sin fuentes" : vista.fuentes ? "Fuentes · " + activas : "Fuentes apagadas"
+            elegida: vista.fuentes && activas > 0
+            Accessible.name: vista.fuentes ? "Se envían tus " + activas + " fuentes activas; tocar para no enviarlas" : "No se envían tus fuentes; tocar para enviarlas"
+            onClicked: vista.fuentes = !vista.fuentes
+        }
+        Paso {
+            id: gestionar
+            anchors.left: chipFuentes.right; anchors.leftMargin: 2
+            anchors.verticalCenter: parent.verticalCenter
+            simbolo: vista.verFuentes ? "×" : "+"
+            tamanoSimbolo: 16
+            nombre: vista.verFuentes ? "Cerrar la gestión de fuentes" : "Añadir o quitar fuentes (PDF y notas)"
+            onClicked: { vista.verFuentes = !vista.verFuentes; vista.verAyuda = false; vista.verMenu = false }
+        }
+        TextField {
+            id: campo
+            anchors.left: gestionar.right; anchors.leftMargin: 6
+            anchors.right: botonLeer.left; anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            height: 34
+            placeholderText: vista.anclado ? "Pregunta algo sobre este ejercicio…" : "Escribe o pega una pregunta…"
+            color: vista.tinta
+            placeholderTextColor: vista.tenue
+            selectByMouse: true
+            font.pixelSize: 14
+            leftPadding: 10; rightPadding: 10
+            Accessible.name: "Pregunta para Gemini"
+            background: Rectangle {
+                radius: 10
+                color: Qt.rgba(vista.burbuja.r, vista.burbuja.g, vista.burbuja.b, Math.max(vista.tinte, 0.7))
+                border.color: campo.activeFocus ? vista.acento : vista.bordeBurbuja
+            }
+            onAccepted: if (vista.enviarEscrito(text)) text = ""
+            // Ghost no cambia la forma del cursor (ver PanelGhost): la barra de texto saldría en lo compartido.
+            HoverHandler { cursorShape: Qt.ArrowCursor }
+        }
+        Accion {
+            id: botonLeer
+            anchors.right: botonEnviar.left; anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            leftPadding: 12; rightPadding: 12
+            text: vista.modoVisible === "tecnico" ? "Leer ejercicio" : "Leer pantalla"
+            Accessible.name: "Leer la última ventana que usaste (Super+Alt+R)"
+            onClicked: vista.leerPantalla()
+        }
+        Accion {
+            id: botonEnviar
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            leftPadding: 12; rightPadding: 12
+            text: "Enviar"
+            elegida: campo.text.trim().length > 0
+            onClicked: if (vista.enviarEscrito(campo.text)) campo.text = ""
+        }
     }
 }

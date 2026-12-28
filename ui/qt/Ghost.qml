@@ -46,6 +46,7 @@ Window {
         id: panel
         width: parent.width
         voz: ventana.voz
+        contexto: ventana.contexto
         estado: ventana.estado
         reducirMovimiento: ventana.reducirMovimiento
         conversacion: Component {

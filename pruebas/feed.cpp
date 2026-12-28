@@ -10,6 +10,7 @@
 #include <QQmlEngine>
 #include <QQmlExpression>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <iostream>
 
 class GeminiFalso : public QObject {
@@ -72,8 +73,9 @@ class VozFalsa : public QObject {
   Q_OBJECT
 public:
   int inicios = 0;
+  int detenidas = 0;
   Q_INVOKABLE void iniciar(const QString &, bool) { ++inicios; }
-  Q_INVOKABLE void detener() {}
+  Q_INVOKABLE void detener() { ++detenidas; }
   Q_INVOKABLE void audioAuto(bool) {}
 signals:
   void evento(QVariantMap datos);
@@ -166,6 +168,17 @@ int main(int argc, char **argv) {
         property bool contornoFuerte: false
         property color contorno: "#cc000000"
         property bool atravesar: false
+        property var contexto: null
+        // Gestor de fuentes mínimo para cargar Contexto.qml dentro de Voz.
+        property var contextoFalso: ({fuentes: [], tipos: ["Nota"], perfil: 0, activas: 2, aviso: "", ocupado: false,
+                                      regla: function(i) { return "" }, elegir: function(i) {}, alternar: function(i) {},
+                                      todas: function(b) {}, quitar: function(i) {}, nota: function() {}, pdf: function(u) {},
+                                      guardarRegla: function() {}})
+        property var conversacion: null
+        property bool bienvenidaVista: false
+        property string accionPendiente: ""
+        property bool audio: true
+        property bool chat: false
         signal accionRecibida(string nombre)
         function capa(a) { return Qt.rgba(1, 1, 1, a) }
         function mover(x, y) {}
@@ -351,6 +364,22 @@ int main(int argc, char **argv) {
   vista->setProperty("automatico", autoAntes);
 
   auto *item = qobject_cast<QQuickItem *>(raiz);
+  // FEED_CAPTURAS=<carpeta> guarda capturas de los pasos de la vista unificada, sobre un fondo de editor.
+  const QString carpetaCapturas = qEnvironmentVariable("FEED_CAPTURAS");
+  QQuickWindow *ventanaCapturas = nullptr;
+  if (!carpetaCapturas.isEmpty()) {
+    ventanaCapturas = new QQuickWindow;
+    ventanaCapturas->resize(860, 720);
+    ventanaCapturas->setColor(QColor("#1e1f22"));
+    item->setParentItem(ventanaCapturas->contentItem());
+    item->setPosition(QPointF(30, 24));
+    ventanaCapturas->show();
+  }
+  const auto capturar = [&](const QString &nombre) {
+    if (!ventanaCapturas) return;
+    esperar(80);
+    ventanaCapturas->grabWindow().save(carpetaCapturas + "/" + nombre + ".png");
+  };
   vista->setProperty("verTranscripcion", true);
   esperar(60);
   auto *turno = buscar(item, "Primero guardo el siguiente nodo");
@@ -598,20 +627,77 @@ int main(int argc, char **argv) {
   const int antesPausa = gemini.consultas.size();
   gemini.descartados.clear();
   evento({{"tipo", "error"}, {"motivo", "pausa"}});
-  verificar(eval("feed.count").toInt() == 0 && vista->property("fase") == "lista", "con la privacidad en pausa, se borra todo");
+  verificar(eval("feed.count").toInt() == 0 && vista->property("fase") == "texto", "con la privacidad en pausa, se borra todo");
   verificar(eval("colaAuto.length").toInt() == 0 && gemini.descartados.contains("52"), "también la cola de Auto y sus clips");
   emit gemini.respuesta("tarde", "", true);
   esperar();
   verificar(gemini.consultas.size() == antesPausa, "y al reanudar no sale ninguna pregunta que esperaba");
   eval("vista.arrancar()");
   evento({{"tipo", "error"}, {"motivo", "motor"}});
-  verificar(vista->property("fase") == "lista", "si falla al empezar y no hay nada que conservar, vuelve al inicio");
+  verificar(vista->property("fase") == "texto", "si falla al empezar y no hay nada que conservar, vuelve a la sesión sin escuchar");
   vista->setProperty("fase", "escuchando");
   esperar();
-  vista->setProperty("fase", "lista");
+  eval("vista.detenerEscucha()");
+  verificar(voz.detenidas > 0 && vista->property("fase") == "texto" && panel->property("hud").toBool(),
+            "dejar de escuchar no cierra Voz: sigue la sesión para escribir");
+  verificar(!gemini.calientes.last(), "al dejar de escuchar, la reserva de Gemini se suelta");
+
+  std::cout << "Vista unificada\n";
+  eval("vista.parar()");
+  verificar(vista->property("activa").toBool() && vista->property("fase") == "texto" && panel->property("hud").toBool(),
+            "sin escuchar, Voz ya está lista para escribir, leer la pantalla y resolver ejercicios");
+  verificar(hayTexto(item, "Hola. ¿Qué quieres hacer?") && hayTexto(item, "Leer pantalla") && hayTexto(item, "Escuchar"),
+            "la primera vez sale la bienvenida, con la fila para escribir y el botón Escuchar");
+  capturar("1-bienvenida");
+  panel->setProperty("accionPendiente", "copiar");
+  eval("vista.atenderPendiente()");
+  verificar(panel->property("accionPendiente").toString().isEmpty() &&
+                vista->property("aviso").toString() == "No hay código que copiar todavía.",
+            "una tecla que abrió Voz se atiende al cargar, y si no puede actuar lo dice");
+  eval("vista.aviso = ''");
+  accion("fase_siguiente");
+  verificar(vista->property("aviso").toString().startsWith("Todavía no hay pasos"), "cambiar de paso sin ejercicio también avisa");
+  eval("vista.empezarCon(1)");
+  verificar(panel->property("bienvenidaVista").toBool() && eval("modoVisible").toString() == "tecnico" &&
+                hayTexto(item, "Dale a Ghost el ejercicio") && hayTexto(item, "Leer ejercicio"),
+            "elegir «Resolver un ejercicio» deja Técnico marcado y explica cómo darle el ejercicio");
+  capturar("2-tecnico-vacio");
+  eval("vista.alternarEscucha()");
+  verificar(vista->property("configEscucha").toBool() && hayTexto(item, "Empezar a escuchar") && !hayTexto(item, "Leer ejercicio"),
+            "«Escuchar» despliega sus ajustes bajo la barra");
+  capturar("3-escuchar");
+  eval("vista.alternarEscucha()");
+  eval("vista.verAyuda = true");
   esperar();
-  verificar(!panel->property("hud").toBool() && !gemini.vigias.last(), "al detener, el panel sale del HUD y el vigía se apaga");
-  verificar(!gemini.calientes.last(), "al detener, la reserva de Gemini se suelta");
+  verificar(hayTexto(item, "Teclas de Ghost") && hayTexto(item, "Leer la ventana del ejercicio") && hayTexto(item, "Super Alt V"),
+            "«?» muestra todas las teclas");
+  capturar("4-teclas");
+  eval("vista.verAyuda = false");
+  panel->setProperty("contexto", panel->property("contextoFalso"));
+  eval("vista.verFuentes = true");
+  esperar(60);
+  verificar(hayTexto(item, "Añade tu CV o una nota") && hayTexto(item, "Fuentes · 2") && !hayTexto(item, "Dale a Ghost el ejercicio"),
+            "«+» abre el gestor de fuentes dentro de Voz, sin perder la sesión");
+  capturar("6-fuentes");
+  eval("vista.verFuentes = false");
+  const int antesLeer = gemini.consultas.size();
+  eval("vista.leerPantalla()");
+  verificar(gemini.consultas.size() == antesLeer + 1 && gemini.consultas.last()[3].toBool() &&
+                gemini.consultas.last()[7].toString() == "tecnico",
+            "«Leer ejercicio» manda la ventana como un ejercicio Técnico, sin haber escuchado");
+  eval("vista.enviarEscrito('otra')");
+  verificar(gemini.consultas.size() == antesLeer + 1 && vista->property("aviso").toString() == "Espera a que termine la respuesta.",
+            "escribir mientras responde avisa y no pisa la respuesta");
+  emit gemini.respuesta("### Fase 1\n[ESCRIBE] Recorre la lista.\n```python\nfor x in xs:\n    pass\n```", "", true);
+  esperar();
+  eval("vista.modoFijo = ''");
+  const int antesEscrito = gemini.consultas.size();
+  eval("vista.enviarEscrito('¿Por qué usas un bucle?')");
+  verificar(gemini.consultas.size() == antesEscrito + 1 && gemini.consultas.last()[7].toString() == "lateral",
+            "lo que escribes con un ejercicio en pantalla se contesta junto a él");
+  emit gemini.respuesta("Porque recorro la lista una vez.", "", true);
+  esperar();
+  capturar("5-fases-y-lateral");
 
   verificar(errores.isEmpty(), "sin errores de QML");
   for (const auto &e : errores) std::cout << "        " << e.toStdString() << "\n";

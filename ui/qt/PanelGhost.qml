@@ -12,6 +12,11 @@ Rectangle {
     property bool chat: false
     property bool audio: false
     property var voz: null
+    property var contexto: null
+    // La tarjeta de bienvenida de Voz sale una sola vez.
+    property bool bienvenidaVista: false
+    // Tecla que llegó con Voz cerrada: Voz se abre y la atiende al cargar.
+    property string accionPendiente: ""
     onPausadoChanged: if (pausado) audio = false
     onEstadoChanged: if (!estado) audio = false
     property bool reducirMovimiento: true
@@ -37,7 +42,11 @@ Rectangle {
             const paso = nombre === "mas_opaco" ? 0.05 : -0.05
             if (hudVisible) ajustarLectura(paso); else ajustarFondo(paso)
         } else if (nombre === "atravesar") atravesar = !atravesar
-        else accionRecibida(nombre)
+        else if (!audio && ["rapido_auto", "rapido_pausa", "rapido_sigue"].includes(nombre)) return
+        else if (!audio && voz && !pausado && estado && estado.privacidad === "activa") {
+            // Con Voz cerrada la tecla no se pierde: abre Voz y se atiende en cuanto carga.
+            accionPendiente = nombre; chat = false; abierto = false; audio = true
+        } else accionRecibida(nombre)
     }
     readonly property real anchoDeseado: audio && hudRapido && hudVisible ? 380
         : (chat && cargaChat.item) || audio ? anchoLectura : 388
@@ -66,13 +75,14 @@ Rectangle {
         property alias opacidad: panel.opacidad
         property alias anchoHud: panel.anchoLectura
         property alias tinteBurbujas: panel.opacidadLectura
+        property alias bienvenida: panel.bienvenidaVista
     }
     // Tinte de las burbujas de Voz, aparte del fondo: bajo sobre un editor oscuro, más alto
     // sobre una página clara. El texto lleva siempre un contorno fino para leerse encima.
     property real opacidadLectura: 0.5
     readonly property color contornoFuerte: claro ? "#ccffffff" : "#cc000000"
     function ajustarFondo(paso) { opacidad = Math.min(0.9, Math.max(0.1, Math.round((opacidad + paso) * 20) / 20)) }
-    function ajustarLectura(paso) { opacidadLectura = Math.min(0.95, Math.max(0.3, Math.round((opacidadLectura + paso) * 20) / 20)) }
+    function ajustarLectura(paso) { opacidadLectura = Math.min(0.95, Math.max(0.1, Math.round((opacidadLectura + paso) * 20) / 20)) }
     // Fondo translúcido: lo de debajo debe verse (GHOST_CONTEXT, Notch flotante).
     property real opacidad: 0.32
     signal mover(real dx, real dy)
@@ -282,13 +292,14 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
                 Boton {
-                    visible: !!panel.voz && !panel.pausado
-                    titulo: panel.audio ? "Cerrar" : "Voz"
+                    visible: !!panel.voz && !panel.pausado && !panel.chat
+                    titulo: panel.audio ? "Cerrar" : "Abrir"
                     onPulsado: { panel.chat = false; panel.abierto = false; panel.audio = !panel.audio }
                 }
                 Boton {
-                    visible: !!panel.conversacion && !panel.audio
-                    titulo: panel.chat ? "Cerrar" : "Chat"
+                    // El chat ya no es una sección aparte: se abre desde el menú de Voz.
+                    visible: !!panel.conversacion && panel.chat
+                    titulo: "Cerrar"
                     onPulsado: { panel.audio = false; panel.abierto = false; panel.chat = !panel.chat }
                 }
                 Boton {
@@ -316,11 +327,12 @@ Rectangle {
             width: parent.width
             Boton { id: activar; titulo: "Reactivar"; onPulsado: panel.solicitar("reactivar") }
         }
-        Etiqueta {
-            width: parent.width
+        Row {
             visible: panel.pausado && !panel.chat
-            text: "Privacidad en pausa" + (panel.conversacion ? " · Abre Chat para reanudar" : "")
-            color: panel.avisoColor
+            width: parent.width
+            spacing: 10
+            Etiqueta { width: parent.width - 10 - reanudar.width; anchors.verticalCenter: parent.verticalCenter; text: "Privacidad en pausa"; color: panel.avisoColor }
+            Boton { id: reanudar; titulo: "Reanudar"; onPulsado: panel.solicitar("reanudar_privacidad") }
         }
         Loader {
             width: parent.width

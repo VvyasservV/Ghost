@@ -15,4 +15,4 @@ out=target/qt
 g++ -std=c++17 -Wall -Wextra -Iui/qt -I"$out" pruebas/feed.cpp "$out/formato_moc.cpp" \
     $("${pc[@]}" --cflags --libs Qt6Quick Qt6Qml Qt6Gui Qt6Core) -o "$out/prueba-feed"
 # Sin Wayland, «Copiar» no toca el portapapeles real.
-env -u WAYLAND_DISPLAY XDG_CONFIG_HOME="$(mktemp -d)" "$out/prueba-feed" "$PWD/ui/qt"
+env -u WAYLAND_DISPLAY ${FEED_CAPTURAS:+QT_QPA_PLATFORM=offscreen} XDG_CONFIG_HOME="$(mktemp -d)" "$out/prueba-feed" "$PWD/ui/qt"
