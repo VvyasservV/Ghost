@@ -202,7 +202,49 @@ async def pausa_privacidad():
     assert pendientes[0].cancelled()
 
 
+async def digital(cambio):
+    """El intento de 256 ms nunca sustituye audio distinto al de 448 ms."""
+    entradas = []
+    liberar = asyncio.Event()
+
+    async def leer():
+        await liberar.wait()
+        return entradas[-1]
+
+    proceso = SimpleNamespace(stdin=Mock(write=lambda d: entradas.append(d[5:]), drain=AsyncMock()),
+                              stdout=Mock(readline=leer))
+    async with asyncio.TaskGroup() as grupo:
+        local = vivo.MotorLocal(proceso, grupo, vivo.Idiomas())
+        local.anticipar(pausa(ruido, vivo.SILENCIO_DIGITAL))
+        assert local.pendiente is None
+        t = pausa(silencio, vivo.SILENCIO_DIGITAL)
+        local.anticipar(t)
+        await asyncio.sleep(0)
+        assert len(entradas) == 1
+        if cambio == "voz":
+            t.agregar(b"v" * vivo.BLOQUE, 1)
+        if cambio == "débil":
+            t.agregar(ruido(), .4)
+        while t.silencio < vivo.ANTICIPO:
+            t.agregar(ruido() if cambio == "ruido" else silencio(), 0)
+        esperado = b"".join(t.audio) + vivo.continuar(t.audio, t.espera()-t.silencio)
+        if cambio != "micro ocupado":
+            local.anticipar(t)
+        else:
+            # El motor ocupado no pudo comprobar los bloques del 9 al 14.
+            t.audio[-1] = ruido()
+        datos = cerrar(t, silencio)
+        local.cerrar(datos)
+        liberar.set()
+        salida = await local.transcribir("sistema", datos, 100)
+        assert salida == (datos if cambio == "micro ocupado" else esperado)
+        assert len(entradas) == (1 if cambio == "igual" else 2)
+        assert not local.digital and local.pendiente is None
+
+
 async def main():
+    for cambio in ("igual", "ruido", "voz", "débil", "micro ocupado"):
+        await digital(cambio)
     for fondo in (silencio, ruido):
         for cambio in ("igual", "voz", "débil", "idioma", "micro"):
             await caso(cambio, fondo)

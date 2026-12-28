@@ -262,6 +262,7 @@ class Idiomas:
             self.ultimo[canal] = (idioma, instante)
         return True
 
+SILENCIO_DIGITAL = 8  # 256 ms de ceros consecutivos
 ANTICIPO = 14        # 448 ms de pausa para empezar a transcribir antes del cierre
 
 class Turnos:
@@ -318,6 +319,7 @@ class MotorLocal:
         self.idiomas = idiomas
         self.pendiente = None    # (pista, PCM hasta el anticipo, tamaño al cierre, tarea)
         self.confirmado = None   # el turno cerrado que el anticipo sí cubre
+        self.digital = False
         self.ocupado = False
 
     async def ejecutar(self, pista, datos):
@@ -330,22 +332,43 @@ class MotorLocal:
         return linea
 
     def anticipar(self, turno):
-        # Tras 448 ms de pausa, la voz del turno ya está completa si nadie sigue hablando. Lo que
-        # falta es ruido de fondo: no se puede predecir, pero sí continuar con uno parecido. Decide
-        # el detector de voz, no el valor de las muestras: una llamada real nunca trae ceros.
-        if (self.ocupado or turno.silencio != ANTICIPO or turno.voz < 8
-                or len(turno.audio) + turno.espera() - turno.silencio >= 344):
+        if (self.ocupado or self.confirmado is not None or turno.voz < 8
+                or turno.silencio not in (SILENCIO_DIGITAL, ANTICIPO)):
             return
-        if self.pendiente:
-            # Quedó una de una pausa anterior del mismo turno. El motor atiende de una en una.
-            if self.confirmado is not None or not self.pendiente[-1].done():
-                return
         faltan = turno.espera() - turno.silencio
+        if len(turno.audio) + faltan >= 344:
+            return
+        digital = turno.silencio == SILENCIO_DIGITAL
+        if digital:
+            # Solo adelantamos con silencio digital. Para el ruido seguimos
+            # esperando los 14 bloques y continuamos el fondo como antes.
+            if self.pendiente or any(any(b) for b in turno.audio[-SILENCIO_DIGITAL:]):
+                return
+        elif self.pendiente and not self.digital and not self.pendiente[-1].done():
+            return
         voz = b"".join(turno.audio)
         pista = self.idiomas.pista("sistema", time.monotonic() + faltan * .032)
         entrada = voz + continuar(turno.audio, faltan)
-        tarea = self.grupo.create_task(self.ejecutar(pista, entrada))
+        anterior = None
+        if self.pendiente and self.digital:
+            # A los 448 ms comprobar también el ruido y la pista de idioma.
+            previa, prefijo, tamano, anterior = self.pendiente
+            self.digital = False
+            if pista == previa and voz == prefijo and len(entrada) == tamano:
+                return
+        if digital:
+            # El cierre también verifica los seis bloques que aún no llegaron,
+            # incluso si el micrófono ocupa el motor al llegar al bloque 14.
+            voz = entrada[:len(voz) + (ANTICIPO - SILENCIO_DIGITAL) * BLOQUE]
+
+        async def transcribir():
+            if anterior is not None:
+                await anterior  # Una única lectura simultánea por tubería.
+            return await self.ejecutar(pista, entrada)
+
+        tarea = self.grupo.create_task(transcribir())
         self.pendiente = (pista, voz, len(entrada), tarea)
+        self.digital = digital
 
     def cerrar(self, datos):
         """El turno del sistema terminó. El anticipo vale si después solo hubo pausa: cualquier
@@ -366,6 +389,7 @@ class MotorLocal:
                 if canal == "sistema":
                     vale = anterior == pista and self.confirmado is datos
                     self.pendiente = self.confirmado = None
+                    self.digital = False
                     if vale:
                         return linea
             return await self.ejecutar(pista, datos)
