@@ -176,6 +176,7 @@ Column {
         datos.incompleta = ""
         datos.visto = vista.panel ? vista.panel.reducirMovimiento : true
         if (datos.lateral === undefined) datos.lateral = false
+        if (datos.imagen === undefined) datos.imagen = false
         feed.append(datos)
         recalcularPaginas()
         // Una pregunta lateral se queda en el ejercicio: no cambia de turno ni de fase.
@@ -204,7 +205,7 @@ Column {
         pendienteAuto = pendiente && auto
         if (pendiente) {
             const rotulo = ({fix: "Arreglar error", fases: "Más pasos", solucion: "Solución"})[accion]
-            agregar({tipo: "pregunta", texto: rotulo ? rotulo + " · " + frase : frase, consulta: frase, modo: m, hora: hora(), envio: "", ok: true, espera: false, lateral: lateral})
+            agregar({tipo: "pregunta", texto: rotulo ? rotulo + " · " + frase : frase, consulta: frase, modo: m, hora: hora(), envio: "", ok: true, espera: false, lateral: lateral, imagen: imagen && !accion})
             agregar({tipo: "respuesta", texto: "", consulta: frase, modo: m, hora: "", envio: "", ok: true, espera: true, lateral: lateral})
         } else aviso="No se pudo iniciar la consulta."
     }
@@ -429,7 +430,9 @@ Column {
         modoFijo = m
         if (modoActual === m || pendiente) return
         const q = preguntaActual()
-        if (q) conGemini(() => preguntar(q, false, "", m, "", false, [], true))
+        // Un turno hecho con la pantalla se vuelve a leer: su texto solo no dice nada.
+        if (q && feed.get(indicePagina("pregunta")).imagen) leerPantalla(m === "tecnico")
+        else if (q) conGemini(() => preguntar(q, false, "", m, "", false, [], true))
     }
     // Atajos globales que llegan del panel (ghostctl → ghostd → interfaz).
     Connections {
@@ -469,7 +472,8 @@ Column {
                 else if (nombre === "rapido_reanalizar") vista.rapidoResolver(true)
                 else if (nombre === "rapido_limpiar") { gemini.limpiarRapido(); vista.rapidoEstado = ""; vista.rapidoLinea1 = ""; vista.rapidoLinea2 = "" }
             } else if (nombre === "capturar") {
-                vista.leerPantalla()
+                // La tecla lee un ejercicio, salvo que hayas fijado Q&A.
+                vista.leerPantalla(vista.modoFijo !== "qa")
             }
         }
     }
@@ -524,12 +528,11 @@ Column {
         return true
     }
     // «Leer pantalla» recorta la última ventana que usaste (no Ghost). En Técnico abre un ejercicio nuevo.
-    function leerPantalla() {
+    function leerPantalla(tec = modoVisible === "tecnico") {
         if (ocupado()) return
-        const tec = modoVisible === "tecnico"
         conGemini(() => preguntar(tec ? "Lee el ejercicio de la ventana y resuélvelo por fases."
                                       : "Lee lo que se ve en la pantalla: explica el enunciado o el error y cómo resolverlo.",
-                                  false, "", tec ? "tecnico" : "", "", true, [], true))
+                                  false, "", tec ? "tecnico" : "qa", "", true, [], true))
     }
     function pegarPortapapeles() {
         if (ocupado()) return

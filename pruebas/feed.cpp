@@ -751,6 +751,18 @@ int main(int argc, char **argv) {
   eval("alternarAuto()");
   verificar(!vista->property("pendiente").toBool(), "pero sí la pregunta que hizo Auto");
 
+  eval("vista.parar(); modoFijo = ''; leerPantalla()");
+  verificar(gemini.consultas.last()[7].toString() == "qa" && gemini.consultas.last()[3].toBool(), "«Leer pantalla» en Q&A se queda en Q&A");
+  emit gemini.respuesta("It shows an exercise.", sinFuentes, true);
+  eval("elegirModo('tecnico')");
+  verificar(gemini.consultas.last()[7].toString() == "tecnico" && gemini.consultas.last()[3].toBool(), "pasarla a Técnico vuelve a leer la pantalla");
+  emit gemini.respuesta("ok", sinFuentes, true);
+  eval("vista.parar(); modoFijo = ''");
+  accion("capturar");
+  verificar(gemini.consultas.last()[7].toString() == "tecnico", "la tecla de leer el ejercicio abre Técnico");
+  emit gemini.respuesta("### Fase 1\n[ESCRIBE]\n```python\na = 1\n```", sinFuentes, true);
+  esperar();
+
   verificar(errores.isEmpty(), "sin errores de QML");
   for (const auto &e : errores) std::cout << "        " << e.toStdString() << "\n";
   std::cout << (fallos ? "FALLOS: " : "Feed de Voz OK, fallos: ") << fallos << "\n";
