@@ -482,8 +482,59 @@ Rectangle {
         }
     }
 
+    // Mientras se comparte, los demás ven el cursor quieto donde estaba antes de entrar en Ghost
+    // (parche v4). La marca enseña ese sitio en el borde, para poder salir por ahí sin que salte.
+    // Es aproximada: Ghost solo conoce el primer punto dentro de la ventana.
+    readonly property bool compartiendo: mensaje !== "" && !reposo
+    readonly property alias marcaEntrada: marca
+    property real mostradoEn: 0
+    readonly property bool enPantalla: Window.visibility !== Window.Hidden
+    onEnPantallaChanged: if (enPantalla) mostradoEn = Date.now()
+    onArrastrandoChanged: if (arrastrando) marca.puesta = false
+    // Punto del borde por el que se entró: el más cercano si «a» está casi en él; si no (entrada
+    // rápida), el que resulta de prolongar hacia atrás el movimiento de «a» a «b».
+    function bordeEntrada(a, b, ancho, alto) {
+        const lados = [[a.x, Qt.point(0, a.y)], [ancho - a.x, Qt.point(ancho, a.y)],
+                       [a.y, Qt.point(a.x, 0)], [alto - a.y, Qt.point(a.x, alto)]].sort((m, n) => m[0] - n[0])
+        const dx = b.x - a.x, dy = b.y - a.y
+        if (lados[0][0] <= 12 || (!dx && !dy)) return lados[0][1]
+        const tx = dx > 0 ? a.x / dx : dx < 0 ? (a.x - ancho) / dx : Infinity
+        const ty = dy > 0 ? a.y / dy : dy < 0 ? (a.y - alto) / dy : Infinity
+        const t = Math.min(tx, ty)
+        return Qt.point(a.x - dx * t, a.y - dy * t)
+    }
     HoverHandler {
         id: presencia
-        onHoveredChanged: panel.ratonEncima(hovered)
+        property point primero
+        property bool falta: false
+        onHoveredChanged: {
+            panel.ratonEncima(hovered)
+            if (!hovered) { marca.puesta = false; falta = false; return }
+            primero = point.position
+            // Si Ghost apareció bajo el puntero, el cursor quedó quieto justo ahí.
+            const aparecio = Date.now() - panel.mostradoEn < 500
+            marca.punto = aparecio ? primero : panel.bordeEntrada(primero, primero, panel.width, panel.height)
+            marca.puesta = true
+            falta = !aparecio
+        }
+        onPointChanged: {
+            const q = point.position
+            if (!hovered || !falta || (q.x === primero.x && q.y === primero.y)) return
+            falta = false
+            marca.punto = panel.bordeEntrada(primero, q, panel.width, panel.height)
+        }
+    }
+    Rectangle {
+        id: marca
+        property point punto
+        property bool puesta: false
+        visible: puesta && panel.compartiendo && !panel.atravesar
+        z: 100
+        width: 12; height: 12; radius: 6
+        x: Math.max(0, Math.min(panel.width - width, punto.x - width / 2))
+        y: Math.max(0, Math.min(panel.height - height, punto.y - height / 2))
+        color: panel.claro ? "#b3263f" : "#f7a8b5"
+        border.width: 2
+        border.color: panel.contornoFuerte
     }
 }

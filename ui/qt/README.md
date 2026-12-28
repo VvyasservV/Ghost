@@ -55,6 +55,8 @@ En Chat, «Leer pantalla completa» captura una vez el monitor de Ghost con grim
 
 ## Lectura de respuestas
 
+Mientras se comparte la pantalla, un punto rojo suave en el borde marca por dónde entró el ratón: ahí ven los demás el cursor quieto (parche v4). Si sales cerca del punto, casi no salta. Es aproximado cuando entras rápido, se quita al arrastrar Ghost y no sale con los clics atravesando. `pruebas/marca.sh` lo comprueba sin pantalla.
+
 Con Voz o Chat abiertos, el panel usa el ancho de lectura (560 px por defecto, de 440 a 720 en ••• → «Ancho de lectura») y crece como mucho hasta el 70 % del alto de la pantalla; a partir de ahí desplaza por dentro. Las respuestas de Gemini se muestran en Markdown sin HTML, imágenes ni enlaces activos (`Formato.h`). El código aparece en bloques con JetBrains Mono, resaltado básico, desplazamiento horizontal y «Copiar» (usa `wl-copy`, porque el portapapeles de Wayland exige foco). La lista solo baja sola si ya estabas al final; si subiste a leer, aparece «Nueva respuesta ↓». `pruebas/formato.cpp` comprueba el saneado y los bloques de código. `pruebas/feed.sh` carga `Voz.qml` sin pantalla ni red, con Gemini, la voz y el panel simulados, y recorre la vista sin escuchar, Q&A, Técnico, los atajos, Rápido, Auto-pantalla y lo que pasa al ocultar Ghost. `pruebas/ghostd_sesion.py` arranca `ghostd` en una carpeta temporal, simula un reinicio de Hyprland y comprueba que relanza la interfaz en la sesión nueva. Con `FEED_CAPTURAS=<carpeta>` guarda además capturas de la bienvenida, Técnico vacío, Escuchar, las teclas, las fuentes y las fases.
 
 ## Voz
