@@ -49,6 +49,11 @@ esac""",
         archivo.write_text("#!/bin/sh\n" + cuerpo + "\n")
         archivo.chmod(0o700)
 
+    def conexion():
+        """ghostd tantea cada vez el socket para saber si la sesión vive; la siguiente es la de eventos."""
+        servidor.accept()[0].close()
+        return servidor.accept()[0]
+
     def pedir(orden):
         salida = subprocess.check_output([BIN / "ghostctl", "--json", orden], env=entorno, timeout=1)
         return json.loads(salida)
@@ -58,13 +63,13 @@ esac""",
 
     proceso = subprocess.Popen([BIN / "ghostd"], env=entorno)
     try:
-        primera, _ = servidor.accept()
+        primera = conexion()
         esperar((base / "esperando").exists)
         inicio = time.monotonic()
         assert pedir("ocultar")["visibilidad"]["deseada"] == "oculta"
         print("Ocultar aceptada en %.1f ms" % ((time.monotonic() - inicio) * 1000))
         primera.close()
-        segunda, _ = servidor.accept()
+        segunda = conexion()
         with segunda:
             esperar(lambda: pedir("estado")["observacion"]["salud"]["hyprland"] == "ok")
             assert parche() == "desconocido"
