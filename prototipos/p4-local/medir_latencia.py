@@ -23,10 +23,12 @@ class Banco(vivo.Sesion):
     async def iniciar(self, *cmd, entrada=False):
         if cmd[0] == vivo.MOTOR:
             return await super().iniciar(*cmd, entrada=entrada)
+        if "subscribe" in cmd:  # la salida simulada no cambia
+            return SimpleNamespace(stdout=asyncio.StreamReader(), returncode=0)
         assert cmd[0] == "/usr/bin/parec"
         self.entrada = asyncio.StreamReader()
         self.lista.set()
-        return SimpleNamespace(stdout=self.entrada)
+        return SimpleNamespace(stdout=self.entrada, returncode=0)
 
 
 def fondo(n, ruido):

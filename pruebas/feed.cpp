@@ -631,6 +631,16 @@ int main(int argc, char **argv) {
                 vista->property("aviso").toString().isEmpty() && !hayTexto(item, "Reiniciar audio"),
             "«Reiniciar audio» vuelve a capturar sin tocar las respuestas");
   evento({{"tipo", "escuchando"}});
+  evento({{"tipo", "salida"}});
+  verificar(vista->property("fase") == "escuchando" && eval("feed.count").toInt() == guardadas &&
+                hayTexto(item, "Cambió la salida de audio. Ya escucho la nueva."),
+            "al cambiar de auriculares lo dice y sigue escuchando, con las respuestas en su sitio");
+  evento({{"tipo", "error"}, {"motivo", "salida"}});
+  verificar(vista->property("fase") == "sin_audio" && eval("feed.count").toInt() == guardadas &&
+                hayTexto(item, "Cambió la salida de audio y no pude seguirla. Vuelve a escuchar.") && hayTexto(item, "Reiniciar audio"),
+            "si no puede seguir la salida, avisa y ofrece reiniciar el audio");
+  eval("vista.arrancar()");
+  evento({{"tipo", "escuchando"}});
   vista->setProperty("automatico", true);
   evento({{"tipo", "consulta"}, {"texto", "T1?"}, {"idAudio", "51"}});
   evento({{"tipo", "consulta"}, {"texto", "T2?"}, {"idAudio", "52"}});

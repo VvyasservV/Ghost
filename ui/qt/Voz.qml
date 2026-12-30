@@ -669,6 +669,7 @@ Column {
                 if (vista.pendiente || esperaAuto.running || vista.colaAuto.length) vista.encolarAuto(datos.texto, id, datos.contexto || [])
                 else vista.preguntar(datos.texto,true,id,"","",false,datos.contexto || [])
             }
+            if (datos.tipo === "salida") vista.avisar("Cambió la salida de audio. Ya escucho la nueva.")
             if (datos.tipo === "retraso") vista.aviso = "Audio acumulado. Se omitió un turno."
             if (datos.tipo === "error") {
                 // Perder el audio no borra lo ya contestado. Con la privacidad en pausa o sin ghostd,
@@ -676,6 +677,7 @@ Column {
                 if (["pausa", "conexion"].includes(datos.motivo) || !(feed.count || turnos.count)) vista.parar()
                 else vista.fase = "sin_audio"
                 vista.aviso = ({fuente:"No llega audio. Comprueba la fuente seleccionada.",
+                    salida:"Cambió la salida de audio y no pude seguirla. Vuelve a escuchar.",
                     clave:"Falta la clave de Gemini o el llavero está bloqueado.",
                     gemini:"Gemini no pudo transcribir. Revisa la conexión y la cuota o elige Local.",
                     aviso:"Acepta antes el aviso de Gemini.",

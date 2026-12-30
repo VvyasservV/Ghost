@@ -21,6 +21,8 @@ class Simulada(vivo.Sesion):
     async def iniciar(self, *cmd, entrada=False):
         if cmd[0] == vivo.MOTOR:
             return await super().iniciar(*cmd,entrada=entrada)
+        if "subscribe" in cmd:  # la salida simulada no cambia
+            return await super().iniciar("/usr/bin/sleep", "infinity")
         assert cmd[0] == "/usr/bin/parec"
         self.fuentes.append(cmd[-1])
         p = await super().iniciar(sys.executable, "-c",

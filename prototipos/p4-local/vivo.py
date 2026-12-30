@@ -27,6 +27,8 @@ BLOQUE = 1024  # 512 muestras a 16 kHz, 32 ms
 PREVIO = 12          # 384 ms
 PREVIO_MAXIMO = 40   # 1280 ms
 
+PLAZO_SALIDA = 5     # s para encontrar otra salida de audio antes de avisar
+
 def elegir_fuentes(canales, salida, entrada, fuentes):
     """Fijar los nombres al iniciar. Un monitor nunca puede ser Micrófono."""
     tabla = {f["name"]: f.get("properties", {}) for f in fuentes}
@@ -406,6 +408,13 @@ class MotorLocal:
         self.digital = False
         self.ocupado = False
 
+    def olvidar(self):
+        """Cambió la salida: el anticipo ya no corresponde a ningún turno. Si Whisper sigue con él,
+        se conserva hasta drenar su respuesta, porque la tubería solo admite una lectura."""
+        self.confirmado = None
+        if self.pendiente and self.pendiente[-1].done():
+            self.descartar_anticipo()
+
     async def ejecutar(self, pista, datos):
         p = self.proceso
         p.stdin.write(pista + struct.pack("<I", len(datos)) + datos)
@@ -511,6 +520,11 @@ class ColaTurnos:
         self.turnos.append(turno)
         self.disponible.set()
 
+    def descartar_sistema(self):
+        self.turnos = deque(t for t in self.turnos if t[0] != "sistema")
+        if not self.turnos:
+            self.disponible.clear()
+
     def get_nowait(self):
         turno = self.turnos.popleft()
         if not self.turnos:
@@ -518,7 +532,8 @@ class ColaTurnos:
         return turno
 
     async def get(self):
-        await self.disponible.wait()
+        while not self.turnos:
+            await self.disponible.wait()
         return self.get_nowait()
 
 
@@ -531,6 +546,7 @@ class Sesion:
         self.hijos = []
         self.tareas = []
         self.barrera = asyncio.Event()
+        self.verificando = asyncio.Lock()
         # Solo el canal del sistema dispara consultas.
         self.audio = None
         self.epoca = 0
@@ -539,6 +555,8 @@ class Sesion:
         self.recientes = Recientes()
         self.ultima_voz = 0
         self.hablando = False
+        self.corte = 0       # instante del último cambio de salida
+        self.cortadas = deque()  # (pregunta, contexto) ya reconocidas al cambiar de salida
 
     def configurar_audio(self, activo):
         if self.audio is not None:
@@ -566,15 +584,20 @@ class Sesion:
         raise Fin("conexion")
 
     async def permiso(self):
-        self.barrera.clear()
-        self.socket.write(b'{"version":1,"orden":"verificar_privacidad"}\n')
-        await self.socket.drain()
-        await asyncio.wait_for(self.barrera.wait(), 3)
+        # Una verificación cada vez: la respuesta a una no vale para otra.
+        async with self.verificando:
+            self.barrera.clear()
+            self.socket.write(b'{"version":1,"orden":"verificar_privacidad"}\n')
+            await self.socket.drain()
+            await asyncio.wait_for(self.barrera.wait(), 3)
 
     async def resolver_fuentes(self, canales):
         async def consultar(*args):
             p = await self.iniciar("/usr/bin/pactl", *args)
-            salida, _ = await asyncio.wait_for(p.communicate(), 3)
+            try:
+                salida, _ = await asyncio.wait_for(p.communicate(), 3)
+            finally:
+                await self.terminar(p)
             if p.returncode:
                 raise Fin("fuente")
             return salida.decode().strip()
@@ -586,6 +609,122 @@ class Sesion:
             return elegir_fuentes(canales, salida, entrada, fuentes)
         except (OSError, ValueError, TypeError, KeyError, AttributeError, asyncio.TimeoutError) as e:
             raise Fin("fuente") from e
+
+    async def terminar(self, p):
+        if p.returncode is None:
+            try:
+                p.kill()
+            except ProcessLookupError:
+                pass
+            await p.wait()
+        if p in self.hijos:
+            self.hijos.remove(p)
+
+    async def abrir(self, canal, fuente):
+        return await self.iniciar("/usr/bin/parec", "--raw", "--format=s16le",
+            "--rate=16000", "--channels=1", "--latency-msec=64",
+            "--stream-name=ghost-" + canal,
+            "--property=node.dont-reconnect=true",
+            "--property=node.dont-move=true",
+            "--device=" + fuente)
+
+    async def vigilar_salida(self, cambio):
+        """Avisa de los cambios del servidor de audio, entre ellos el de la salida predeterminada."""
+        while True:
+            # pactl traduce hasta las claves del JSON: con otro idioma, «server» no aparece.
+            p = await self.iniciar("/usr/bin/env", "LC_ALL=C", "/usr/bin/pactl", "-f", "json", "subscribe")
+            # pactl no dice cuándo empieza a vigilar: comprobar lo que cambió mientras tanto.
+            asyncio.get_running_loop().call_later(1, cambio.set)
+            try:
+                while linea := await p.stdout.readline():
+                    if b'"server"' in linea:
+                        cambio.set()
+            finally:
+                await self.terminar(p)
+            await asyncio.sleep(1)
+
+    async def nueva_salida(self, limite):
+        """La salida predeterminada puede tardar en aparecer. Si no llega, se avisa."""
+        while True:
+            await self.permiso()
+            try:
+                return (await self.resolver_fuentes(["sistema"]))["sistema"]
+            except Fin:
+                if time.monotonic() >= limite:
+                    raise Fin("salida")
+            await asyncio.sleep(.1)
+
+    def cortar_sistema(self):
+        """Descarta el audio de la salida anterior. La época no cambia: es la del permiso de la UI,
+        y con otra se rechazarían los clips de la salida nueva."""
+        self.corte = time.monotonic()
+        self.hablando = False
+        self.cola.descartar_sistema()
+        if self.local:
+            self.local.olvidar()
+        self.tramo = None
+        if self.audio:
+            self.audio.borrar()
+        # La pregunta ya reconocida espera su pausa aparte, solo con texto y con el contexto de ahora:
+        # ni ella ni su contexto se unen a lo que llegue por la salida nueva.
+        if self.consultas.texto:
+            self.cortadas.append((self.consultas.texto, self.recientes.tomar(time.monotonic())))
+            self.consultas.texto = ""
+
+    async def escuchar_sistema(self, monitor, listo):
+        """Captura la salida predeterminada y pasa a la nueva si cambia o se desconecta."""
+        cambio = asyncio.Event()
+        vigia = asyncio.create_task(self.vigilar_salida(cambio))
+        primera, limite = True, 0
+        try:
+            while True:
+                p = await self.abrir("sistema", monitor)
+                oido = asyncio.Event()
+                captura = asyncio.create_task(self.capturar("sistema", p, oido))
+                llega = asyncio.create_task(oido.wait())
+                try:
+                    while True:
+                        aviso = asyncio.create_task(cambio.wait())
+                        try:
+                            await asyncio.wait({captura, vigia, aviso, *([llega] if llega else [])},
+                                               return_when=asyncio.FIRST_COMPLETED)
+                        finally:
+                            aviso.cancel()
+                        if vigia.done():
+                            vigia.result()
+                        if llega and llega.done():
+                            llega = None
+                            listo.set()
+                            if not primera:
+                                emitir("salida")
+                            limite = 0
+                        if captura.done():
+                            error = captura.exception()
+                            if str(error) != "fuente" or not isinstance(error, Fin) or not listo.is_set():
+                                raise error
+                            limite = limite or time.monotonic() + PLAZO_SALIDA
+                            if time.monotonic() >= limite:
+                                raise Fin("salida")
+                            self.cortar_sistema()  # ya no llega voz: que la pausa pueda cumplirse
+                            await asyncio.sleep(.1)
+                            siguiente = await self.nueva_salida(limite)
+                            break
+                        if cambio.is_set():
+                            cambio.clear()
+                            siguiente = await self.nueva_salida(time.monotonic() + PLAZO_SALIDA)
+                            if siguiente != monitor:
+                                break
+                finally:
+                    if llega:
+                        llega.cancel()
+                    captura.cancel()
+                    await asyncio.gather(captura, return_exceptions=True)
+                    await self.terminar(p)
+                self.cortar_sistema()
+                monitor, primera = siguiente, False
+        finally:
+            vigia.cancel()
+            await asyncio.gather(vigia, return_exceptions=True)
 
     async def capturar(self, canal, proceso, listo):
         detector = Detector()
@@ -637,9 +776,13 @@ class Sesion:
                 elif self.tramo:
                     self.tramo = (*self.tramo[:2], rango[2])
 
+    def por_salir(self):
+        """Hay una pregunta reconocida que solo espera la pausa."""
+        return bool(self.consultas.texto or self.cortadas)
+
     def espera_cola(self):
         # Despertar al vencer la pausa, incluso si no llega otro turno.
-        if self.consultas.texto and not self.hablando and not self.cola.sistema_pendiente():
+        if self.por_salir() and not self.hablando and not self.cola.sistema_pendiente():
             falta = self.consultas.ESPERA - (time.monotonic() - self.ultima_voz)
             return min(.1, max(.001, falta))
         return .1
@@ -647,6 +790,13 @@ class Sesion:
     async def despachar(self):
         # Con un turno abierto o sin transcribir, la frase puede continuar.
         if self.hablando or self.cola.sistema_pendiente():
+            return
+        if self.cortadas:
+            # La misma pausa que las demás. Una por llamada: la siguiente vuelve a comprobarlo todo.
+            if time.monotonic() - self.ultima_voz >= self.consultas.ESPERA:
+                texto, previos = self.cortadas.popleft()
+                await self.permiso()
+                emitir("consulta", texto=texto, **({"contexto": previos} if previos else {}))
             return
         if texto := self.consultas.tomar(self.ultima_voz, time.monotonic()):
             tramo, self.tramo = self.tramo, None
@@ -705,15 +855,12 @@ class Sesion:
             if motor is not None:
                 self.local = MotorLocal(motor, grupo, idiomas)
             for canal in canales:
-                p = await self.iniciar("/usr/bin/parec", "--raw", "--format=s16le",
-                    "--rate=16000", "--channels=1", "--latency-msec=64",
-                    "--stream-name=ghost-" + canal,
-                    "--property=node.dont-reconnect=true",
-                    "--property=node.dont-move=true",
-                    "--device=" + fuentes[canal])
                 evento = asyncio.Event()
                 eventos.append(evento)
-                grupo.create_task(self.capturar(canal, p, evento))
+                if canal == "sistema":
+                    grupo.create_task(self.escuchar_sistema(fuentes[canal], evento))
+                else:
+                    grupo.create_task(self.capturar(canal, await self.abrir(canal, fuentes[canal]), evento))
             for evento in eventos:
                 await evento.wait()
             emitir("escuchando")
@@ -729,10 +876,11 @@ class Sesion:
                     resultado = await self.gemini(datos)
                     await self.permiso()
                     texto = resultado["texto"]
-                    if texto and not solo_relleno(texto):
+                    viejo = canal == "sistema" and instante <= self.corte
+                    if texto and not viejo and not solo_relleno(texto):
                         self.anotar(canal, resultado["idioma"], texto)
                     continue
-                if canal == "micro" and (self.local.pendiente or self.consultas.texto):
+                if canal == "micro" and (self.local.pendiente or self.por_salir()):
                     linea = await self.transcribir_micro(datos, instante)
                 else:
                     linea = await self.local.transcribir(canal, datos, instante)
@@ -745,7 +893,7 @@ class Sesion:
         micro = grupo.create_task(self.local.transcribir("micro", datos, instante))
         if self.local.pendiente:
             await self.local.pendiente[-1]
-            if not self.cola.turnos and not micro.done() and not self.consultas.texto:
+            if not self.cola.turnos and not micro.done() and not self.por_salir():
                 aviso = grupo.create_task(self.cola.disponible.wait())
                 try:
                     await asyncio.wait((micro, aviso), return_when=asyncio.FIRST_COMPLETED)
@@ -760,7 +908,7 @@ class Sesion:
                     await self.publicar_local(canal, fin, rango, linea)
 
         # Respetar los 1,5 s incluso cuando el micrófono sigue transcribiendo.
-        while (not micro.done() and self.consultas.texto and not self.hablando
+        while (not micro.done() and self.por_salir() and not self.hablando
                and not self.cola.sistema_pendiente()):
             falta = self.consultas.ESPERA - (time.monotonic() - self.ultima_voz)
             if falta > 0:
@@ -774,6 +922,8 @@ class Sesion:
             return
         fiable, idioma, repetido, texto = linea.decode().rstrip("\n").split("\t", 3)
         await self.permiso()
+        if canal == "sistema" and instante <= self.corte:
+            return  # lo que Whisper tenía a medias al cambiar de salida
         if self.local.idiomas.aceptar(canal, instante, idioma, fiable == "1", texto):
             self.anotar(canal, idioma, texto.strip(), rango)
 
