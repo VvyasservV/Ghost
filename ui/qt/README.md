@@ -116,6 +116,14 @@ Para medir con Gemini real, con preguntas públicas y sin fuentes, historial ni 
 
 El plan gratuito limita las solicitudes por minuto, así que las dos herramientas esperan 7 s entre consultas.
 
+### Ejercicios de Excel
+
+Usa Técnico y «Leer ejercicio» (`Super`+`Alt`+`R`) con la hoja a la vista. Cada paso dice la celda, hasta dónde arrastrar y una sola fórmula, que se copia con `Super`+`Alt`+`C`. Las funciones salen en el idioma de los menús, y las tablas dinámicas o los gráficos, con la ruta del menú. Deja visibles los encabezados, la última fila de datos y la barra de fórmulas: Ghost solo conoce lo que se ve y no ejecuta la fórmula.
+
+Gemini anota primero, en una línea que Ghost no muestra, el idioma, la versión, la fórmula de la barra y los rangos. Si luego usa otro separador (`,` o `;`), `separador_visible` lo corrige con el de esa barra. Con captura, Técnico usa 1024 tokens de razonamiento y tarda unos 2 s.
+
+`python3 -B pruebas/medir_excel.py SALIDA.json` envía 10 hojas inventadas a Gemini y ejecuta cada fórmula en LibreOffice, también arrastrada. Con `--banco` valida las hojas y el corrector sin red.
+
 ### Modo Rápido
 
 En la barra de Voz, el selector `Q&A | Técnico | Rápido` encoge Ghost a una franja de unos 380 × 130 px para gráficas, tablas, cálculos y preguntas de opción múltiple. La primera línea da la opción o el resultado exacto; la segunda, la cuenta o la regla que lo comprueba.

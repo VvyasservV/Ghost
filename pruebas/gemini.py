@@ -145,6 +145,12 @@ def validar():
         partes=cuerpo["contents"][0]["parts"]
         assert json.loads(partes[0]["text"])["solucion_anterior"].startswith("### Fase 1")
         assert partes[-1]["inlineData"]["mimeType"]=="image/png"
+        # Con captura razona un poco antes de escribir; sin ella, responde como siempre.
+        assert cuerpo["generationConfig"]=={"temperature":0,"maxOutputTokens":8192,"thinkingConfig":{"thinkingBudget":1024}}
+        # Las reglas de hoja de cálculo van con Técnico y con sus acciones, no con lo demás.
+        assert all(x in sistema.lower() for x in ("hoja de cálculo","```excel","separador","<>"))
+        g.responder({"solicitud":{"pregunta":"Hola","instrucciones":""}})
+        assert "hoja de cálculo" not in json.loads(con.request.call_args.args[2])["systemInstruction"]["parts"][0]["text"]
         # Sin la solución anterior (se hizo con fuentes y ahora están apagadas), la acción parte de la pregunta.
         g.responder(dict(tec,anterior=""))
         cuerpo=json.loads(con.request.call_args.args[2])
@@ -218,9 +224,11 @@ def cortes():
         assert r=={"texto":"Un estilo","via":"texto"} and vistos==["Un estilo"] and veces==2
         # Técnico tiene más sitio: una solución por fases no cabe siempre en 4096.
         pedir(tecnica,[sse("x","STOP"),b""])
-        assert cuerpo()["generationConfig"]["maxOutputTokens"]==8192
+        assert cuerpo()["generationConfig"]=={"temperature":0.35,"maxOutputTokens":8192}
         pedir(pregunta,[sse("x","STOP"),b""])
         assert cuerpo()["generationConfig"]["maxOutputTokens"]==4096
+        r,vistos,_=pedir(tecnica,[sse("Hoja: =SUMA(A1,A2)\n### Fase 1 · A\n[ESCRIBE]\n```excel\n=SI(A1;1"),sse(";2)\n```","STOP"),b""])
+        assert "=SI(A1,1,2)" in r["texto"] and vistos[0].endswith("=SI(A1,1") and "=SI(A1,1,2)" in vistos[-1], (r,vistos)
         # Continuar: viaja lo ya visto, sin la palabra a medias, y vuelve todo unido.
         r,vistos,_=pedir(dict(pregunta,continuar="REST usa recur"),[sse("recursos y"),sse(" verbos.","STOP"),b""])
         assert r=={"texto":"REST usa recursos y verbos."} and vistos==["REST usa recursos y","REST usa recursos y verbos."], (r,vistos)
@@ -235,6 +243,28 @@ def cortes():
         # Si se vuelve a cortar, queda todo lo unido.
         r,_,_=pedir(dict(pregunta,continuar="REST usa recur"),[sse("recursos"),b""])
         assert r=={"texto":"REST usa recursos","incompleta":"corte"}
+
+def separador():
+    """Las fórmulas salen con el separador de la barra que Gemini copió en su primera línea."""
+    def hoja(barra, formula, valla="excel"):
+        return f"Hoja: menús en español · Excel 2019 · {barra} · A: Región\n### Fase 1 · A, b; c\n[ESCRIBE] En `F2`, arrastra; listo\n```{valla}\n{formula}\n```\n[TEST] F2, 5; ok"
+    for barra, sale, queda in (
+            ("=SUMA(C2,C3)", '=SUMAR.SI(\'Mi; hoja\'!$B$2:$B$6;A2;C2:C6)&"a;b, c"', '=SUMAR.SI(\'Mi; hoja\'!$B$2:$B$6,A2,C2:C6)&"a;b, c"'),
+            ("=SUMA(C2;C3)", '=SI(B2>=1000,B2*0.05,"n,o")', '=SI(B2>=1000;B2*0,05;"n,o")'),
+            ("=SUMA(C2,C3)", "=SI(B2>5;0,5;1)", "=SI(B2>5,0.5,1)"),
+            ("=SUMA(C2;C3)", "=SI(B2>5;0,5;1)", "=SI(B2>5;0,5;1)"),
+            ("=SUMA(C2,C3)", "=SI(B2>5,0.5,1)", "=SI(B2>5,0.5,1)"),
+            ("=SUMA(C2:C9)", "=SI(B2>5;1;0)", "=SI(B2>5;1;0)"),            # la barra no dice cuál es
+            ("Región", "=SI(B2>5;1;0)", "=SI(B2>5;1;0)"),
+            ("=SUMA(C2,C3)", "=BUSCARV(A2;{1;2};2;0)", "=BUSCARV(A2;{1;2};2;0)")):  # matriz: no se toca
+        assert g.separador_visible(hoja(barra,sale))==hoja(barra,queda), (barra,sale,g.separador_visible(hoja(barra,sale)))
+    # En un diff cambia la línea nueva; la vieja se deja como estaba. A medio llegar, también vale.
+    d=hoja("=BUSCARV(B2,E2:F5,2,FALSO)","- =BUSCARV(B2;E2)\n+ =BUSCARV(B2;$E$2)","diff")
+    assert "- =BUSCARV(B2;E2)\n+ =BUSCARV(B2,$E$2)" in g.separador_visible(d)
+    assert g.separador_visible(hoja("=SUMA(C2,C3)","=SI(B2;1").split("\n```\n[TEST]")[0]).endswith("=SI(B2,1")
+    # Sin la línea de la hoja no es Excel: el código no se toca.
+    python="### Fase 1 · A\n[ESCRIBE]\n```python\n=f(a;b,c)\n```"
+    assert g.separador_visible(python)==python
 
 def dos_lineas():
     # La línea 1 decide qué opción se marca: ni el número de la opción ni el signo se pueden perder.
@@ -358,6 +388,7 @@ async def privacidad():
 if __name__=="__main__":
     validar()
     cortes()
+    separador()
     dos_lineas()
     rapido()
     llavero()

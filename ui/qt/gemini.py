@@ -253,6 +253,57 @@ SISTEMA_TECNICO = (
     "elementos del escritorio y el panel flotante de Ghost con respuestas anteriores si aparece. "
     "Las frases de cada fase son cortas y directas, sin relleno. "
     "Sigue además la plantilla_del_usuario en lo que no contradiga este formato.")
+# Hojas de cálculo: lo que Excel rechaza o lo que se pierde al arrastrar. pruebas/medir_excel.py lo mide.
+SISTEMA_EXCEL = (
+    "\nSi el ejercicio es de una hoja de cálculo (Excel o Google Sheets), mandan además estas reglas:\n"
+    "- La línea inicial es obligatoria y anota lo que ves, antes de la primera fase: «Hoja: menús en (español o inglés) · "
+    "versión · fórmula de la barra copiada tal cual · su separador (, o ;) · letra y encabezado de cada columna · primera "
+    "y última fila con datos». Todo lo demás sale de esa línea: idioma de las funciones, separador y rangos.\n"
+    "- [ESCRIBE] empieza por la celda («En `F2`») y dice hasta dónde arrastrar si hace falta. Detrás va un bloque "
+    "```excel con una sola fórmula, completa, en una línea y empezando por =. Una fórmula por fase; si el ejercicio se "
+    "resuelve con una, basta una fase.\n"
+    "- Fija con $ los rangos y las celdas que no deben moverse al arrastrar.\n"
+    "- Funciones en el idioma de los menús, aunque la pregunta esté en otro: SUMAR.SI.CONJUNTO y EXTRAE con menús en español; "
+    "SUMIFS y MID con menús en inglés.\n"
+    "- Separador de argumentos: el de la fórmula de la barra (junto a fx) o de las celdas, en todas tus fórmulas, aunque en "
+    "ese idioma sea más habitual el otro. Si no se ve ninguna fórmula, usa coma.\n"
+    "- Las fechas de un criterio van con FECHA o DATE (\">=\"&FECHA(2026,3,1)), nunca como texto: el orden de día y mes "
+    "depende del equipo.\n"
+    "- BUSCARX, FILTRAR y otras funciones nuevas, solo si se ve Excel 365, 2021 o posterior. BUSCARV solo sirve si la "
+    "columna de la clave está a la izquierda del dato que se pide; si no, INDICE con COINCIDIR (INDEX con MATCH).\n"
+    "- «Distinto de» es <>, nunca !=.\n"
+    "- Tablas dinámicas, gráficos, filtros, validación y formato condicional no llevan fórmula inventada: [ESCRIBE] da la "
+    "ruta del menú y qué campo o valor va en cada sitio, sin bloque de código. Todos los pasos van en [ESCRIBE]; [TEST] "
+    "solo comprueba.\n"
+    "- Si hay un error (#N/D, #¡REF!, #¡VALOR!, #¡DIV/0!), [BORRA / CAMBIA] dice la celda y la causa y muestra la fórmula "
+    "completa corregida, con el diff.\n"
+    "- [TEST] da una celda y el valor que debe salir según los datos visibles. Si hay filas que no se ven, dilo.")
+FUERA_DE_CADENAS = re.compile(r'("[^"]*"?|\'[^\']*\'(?=!))')
+
+def separador_visible(texto):
+    """Pone en las fórmulas el separador de la barra, que Gemini copia en su línea «Hoja: …» y a veces no aplica."""
+    primera, *resto = texto.split("\n")
+    barra = re.search(r"=[^·`»]*", primera) if primera.lstrip("*` ").startswith("Hoja:") else None
+    fuera = "".join(FUERA_DE_CADENAS.split(barra[0])[::2]) if barra else ""
+    if (";" in fuera) == ("," in fuera):
+        return texto  # no es una hoja, la barra no tiene argumentos o la lectura es dudosa
+    coma, codigo = "," in fuera, False
+
+    def cambiar(trozo):
+        if coma and ";" in fuera_formula:
+            return re.sub(r"(\d),(\d)", r"\1.\2", trozo).replace(";", ",")
+        if not coma and ";" not in fuera_formula:
+            return re.sub(r"(\d)\.(\d)", r"\1,\2", trozo.replace(",", ";"))
+        return trozo
+    for i, linea in enumerate(resto):
+        if linea.lstrip().startswith(("```", "~~~")):
+            codigo = not codigo
+        elif codigo and re.match(r"\+?\s*=", linea) and "{" not in linea:
+            trozos = FUERA_DE_CADENAS.split(linea)
+            fuera_formula = "".join(trozos[::2])
+            resto[i] = "".join(t if n % 2 else cambiar(t) for n, t in enumerate(trozos))
+    return "\n".join([primera, *resto])
+
 ACCIONES = {
     "fix": (" Acción: la imagen muestra un error al ejecutar el código. Compáralo con solucion_anterior y devuelve "
             "una sola fase «### Fase 1 · Corrección» con [BORRA / CAMBIA] y el diff mínimo que lo arregla, y [TEST]. "
@@ -485,14 +536,20 @@ def responder(datos, flujo=None):
                "idioma, voz y extensión.")
     tecnico = datos.get("modo") == "tecnico"
     if tecnico:
-        sistema = SISTEMA_TECNICO + ACCIONES.get(datos.get("accion"), "")
+        sistema = SISTEMA_TECNICO + SISTEMA_EXCEL + ACCIONES.get(datos.get("accion"), "")
         if datos.get("accion") in ACCIONES and not datos.get("anterior"):
             sistema += " No tienes solucion_anterior: parte solo de la pregunta y de la imagen, si la hay."
     ejercicio = str(datos.get("ejercicio") or "")[:12000] if datos.get("modo") == "lateral" and not tecnico else ""
     if ejercicio:
         sistema += EJERCICIO
     # Una solución por fases con código y diff no cabe siempre en 4096 tokens.
-    config = lambda: {"temperature":0.35, "maxOutputTokens":8192 if tecnico else 4096}
+    # Con captura, Flash-Lite leía bien la hoja y luego no aplicaba lo leído: razona un poco, como en Rápido.
+    razona = tecnico and bool(datos.get("imagen"))
+    config = lambda: {"temperature":0, "maxOutputTokens":8192, "thinkingConfig":{"thinkingBudget":1024}} \
+        if razona else {"temperature":0.35, "maxOutputTokens":8192 if tecnico else 4096}
+    if tecnico and flujo:
+        mostrar = flujo
+        flujo = lambda t: mostrar(separador_visible(t))
     base = base_continuar(str(datos.get("continuar") or "")[:60000])
     if base:
         sistema += CONTINUAR
@@ -588,6 +645,8 @@ def responder(datos, flujo=None):
         resultado = {"texto":c.texto, "incompleta":c.motivo}
     if base:
         resultado["texto"] = unir(base, resultado["texto"])
+    if tecnico:
+        resultado["texto"] = separador_visible(resultado["texto"])
     if auto:
         resultado["via"] = "texto"
     return resultado
