@@ -107,3 +107,33 @@ for texto in (
     assert not es_consulta(texto), texto
 for texto in ("Sabes cómo", "Sabes como que no quedó claro", "Sabes que está listo"):
     assert not es_consulta(texto), texto
+
+# Ejercicios de hoja de cálculo: se piden como órdenes, casi nunca con entonación de pregunta.
+for texto in (
+    "Quiero que saques el promedio de la columna C solo para los de la región Norte.",
+    "En Excel, calcula el porcentaje de crecimiento entre enero y febrero.",
+    "Ahora ponle formato condicional para que los negativos salgan en rojo.",
+    "Agrega una columna que diga aprobado si la calificación es mayor a 70.",
+    "Te voy a pedir que cruces las dos hojas y me digas qué clientes faltan.",
+    "Create a column that flags orders over one thousand dollars.",
+    "I want you to calculate the average for each department.",
+    "Now highlight the duplicates in column A.",
+    "Please split the full name into first and last name.",
+    "Muy bien. Ahora filtra la tabla por región.", "Tienes que sumar las ventas de cada vendedor",
+    "Vas a crear una tabla dinámica con los pedidos", "You need to add a row with the totals",
+    "Ahora solo los de la región Norte.", "Ahora lo mismo, pero con las ventas de marzo",
+    "Now just the ones from the North region", "Now do the same for each month",
+):
+    assert es_consulta(texto), texto
+
+# Contar lo que se hace en una hoja no es pedirlo.
+for texto in (
+    "Agregamos una columna con los totales", "En Excel tenemos las ventas de cada mes",
+    "Ella dijo, agrega una columna", "Yo quería que la tabla saliera completa",
+    "Cuenta la leyenda que había un rey", "Suma y sigue", "Ahora solo falta que llegue Ana",
+    "Ahora solo los fines de semana salgo a correr",
+    "We created a pivot table last week", "I usually sort the table by date",
+    "She said, add a column", "Put your cards on the table", "Now only the weekends are free",
+    "Get a table for two", "Let's sum up the meeting",
+):
+    assert not es_consulta(texto), texto

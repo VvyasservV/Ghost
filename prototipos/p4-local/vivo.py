@@ -212,6 +212,49 @@ _SEGUIMIENTO = re.compile(
     r")", re.I)
 
 
+# Ejercicios de hoja de cálculo: una orden al inicio de la frase y algo propio de la hoja cerca.
+# «Agregamos una columna» o «usamos Excel» son narración y no cuentan.
+_HOJA_LUGAR = (
+    r"(?:(?:ahora|luego|despu[eé]s|tambi[eé]n|por favor|lo que necesito es|then|next|also|please|go ahead and|"
+    r"(?:en|in) (?:excel|google sheets|(?:la|esta|otra|the|this|another) (?:hoja|tabla|sheet|table)|"
+    r"(?:la |the )?(?:columna|celda|fila|column|cell|row) \w+))\W+)*")
+_HOJA_ORDEN = (
+    # «agrega», «ponle»
+    r"(?:(?:agreg(?:a|ue)|añad[ea]|pon(?:ga)?|crea|inserta|calcul[ae]|saca|suma|cuenta|cruza|resalta|marca|colorea|"
+    r"ordena|filtra|separa|divide|combina|junta|elimina|borra|quita|reemplaza|busca|trae|arma|genera|haz|usa|rellena|"
+    r"completa|aplica|fija|bloquea|convierte|redondea|concatena|extrae|agrupa|multiplica|resta)"
+    r"(?:me|le|les|lo|la|los|las|nos)?|"
+    # «quiero que saques», «me gustaría que calcularas»
+    r"(?:(?:quiero|necesito|me gustar[ií]a|quisiera|te (?:voy a pedir|pido)) )?que (?:me |nos |le |les )?"
+    r"(?:agregu|añad|pong|cre|insert|calcul|saqu|sum|cuent|cruc|resalt|marqu|orden|filtr|separ|divid|combin|junt|elimin|"
+    r"borr|quit|reemplac|busqu|traig|arm|gener|hag|us|rellen|complet|apliqu|fij|bloque|conviert|redonde|extraig|agrup|"
+    r"multipliqu|rest)(?:[ea]s|aras|ieras)|"
+    # «tienes que sumar», «vas a crear»
+    r"(?:tienes que|vas a|necesitas) (?:agregar|añadir|poner|crear|insertar|calcular|sacar|sumar|contar|cruzar|resaltar|"
+    r"marcar|ordenar|filtrar|separar|dividir|combinar|juntar|eliminar|borrar|quitar|reemplazar|buscar|traer|armar|"
+    r"generar|hacer|usar|rellenar|completar|aplicar|fijar|convertir|redondear|extraer|agrupar|multiplicar|restar)"
+    r"(?:le|les|lo|la)?|"
+    # «add», «I want you to calculate», «let's filter»
+    r"(?:(?:i (?:want|need)|i['’]d like|i would like) you to |let['’]?s |you(?:['’]ll| will)? (?:need|have) to )?"
+    r"(?:add|create|insert|build|make|calculate|compute|sum|count|find|pull|look up|highlight|flag|colou?r|mark|sort|"
+    r"filter|split|separate|merge|combine|remove|delete|replace|fill|drag|apply|use|format|convert|round|extract|group|"
+    r"lock|freeze|multiply|subtract|divide))\b")
+_HOJA_OBJETO = (
+    r"(?<!\ben )(?<!\bin )\b(?:excel|google sheets|hojas?|columnas?|filas?|celdas?|f[oó]rmulas?|tablas?|gr[aá]fic[oa]s?|"
+    r"formato condicional|buscar[vx]|promedios?|porcentajes?|duplicad[oa]s|repetid[oa]s|(?:sub)?total(?:es)?|ventas|"
+    r"encabezados?|lista desplegable|nombre y (?:el )?apellido|"
+    r"por (?:mes|a[ñn]o|trimestre|regi[oó]n|vendedora?|cliente|departamento|producto|categor[ií]a)|"
+    r"(?:spread)?sheets?|columns?|rows?|cells?|formulas?|tables?|charts?|conditional formatting|[vx]lookup|average|"
+    r"percentages?|duplicates?|(?:sub)?totals?|sales|revenue|headers?|drop-?down|first and last name|"
+    r"(?:by|per|for each|each) (?:month|year|quarter|region|customer|client|department|product|category))\b")
+# Cambios sobre la misma hoja, casi siempre sin verbo: «ahora solo los de Norte».
+_HOJA_CAMBIO = (
+    r"(?:ahora|now)\W+(?:(?:s[oó]lo|solamente|nada m[aá]s|[uú]nicamente)(?: (?:para|con))? (?:los|las|el|la) (?:de|del|que)|"
+    r"(?:haz )?lo mismo\W+(?:pero|por|para|con|en)|(?:just|only) (?:for the|(?:for )?(?:the ones|those))|"
+    r"(?:do )?the same\W+(?:but|for|by|with))\b")
+_HOJA = re.compile(INICIO + rf"(?:{_HOJA_LUGAR}{_HOJA_ORDEN}[^.?!]{{0,90}}?{_HOJA_OBJETO}|{_HOJA_CAMBIO})", re.I)
+
+
 def frases_utiles(texto):
     for frase in frases(_CITA.sub(". ", texto)):
         frase = _MULETILLA.sub("", frase.strip()).strip()
@@ -236,7 +279,7 @@ def es_consulta(texto):
             if _SIN_RESPUESTA.fullmatch(objeto):
                 continue
             return True
-        if _AUXILIAR.match(frase) or _SEGUIMIENTO.match(frase):
+        if _AUXILIAR.match(frase) or _SEGUIMIENTO.match(frase) or _HOJA.match(frase):
             return True
         if PREGUNTA.search(frase) or INVITACION.search(frase) or PROGRESO.search(frase):
             return True
