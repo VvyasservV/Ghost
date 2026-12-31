@@ -151,6 +151,37 @@ def validar():
         assert all(x in sistema.lower() for x in ("hoja de cálculo","```excel","separador","<>"))
         g.responder({"solicitud":{"pregunta":"Hola","instrucciones":""}})
         assert "hoja de cálculo" not in json.loads(con.request.call_args.args[2])["systemInstruction"]["parts"][0]["text"]
+        # Con captura, lo que se acaba de decir es la tarea; en Auto, solo el planteamiento de la pregunta.
+        lectura=dict(tec,accion="",contextoReciente=["Quiero el total por vendedor."])
+        g.responder(lectura)
+        cuerpo=json.loads(con.request.call_args.args[2])
+        sistema=cuerpo["systemInstruction"]["parts"][0]["text"]
+        assert json.loads(cuerpo["contents"][0]["parts"][0]["text"])=={"contexto_reciente":["Quiero el total por vendedor."]}
+        assert g.DICHO in sistema and g.RECIENTE not in sistema
+        g.responder(dict(lectura,imagen=False))
+        assert g.RECIENTE in json.loads(con.request.call_args.args[2])["systemInstruction"]["parts"][0]["text"]
+        # Un cambio en la hoja («ahora por mes») parte de la solución anterior y razona como con captura.
+        g.responder(dict(tec,accion="cambio",anterior="Hoja: supuesta\n### Fase 1 · Total",imagen=False))
+        cuerpo=json.loads(con.request.call_args.args[2])
+        assert json.loads(cuerpo["contents"][0]["parts"][0]["text"])["solucion_anterior"].startswith("Hoja: supuesta")
+        assert g.ACCIONES["cambio"] in cuerpo["systemInstruction"]["parts"][0]["text"] and "thinkingConfig" in cuerpo["generationConfig"]
+        # Una tarea de Excel sin hoja: Gemini lo sabe y razona, sin hablarle de una solución que nunca hubo.
+        g.responder(dict(tec,accion="hoja",anterior="",imagen=False))
+        cuerpo=json.loads(con.request.call_args.args[2])
+        sistema=cuerpo["systemInstruction"]["parts"][0]["text"]
+        assert g.ACCIONES["hoja"] in sistema and "No tienes solucion_anterior" not in sistema and "thinkingConfig" in cuerpo["generationConfig"]
+        # El idioma lo decide Ghost: con las reglas en español, Gemini contestaba en español a peticiones en inglés.
+        for frase, idioma in (("I want you to calculate the average for each department.","inglés"),
+                              ("Please split the full name into first and last name.","inglés"),
+                              ("Create a column that flags orders over one thousand dollars.","inglés"),
+                              ("Haz una tabla dinámica con las ventas por región","español"),
+                              ("Agrega una columna que diga approved si el score es mayor a 70","español"),
+                              ("¿Cómo harías un VLOOKUP para traer el precio?","español")):
+            for accion in ("hoja","cambio"):
+                g.responder(dict(tec,accion=accion,anterior="Hoja: supuesta" if accion=="cambio" else "",imagen=False,
+                                 solicitud=dict(tec["solicitud"],pregunta=frase)))
+                sistema=json.loads(con.request.call_args.args[2])["systemInstruction"]["parts"][0]["text"]
+                assert sistema.count(f"La petición está en {idioma}")==1, (frase, accion)
         # Sin la solución anterior (se hizo con fuentes y ahora están apagadas), la acción parte de la pregunta.
         g.responder(dict(tec,anterior=""))
         cuerpo=json.loads(con.request.call_args.args[2])
@@ -229,6 +260,10 @@ def cortes():
         assert cuerpo()["generationConfig"]["maxOutputTokens"]==4096
         r,vistos,_=pedir(tecnica,[sse("Hoja: =SUMA(A1,A2)\n### Fase 1 · A\n[ESCRIBE]\n```excel\n=SI(A1;1"),sse(";2)\n```","STOP"),b""])
         assert "=SI(A1,1,2)" in r["texto"] and vistos[0].endswith("=SI(A1,1") and "=SI(A1,1,2)" in vistos[-1], (r,vistos)
+        # Un cambio que llega por voz también sale con el separador de la hoja.
+        r,_,_=pedir(dict(auto,modo="tecnico",accion="cambio",anterior="Hoja: =SUMA(A1,A2)"),
+                    [sse("Hoja: =SUMA(A1,A2)\n### Fase 1 · A\n[ESCRIBE]\n```excel\n=SI(A1;1;2)\n```","STOP"),b""])
+        assert "=SI(A1,1,2)" in r["texto"] and r["via"]=="audio", r
         # Continuar: viaja lo ya visto, sin la palabra a medias, y vuelve todo unido.
         r,vistos,_=pedir(dict(pregunta,continuar="REST usa recur"),[sse("recursos y"),sse(" verbos.","STOP"),b""])
         assert r=={"texto":"REST usa recursos y verbos."} and vistos==["REST usa recursos y","REST usa recursos y verbos."], (r,vistos)
@@ -265,6 +300,10 @@ def separador():
     # Sin la línea de la hoja no es Excel: el código no se toca.
     python="### Fase 1 · A\n[ESCRIBE]\n```python\n=f(a;b,c)\n```"
     assert g.separador_visible(python)==python
+    # Sin hoja a la vista no hay barra que copiar: manda la coma, como pide la regla.
+    supuesta="Hoja: supuesta · funciones en español · A: Cliente · filas 2 a 100\n```excel\n=SI(A2;\"a;b\";1,5)\n```\nDi a; luego b"
+    assert g.separador_visible(supuesta)==supuesta.replace('=SI(A2;"a;b";1,5)','=SI(A2,"a;b",1.5)'), g.separador_visible(supuesta)
+    assert g.separador_visible("Hoja: supuesta\n```excel\n=SI(A2,1,2)\n```")=="Hoja: supuesta\n```excel\n=SI(A2,1,2)\n```"
 
 def dos_lineas():
     # La línea 1 decide qué opción se marca: ni el número de la opción ni el signo se pueden perder.

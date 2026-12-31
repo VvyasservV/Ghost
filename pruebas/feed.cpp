@@ -635,6 +635,10 @@ int main(int argc, char **argv) {
   verificar(vista->property("fase") == "escuchando" && eval("feed.count").toInt() == guardadas &&
                 hayTexto(item, "Cambió la salida de audio. Ya escucho la nueva."),
             "al cambiar de auriculares lo dice y sigue escuchando, con las respuestas en su sitio");
+  verificar(eval("(() => { const f = formato.fases('Hoja: Excel 2019 · =SUMA(A1;A2)\\n### Fase 1 · Total\\n[ESCRIBE] En `F2`:\\n"
+                 "```excel\\n=SI(A1<>2;1;0)\\n```', false).fases; return f.length === 1 && !JSON.stringify(f).includes('Hoja:')"
+                 " && f[0].bloques[1].crudo === '=SI(A1<>2;1;0)' })()").toBool(),
+            "la nota sobre la hoja de Excel no se muestra y la fórmula se copia sola");
   evento({{"tipo", "error"}, {"motivo", "salida"}});
   verificar(vista->property("fase") == "sin_audio" && eval("feed.count").toInt() == guardadas &&
                 hayTexto(item, "Cambió la salida de audio y no pude seguirla. Vuelve a escuchar.") && hayTexto(item, "Reiniciar audio"),
@@ -780,6 +784,56 @@ int main(int argc, char **argv) {
   eval("vista.parar(); modoFijo = ''");
   accion("capturar");
   verificar(gemini.consultas.last()[7].toString() == "tecnico", "la tecla de leer el ejercicio abre Técnico");
+  emit gemini.respuesta("### Fase 1\n[ESCRIBE]\n```python\na = 1\n```", sinFuentes, true);
+  esperar();
+
+  std::cout << "Ejercicio de Excel\n";
+  eval("vista.parar(); modoFijo = ''");
+  vista->setProperty("fase", "escuchando");
+  vista->setProperty("automatico", true);
+  evento({{"tipo", "turno"}, {"canal", "sistema"}, {"idioma", "es"}, {"texto", "Esto se dijo hace rato."}});
+  eval("turnos.setProperty(0, 'instante', Date.now() - 121000)");
+  evento({{"tipo", "turno"}, {"canal", "sistema"}, {"idioma", "es"}, {"texto", "Quiero el total por vendedor."}});
+  evento({{"tipo", "turno"}, {"canal", "micro"}, {"idioma", "es"}, {"texto", "Claro, dame un segundo."}});
+  accion("capturar");
+  verificar(gemini.consultas.last()[3].toBool() && gemini.consultas.last()[12].toStringList() == QStringList{"Quiero el total por vendedor."},
+            "«Leer ejercicio» lleva lo que pidieron en los dos últimos minutos, sin tu micrófono");
+  emit gemini.respuesta("Hoja: menús en español · =SUMA(C2,C3)\n### Fase 1 · Total\n[ESCRIBE] En `F2`:\n```excel\n=SUMAR.SI(A:A,E2,C:C)\n```", sinFuentes, true);
+  esperar();
+  const int paginasHoja = eval("inicios.length").toInt();
+  evento({{"tipo", "consulta"}, {"texto", "Ahora solo los de la región Norte."}});
+  verificar(gemini.consultas.last()[7] == "tecnico" && gemini.consultas.last()[8] == "cambio" && !gemini.consultas.last()[3].toBool() &&
+                gemini.consultas.last()[9].toString().contains("SUMAR.SI(A:A") && eval("inicios.length").toInt() == paginasHoja + 1,
+            "un cambio dicho después abre un paso nuevo a partir de la misma hoja");
+  // La tabla dinámica no lleva código: la hoja se reconoce por la nota de Gemini.
+  emit gemini.respuesta("Hoja: menús en español\n### Fase 1 · Tabla\n[ESCRIBE] Ve a `Insertar` > `Tabla dinámica`.", sinFuentes, true);
+  esperar();
+  evento({{"tipo", "consulta"}, {"texto", "¿Puedes hacerlo por mes?"}});
+  verificar(gemini.consultas.last()[8] == "cambio" && gemini.consultas.last()[9].toString().contains("Tabla dinámica"), "y otro más, a partir de ese");
+  emit gemini.respuesta("Hoja: menús en español\n### Fase 1 · Tabla\n[ESCRIBE] Arrastra `Mes` a `Filas`.", sinFuentes, true);
+  esperar();
+  evento({{"tipo", "consulta"}, {"texto", "¿Por qué usaste una tabla dinámica?"}});
+  verificar(gemini.consultas.last()[7] == "lateral" && eval("inicios.length").toInt() == paginasHoja + 2, "una pregunta sobre lo hecho sigue en la franja");
+  emit gemini.respuesta("Porque resume sin fórmulas.", sinFuentes, true);
+  esperar();
+  eval("vista.preguntar('Write a function that adds two numbers', false, '', 'tecnico', '', false, [], true)");
+  emit gemini.respuesta("### Fase 1 · Suma\n[ESCRIBE]\n```python\nreturn a + b\n```", sinFuentes, true);
+  esperar();
+  evento({{"tipo", "consulta"}, {"texto", "¿Puedes hacerlo por mes?"}});
+  verificar(gemini.consultas.last()[7] == "lateral" && gemini.consultas.last()[8] == "", "en un ejercicio de programación, todo sigue en la franja");
+  emit gemini.respuesta("No aplica.", sinFuentes, true);
+  esperar();
+  eval("vista.parar(); modoFijo = ''");
+  eval("vista.preguntar('Why REST?')");
+  emit gemini.respuesta("REST uses resources.", sinFuentes, true);
+  esperar();
+  eval("vista.preguntar('Please split the full name into first and last name.')");
+  verificar(gemini.consultas.last()[7] == "tecnico" && gemini.consultas.last()[8] == "hoja" && gemini.consultas.last()[9] == "",
+            "una tarea de Excel sin hoja lo dice, y no arrastra la respuesta anterior");
+  emit gemini.respuesta("ok", sinFuentes, true);
+  esperar();
+  eval("vista.parar(); modoFijo = ''; leerPantalla(true)");
+  verificar(gemini.consultas.last()[12].toStringList().isEmpty(), "sin nada dicho, solo va la captura");
   emit gemini.respuesta("### Fase 1\n[ESCRIBE]\n```python\na = 1\n```", sinFuentes, true);
   esperar();
 

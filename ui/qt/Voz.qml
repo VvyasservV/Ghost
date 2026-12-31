@@ -195,10 +195,16 @@ Column {
         const r = indicePagina("respuesta")
         // Con un ejercicio Técnico en pantalla, lo que pregunten mientras programas se contesta
         // con ese ejercicio como contexto y sin quitarlo de la vista.
-        const lateral = !nueva && !accion && !imagen && anclado
-        const m = lateral ? "lateral" : (modo || modoPara(frase))
-        const anterior = lateral ? contextoEjercicio() : accion && r >= 0 ? feed.get(r).texto : ""
-        const envioAnterior = (accion || lateral) && r >= 0 ? feed.get(r).envio : ""
+        // En una hoja de cálculo, «ahora solo los de Norte» pide otra fórmula: abre un paso nuevo desde ese.
+        const sobreEjercicio = !nueva && !accion && !imagen && anclado
+        if (sobreEjercicio && /^\W*Hoja:/.test(feed.get(r).texto) && formato.cambiaHoja(frase)) accion = "cambio"
+        const lateral = sobreEjercicio && !accion
+        const m = lateral ? "lateral" : accion === "cambio" ? "tecnico" : (modo || modoPara(frase))
+        // Una tarea de Excel sin hoja a la vista empieza de cero.
+        if (m === "tecnico" && !accion && !imagen && formato.pideHoja(frase)) accion = "hoja"
+        const sobreAnterior = r >= 0 && (lateral || (accion && accion !== "hoja"))
+        const anterior = lateral ? contextoEjercicio() : sobreAnterior ? feed.get(r).texto : ""
+        const envioAnterior = sobreAnterior ? feed.get(r).envio : ""
         // «Fix error» recorta la última ventana usada (el editor), no la pantalla entera.
         pendiente = gemini.consultar(frase, m === "tecnico", fuentes, imagen, imagen ? "ventana:" + vista.Screen.name : "", auto,
                                      auto && usarAudio ? idAudio : "", m, accion, anterior, turnosPrevios(), envioAnterior, contexto)
@@ -577,11 +583,20 @@ Column {
         return true
     }
     // «Leer pantalla» recorta la última ventana que usaste (no Ghost). En Técnico abre un ejercicio nuevo.
+    // La tarea suele decirse antes de abrir la hoja: en Técnico viaja con la captura. Nunca tu micrófono.
+    function loDicho() {
+        const desde = Date.now() - 120000, dicho = []
+        for (let i = 0; i < turnos.count; ++i) {
+            const t = turnos.get(i)
+            if (t.origen !== "micro" && t.instante >= desde) dicho.push(t.frase)
+        }
+        return dicho
+    }
     function leerPantalla(tec = modoVisible === "tecnico") {
         if (ocupado()) return
         conGemini(() => preguntar(tec ? "Lee el ejercicio de la ventana y resuélvelo por fases."
                                       : "Lee lo que se ve en la pantalla: explica el enunciado o el error y cómo resolverlo.",
-                                  false, "", tec ? "tecnico" : "qa", "", true, [], true))
+                                  false, "", tec ? "tecnico" : "qa", "", true, tec ? loDicho() : [], true))
     }
     function pegarPortapapeles() {
         if (ocupado()) return
@@ -658,7 +673,7 @@ Column {
             if (datos.tipo === "turno") {
                 const seguir = lista.atYEnd || turnos.count === 0
                 if (turnos.count >= 30) turnos.remove(0)
-                turnos.append({origen: datos.canal, idioma: datos.idioma, frase: datos.texto})
+                turnos.append({origen: datos.canal, idioma: datos.idioma, frase: datos.texto, instante: Date.now()})
                 if (seguir) { lista.forceLayout(); lista.positionViewAtEnd() }
                 if (datos.canal === "micro") vista.agregar({tipo: "propio", texto: datos.texto, consulta: "", modo: "qa", hora: vista.hora(), envio: "", ok: true, espera: false})
             }

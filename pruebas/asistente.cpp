@@ -73,6 +73,19 @@ int main(int argc, char **argv) {
   ia.consultar("¿Cómo buscarías?", false, false, false, "", false, {}, "qa", {}, {}, {}, {}, {"Un arreglo ordenado."});
   esperar();
   verificar(!enviado().contains("contextoReciente"), "las demás consultas, no");
+  guion("{\"texto\": \"ok\"}\n");
+  ia.consultar("Lee el ejercicio", true, false, true, "ventana:eDP-1", false, {}, "tecnico", {}, {}, {}, {}, {"Quiero el total por vendedor."});
+  esperar();
+  verificar(enviado()["contextoReciente"].toArray() == QJsonArray{"Quiero el total por vendedor."} && llegada.value(2).contains("lo que se acaba de decir"),
+            "«Leer ejercicio» lleva lo que acaban de pedir y lo dice en su línea de contexto");
+  guion("{\"texto\": \"ok\"}\n");
+  ia.consultar("Ahora por mes", true, false, false, "", true, {}, "tecnico", "cambio", "Hoja: supuesta", {}, "Sin fuentes: apagado.");
+  esperar();
+  verificar(enviado()["accion"] == "cambio" && enviado()["anterior"] == "Hoja: supuesta", "un cambio en la hoja lleva la solución anterior");
+  guion("{\"texto\": \"ok\"}\n");
+  ia.consultar("Split the full name", true, false, false, "", true, {}, "tecnico", "hoja");
+  esperar();
+  verificar(enviado()["accion"] == "hoja", "una tarea de Excel sin hoja llega marcada");
   for (const bool recortado : {true, false}) {
     guion("{\"texto\":\"ok\",\"via\":\"audio\"}\n");
     const auto id = ia.guardarClip("UklGRg==", recortado);

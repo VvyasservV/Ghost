@@ -330,7 +330,7 @@ public:
         }
         if (modo == "tecnico") {
             datos["modo"]="tecnico";
-            if (QStringList{"fix","fases","solucion"}.contains(accion)) {
+            if (QStringList{"fix","fases","solucion","cambio","hoja"}.contains(accion)) {
                 datos["accion"]=accion;
                 datos["anterior"]=anterior.left(12000);
             }
@@ -340,8 +340,11 @@ public:
         // Últimos turnos de la sesión, para que Gemini entienda las repreguntas.
         const auto previos = historialPara(historial, fuentes);
         if (!previos.isEmpty()) datos["historial"]=previos;
-        // Lo que dijo el sistema en el minuto anterior a la pregunta. Lo reúne vivo.py, solo para Auto.
-        if (automatica && !contexto.isEmpty()) datos["contextoReciente"]=QJsonArray::fromStringList(contexto.mid(qMax(0, contexto.size()-60)));
+        // Lo que dijo el sistema justo antes: en Auto lo reúne vivo.py; al leer un ejercicio, Voz.qml.
+        if ((automatica || imagen) && !contexto.isEmpty()) {
+            datos["contextoReciente"]=QJsonArray::fromStringList(contexto.mid(qMax(0, contexto.size()-60)));
+            if (imagen) resumen += " Con lo que se acaba de decir.";
+        }
         if (automatica && !imagen) {
             datos["automatica"]=true;
             // Cada pregunta lleva su propio clip; si caducó, va solo con texto.

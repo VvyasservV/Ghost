@@ -60,6 +60,37 @@ int main(int argc, char **argv) {
                         "Cuéntame de una vez que tuviste que corregir el código de alguien más", "¿Cómo reaccionas ante el error de un compañero?",
                         "Can you find time to return my call?"})
     assert(f.tipoConsulta(QString::fromUtf8(e)) == "qa" || !(std::cerr << "debía ser Q&A: " << e << "\n"));
+  // Ejercicios de hoja de cálculo, dichos o escritos: también por pasos.
+  for (const char *e : {"Haz una tabla con las ventas del mes y calcula el total por vendedor.", "¿Cómo harías un BUSCARV para traer el precio de otra tabla?",
+                        "Quiero que saques el promedio de la columna C solo para los de la región Norte.",
+                        "En Excel, calcula el porcentaje de crecimiento entre enero y febrero.", "Ahora ponle formato condicional para que los negativos salgan en rojo.",
+                        "Necesito que hagas una tabla dinámica con las ventas por región.", "¿Qué fórmula usarías para contar los clientes repetidos?",
+                        "Agrega una columna que diga aprobado si la calificación es mayor a 70.", "Te voy a pedir que cruces las dos hojas y me digas qué clientes faltan.",
+                        "Can you build a pivot table that shows sales by region?", "How would you use XLOOKUP to bring in the price from another sheet?",
+                        "Create a column that flags orders over one thousand dollars.", "I want you to calculate the average for each department.",
+                        "What formula would you use to count unique customers?", "Now highlight the duplicates in column A.",
+                        "Tenemos una lista de pedidos. Ahora suma las ventas de cada mes.", "¿Puedes calcular el promedio por departamento?",
+                        "How do I lock a cell in Excel?", "Me sale #N/D en la columna de precios"})
+    assert(f.tipoConsulta(QString::fromUtf8(e)) == "tecnico" || !(std::cerr << "debía ser Técnico: " << e << "\n"));
+  // Hablar de Excel, de ventas o de la experiencia con hojas se responde hablando.
+  for (const char *e : {"¿Qué tan bueno eres en Excel?", "How comfortable are you with Excel?", "¿Has usado tablas dinámicas?", "Have you ever used VLOOKUP at work?",
+                        "Tell me about a time you built a spreadsheet for your team", "Cuéntame cómo usabas Excel en tu trabajo anterior",
+                        "¿Para qué sirve una tabla dinámica?", "What is the difference between VLOOKUP and XLOOKUP?", "How did you increase sales in your last job?",
+                        "Creo que el total de ventas subió, ¿tú qué opinas?", "¿Qué función cumplías en ese proyecto?", "¿Cómo lograste subir las ventas por mes?",
+                        "How do you make sure your team hits its sales targets?", "Can you find time to talk about sales?"})
+    assert(f.tipoConsulta(QString::fromUtf8(e)) == "qa" || !(std::cerr << "debía ser Q&A: " << e << "\n"));
+  // Lo que se marca como hoja de cálculo no incluye los ejercicios de programación.
+  assert(f.pideHoja("Please split the full name into first and last name.") && f.pideHoja("¿Cómo harías un BUSCARV para traer el precio?"));
+  assert(!f.pideHoja("Create a table in SQL with columns id and name") && !f.pideHoja("Sort the rows of this table with Python"));
+  assert(!f.pideHoja("Write a function that reverses a linked list") && !f.pideHoja("Escribe una consulta SQL que devuelva los 5 clientes con más pedidos"));
+  // Con un ejercicio de Excel delante, un cambio se distingue de una pregunta sobre lo ya hecho.
+  for (const char *e : {"Ahora solo los de la región Norte.", "Ahora lo mismo, pero por mes", "¿Y si solo quiero los de marzo?", "¿Puedes hacerlo por mes?",
+                        "Now just the ones from the North region", "Can you change it to show the average?", "Agrega una columna con el margen",
+                        "Now sort the table by total", "¿Y por región?", "What if we remove Luis?"})
+    assert(f.cambiaHoja(QString::fromUtf8(e)) || !(std::cerr << "debía ser un cambio: " << e << "\n"));
+  for (const char *e : {"¿Por qué usaste esa función?", "Why did you use SUMIFS there?", "¿Qué hace el signo de pesos?", "What does the dollar sign do?",
+                        "Tell me about yourself", "¿Cuánto tiempo llevas usando Excel?", "Are you available next week?"})
+    assert(!f.cambiaHoja(QString::fromUtf8(e)) || !(std::cerr << "no era un cambio: " << e << "\n"));
   // El código llega con operadores que se teclean, aunque Gemini escriba ≠ o ≤.
   {
     const auto b = f.bloques(QString::fromUtf8("```python\nif x ≠ 0 and y ≤ 3:\n    pass\n```"), false);

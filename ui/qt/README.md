@@ -124,6 +124,10 @@ Gemini anota primero, en una línea que Ghost no muestra, el idioma, la versión
 
 `python3 -B pruebas/medir_excel.py SALIDA.json` envía 10 hojas inventadas a Gemini y ejecuta cada fórmula en LibreOffice, también arrastrada. Con `--banco` valida las hojas y el corrector sin red.
 
+Si la tarea se dice en la reunión, Auto la reconoce y la abre en Técnico. Con la hoja abierta, «Leer ejercicio» envía además lo que dijeron los demás en los dos últimos minutos (nunca tu micrófono) y la línea de contexto lo indica. Sin hoja, Ghost supone las columnas y lo dice en el primer paso: si las tuyas son otras, cambia las letras. Un cambio posterior («ahora solo los de Norte») abre un paso nuevo sobre la misma tabla; las demás preguntas se contestan en la franja.
+
+`python3 -B pruebas/medir_excel_voz.py SALIDA.json` mide 15 de estas tareas, con una consulta por caso. `--banco` valida el corrector sin red.
+
 ### Modo Rápido
 
 En la barra de Voz, el selector `Q&A | Técnico | Rápido` encoge Ghost a una franja de unos 380 × 130 px para gráficas, tablas, cálculos y preguntas de opción múltiple. La primera línea da la opción o el resultado exacto; la segunda, la cuenta o la regla que lo comprueba.

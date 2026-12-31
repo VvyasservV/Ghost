@@ -265,6 +265,50 @@ public:
     return salida;
   }
 
+  // Una orden al inicio de una frase con algo propio de una hoja de cálculo cerca: «agrega una columna…».
+  // vivo.py aplica la misma idea (_HOJA) para que Auto la oiga.
+  static const QRegularExpression &ordenHoja() {
+    static const QRegularExpression r(
+        "(^|[.?!…:] )[¿¡]?"
+        "((bueno|ok|okay|y|and|so|entonces|muy bien|perfecto|great|ahora|luego|despu[eé]s|tambi[eé]n|por favor|then|next|now|also|"
+        "please|go ahead and|lo que necesito es|(en|in) (excel|google sheets|(la|esta|otra|the|this|another) (hoja|tabla|sheet|table)|"
+        "(la |the )?(columna|celda|fila|column|cell|row) \\w+))\\W+)*"
+        // Quién la hace: «quiero que», «tienes que», «can you».
+        "((quiero|necesito|me gustar[ií]a|quisiera|te (voy a pedir|pido)) que (me |nos |le |les )?|"
+        "(tienes que|vas a|necesitas|(me )?(puedes|podr[ií]as)) |(i (want|need)|i['’]d like|i would like) you to |let['’]?s |"
+        "(can|could|would) you (please )?|you(['’]ll| will)? (need|have) to )?"
+        // Qué se hace.
+        "(((agreg|agregu|añad|insert|calcul|sac|saqu|sum|cuent|cont|cruz|cruc|resalt|marc|marqu|colore|orden|filtr|separ|divid|"
+        "combin|junt|elimin|borr|quit|reemplaz|reemplac|busc|busqu|tra|traig|arm|gener|us|rellen|complet|aplic|apliqu|fij|bloque|"
+        "convert|conviert|redonde|concaten|extra|extraig|agrup|multiplic|multipliqu|rest)(a|e|as|es|ar|er|ir|aras|ieras)|"
+        "crea|crees|crear|pon|ponga|pongas|poner|haz|hagas|hacer)(me|le|les|lo|la|los|las|nos)?|"
+        "add|create|insert|build|make|calculate|compute|sum|count|pull|look up|highlight|flag|colou?r|mark|sort|filter|split|"
+        "separate|merge|combine|remove|delete|replace|fill|drag|apply|use|format|convert|round|extract|group|lock|freeze|"
+        "multiply|subtract|divide)\\b"
+        // Sobre qué.
+        "[^.?!]{0,90}?(?<!\\ben )(?<!\\bin )\\b(excel|google sheets|hojas?|columnas?|filas?|celdas?|f[oó]rmulas?|tablas?|gr[aá]fic[oa]s?|"
+        "formato condicional|buscar[vx]|promedios?|porcentajes?|duplicad[oa]s|repetid[oa]s|(sub)?total(es)?|ventas|encabezados?|"
+        "lista desplegable|nombre y (el )?apellido|"
+        "por (mes|a[ñn]o|trimestre|regi[oó]n|vendedora?|cliente|departamento|producto|categor[ií]a)|"
+        "(spread)?sheets?|columns?|rows?|cells?|formulas?|tables?|charts?|conditional formatting|[vx]lookup|average|percentages?|"
+        "duplicates?|(sub)?totals?|sales|revenue|headers?|drop-?down|first and last name|"
+        "(by|per|for each|each) (month|year|quarter|region|customer|client|department|product|category))\\b",
+        QRegularExpression::UseUnicodePropertiesOption);
+    return r;
+  }
+  // Preguntas que piden la fórmula o cómo hacerlo, y los errores de Excel. «¿Qué tal eres con Excel?» no.
+  static const QRegularExpression &preguntaHoja() {
+    static const QRegularExpression r(
+        "\\b(qu[eé]|cu[aá]l|what|which) (f[oó]rmula|formula|(funci[oó]n|function) (de|in) excel)\\b|"
+        "\\b(c[oó]mo|how (would|do|can|could|to)|(can|could|would) you|(me )?(puedes|podr[ií]as))\\b[^.?!]{0,90}"
+        "\\b(buscar[vx]|[vxh]lookup|(sum|count|average)ifs?|(sumar|contar)\\.si|tablas? din[aá]micas?|pivot tables?|"
+        "formato condicional|conditional formatting|celdas?|cells?|columnas?|columns?|"
+        "(en|in) (excel|google sheets|una hoja de c[aá]lculo|a spreadsheet))\\b|"
+        "#(n/[ad]|¡?ref!|¡?valor!|value!|¡?div/0!|¿?nombre\\?|name\\?|¡?num!|spill!|¡?desbordamiento!)",
+        QRegularExpression::UseUnicodePropertiesOption);
+    return r;
+  }
+
   // Decide la interfaz de una consulta antes de enviarla: «tecnico» para un ejercicio de
   // programación, depuración o refactorización; «qa» para todo lo demás. Es conservador:
   // ante la duda, Q&A, porque una pregunta abierta en fases se lee mal en voz alta.
@@ -310,8 +354,34 @@ public:
         "(qu[eé]|cu[aá]l es la) complejidad (tiene|tendr[ií]a|de (este|ese|tu|la|el) (algoritmo|c[oó]digo|soluci[oó]n|funci[oó]n))|"
         "complejidad (de|del) (algoritmo|c[oó]digo|(quick|merge|heap|bubble)\\s?sort|b[uú]squeda binaria))\\b", QRegularExpression::UseUnicodePropertiesOption);
     const auto hay = [&t](const QRegularExpression &r) { return r.match(t).hasMatch(); };
-    if (hay(codigo) || hay(enunciado)) return "tecnico";
-    return !hay(personal) && (hay(accionObjeto) || hay(senal)) ? "tecnico" : "qa";
+    if (hay(codigo) || hay(enunciado) || hay(ordenHoja())) return "tecnico";
+    return !hay(personal) && (hay(accionObjeto) || hay(senal) || hay(preguntaHoja())) ? "tecnico" : "qa";
+  }
+
+  // Una tarea de hoja de cálculo sin hoja a la vista: Gemini tiene que saberlo («split the full name» no dice Excel).
+  Q_INVOKABLE bool pideHoja(const QString &texto) const {
+    // «Create a table» también es SQL.
+    static const QRegularExpression programar(
+        "\\b(sql|quer(y|ies)|databases?|bases? de datos|python|pandas|java(script)?|typescript|rust|html|css|scripts?|code|c[oó]digo|"
+        "algorithms?|algoritmos?|arrays?|arreglos?|class(es)?|clases?|endpoints?|apis?)\\b", QRegularExpression::UseUnicodePropertiesOption);
+    const auto t = texto.toLower().simplified();
+    return !programar.match(t).hasMatch() && (ordenHoja().match(t).hasMatch() || preguntaHoja().match(t).hasMatch());
+  }
+
+  // Con un ejercicio de Excel en pantalla: pide un cambio en la hoja («ahora solo los de Norte») y no una
+  // explicación («¿por qué usaste esa función?»), que se contesta aparte sin tocar los pasos.
+  Q_INVOKABLE bool cambiaHoja(const QString &texto) const {
+    static const QRegularExpression cambio(
+        "(^|[.?!…] )[¿¡]?((bueno|ok|okay|y|and|so|entonces|perfecto|great)\\W+)*("
+        "(ahora|now)\\W+(s[oó]lo|solamente|nada m[aá]s|[uú]nicamente|lo mismo|por|para|sin|con|only|just|(do )?the same|by|for|without|with)\\b|"
+        "(si|qu[eé] tal si|what if|how about) .{0,40}\\b(s[oó]lo|only|just|en vez|en lugar|instead|quit\\w+|agreg\\w+|cambi\\w+|remove|add|change)\\b|"
+        "(s[oó]lo|only|just) (los|las|el|la|para|con|the|those|for)\\b|"
+        "(por|by|per) (mes|a[ñn]o|regi[oó]n|cliente|producto|month|year|region|customer|product)\\b|"
+        "((ahora|now|por favor|please|(me |lo |la )?(puedes|podr[ií]as)|can you|could you) )?"
+        "(hacerl[oa]|hazl[oa]|cambiarl[oa]|c[aá]mbial[oa]|do (it|that)|make it|change (it|that|the))\\b)",
+        QRegularExpression::UseUnicodePropertiesOption);
+    const auto t = texto.toLower().simplified();
+    return cambio.match(t).hasMatch() || ordenHoja().match(t).hasMatch();
   }
 
   // Respuesta del modo Técnico: «### Fase N · título (~X min)» y sus etiquetas
